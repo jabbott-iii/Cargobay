@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/home/jabbott-iii/1projects/Tidepool/.codex/hooks/deps-guard.sh'"
+          }
+        ]
+      }
+    ]
+  }
+}
