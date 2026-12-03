@@ -102,6 +102,7 @@ policy approves it.
 ├── xtask/
 ├── bench/
 ├── agents/                   # separate workspace: tp-agent-mock, tp-agent-local, tp-agent-claude
+├── assets/brand/             # banner.svg, the README's banner, its lettering Saira outlined
 ├── assets/fonts/             # Saira and JetBrains Mono (SIL OFL 1.1) with their license files
 ├── assets/icons/             # Tidepool's own icon set (hand-made, SVG-like path data)
 ├── languages/                # built-in language packs (TOML)

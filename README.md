@@ -1,3 +1,5 @@
+![Tidepool, a zero-dependency IDE: written in Rust, from the OS bindings to the pixels, with no third-party crates and its own UI toolkit, under Apache-2.0](assets/brand/banner.svg)
+
 # Tidepool
 
 A zero-dependency IDE for software developers, written in Rust. It is to
