@@ -35,6 +35,33 @@ members = [
 edition = "2024"
 version = "0.1.0"
 license = "Apache-2.0"
+# What crates.io shows for each crate it gets, which every member but
+# `xtask`, `cargobay-testkit` and `cargobay-bench` is (ADR-0076).
+repository = "https://github.com/jabbott-iii/Cargobay"
+homepage = "https://jabbott.dev/Cargobay/"
+keywords = ["ide", "editor", "text-editor", "gui", "zero-dependency"]
+categories = ["development-tools", "text-editors"]
+
+# The workspace crates that crates.io gets, by path here and by version on
+# crates.io, which a published crate's dependencies must name. A release
+# raises `version` above and each of these with it; `cargo xtask crates`
+# checks that they agree (ADR-0076). A crate is listed once another member
+# uses it, as cargo warns of an entry nothing uses. `cargobay-testkit` and
+# `cargobay-bench` are not published, so they are never listed: a published
+# crate may use one only as a dev-dependency by path, which cargo leaves out
+# of its package.
+[workspace.dependencies]
+cargobay-core = { path = "crates/core", version = "0.1.0" }
+cargobay-sys = { path = "crates/sys", version = "0.1.0" }
+cargobay-platform = { path = "crates/platform", version = "0.1.0" }
+cargobay-codec = { path = "crates/codec", version = "0.1.0" }
+cargobay-text = { path = "crates/text", version = "0.1.0" }
+cargobay-gfx = { path = "crates/gfx", version = "0.1.0" }
+cargobay-font = { path = "crates/font", version = "0.1.0" }
+cargobay-workspace = { path = "crates/workspace", version = "0.1.0" }
+cargobay-ui = { path = "crates/ui", version = "0.1.0" }
+cargobay-editor = { path = "crates/editor", version = "0.1.0" }
+cargobay-gui = { path = "crates/gui", version = "0.1.0" }
 
 # Workspace lints: docs/01-architecture.md. Every member uses
 # `[lints] workspace = true`.

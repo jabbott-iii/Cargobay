@@ -3,7 +3,12 @@ name = "cargobay-agent"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's AI agent host: the Cargobay Agent Protocol (CAP), context and consent, and predictive text."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

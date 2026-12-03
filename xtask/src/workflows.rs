@@ -98,9 +98,11 @@ const CACHE: &str = "actions/cache";
 const UPLOAD_PAGES_ARTIFACT: &str = "actions/upload-pages-artifact";
 const DEPLOY_PAGES: &str = "actions/deploy-pages";
 
-/// Every workflow, and what it may use (ADR-0022, ADR-0030, and
+/// Every workflow, and what it may use (ADR-0022, ADR-0030, ADR-0076, and
 /// `docs/04-quality.md` → "CI (GitHub Actions)"). A new workflow adds its
-/// row here first; the release workflow's comes with roadmap M14.4.
+/// row here first. The release workflow publishes the crates on crates.io
+/// with a token of its environment's, not with the job's, so no job of it
+/// writes; roadmap M14.4 adds its packages for each OS.
 const WORKFLOWS: &[Workflow] = &[
     Workflow {
         file: "ci.yml",
@@ -120,6 +122,11 @@ const WORKFLOWS: &[Workflow] = &[
         file: "pages.yml",
         actions: &[CHECKOUT, CACHE, UPLOAD_PAGES_ARTIFACT, DEPLOY_PAGES],
         writes: &[("deploy", &["pages", "id-token"])],
+    },
+    Workflow {
+        file: "release.yml",
+        actions: &[CHECKOUT],
+        writes: &[],
     },
 ];
 

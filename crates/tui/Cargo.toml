@@ -3,7 +3,12 @@ name = "cargobay-tui"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's terminal UI front end."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

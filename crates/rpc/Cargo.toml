@@ -3,7 +3,12 @@ name = "cargobay-rpc"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "JSON-RPC transport for the Cargobay IDE, with LSP, DAP and Cargobay Agent Protocol (CAP) messages."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

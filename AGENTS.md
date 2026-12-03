@@ -193,6 +193,11 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
 - **Not built:** everything else. 12 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.
+- **Releases:** a pushed `v<version>` tag, which the owner's `make release
+  VERSION=v<version>` makes, publishes 23 crates on crates.io: every member
+  but `xtask`, `cargobay-testkit` and `cargobay-bench`
+  (`.github/workflows/release.yml`, ADR-0076). The packages for each OS
+  come with M14.4.
 - **Next:** the first unticked task whose dependencies are all ticked,
   skipping one whose remaining work needs an OS, tool or person this
   session does not have (`/next-task` picks it). A task's `Decide first`
@@ -251,7 +256,7 @@ or file is there.
 | `diagrams/` | `diagrams/README.md`, ADR-0029 |
 | The demo page: `site/`, `docs/features.jsonc`, `.github/workflows/pages.yml` | `docs/04-quality.md` ("Demo page"), ADR-0030 |
 | `CONTRIBUTING.md`, `SECURITY.md` | This file; they summarize it for people |
-| Packaging Cargobay itself | `docs/05-release.md` |
+| Packaging or releasing Cargobay itself: `.github/workflows/release.yml`, the root `Makefile` | `docs/05-release.md`, ADR-0076 |
 | `docs/roadmap.md` | Its "How to use this file", ADR-0024 |
 | Why something is the way it is | `docs/decisions.md` |
 | An ADR before ADR-0075, or a ticked roadmap task, that names Tidepool, `tidepool-*`, `cargo tp` or TAP | ADR-0075, which renamed the project Cargobay and maps each old name to its new one |
@@ -417,7 +422,7 @@ These exist now:
 | Command | What it does |
 | :- | :- |
 | `cargo xtask ci` | The gate, in order: `deps`, `cargo fmt --check`, clippy (`-D warnings`), `cargo test`, `golden`, `layers`, `crates`, `features`, `unsafe-audit`, `headers`, `workflows`, `ucd --check`, `theme`. It ends with a summary; `tools` shows as "not yet implemented" |
-| `cargo xtask deps` / `layers` / `crates` / `features` / `unsafe-audit` / `headers` / `workflows` / `theme` | One check each (`docs/04-quality.md` → "`xtask` checks"); `crates` checks the members' manifests, READMEs and copies of `LICENSE` and `NOTICE` (ADR-0023, ADR-0028); `features` checks that every ticked roadmap task belongs to a feature in `docs/features.jsonc`, and that each feature's `ticked` is what the roadmap ticks (ADR-0030); `theme` prints each theme's contrast table and checks that every pair `themes/*.toml` uses for text meets WCAG AA (ADR-0047) |
+| `cargo xtask deps` / `layers` / `crates` / `features` / `unsafe-audit` / `headers` / `workflows` / `theme` | One check each (`docs/04-quality.md` → "`xtask` checks"); `crates` checks the members' manifests, READMEs and copies of `LICENSE` and `NOTICE` (ADR-0023, ADR-0028), and that the 23 crates for crates.io can be published as they are, with byte-identical copies of the files they compile in (ADR-0076); `features` checks that every ticked roadmap task belongs to a feature in `docs/features.jsonc`, and that each feature's `ticked` is what the roadmap ticks (ADR-0030); `theme` prints each theme's contrast table and checks that every pair `themes/*.toml` uses for text meets WCAG AA (ADR-0047) |
 | `cargo xtask golden [--bless <scene>...]` | Draws the golden scenes (`cargo test` of each drawing crate's `tests/golden.rs`) and compares each with `tests/golden/<scene>.qoi`, writing `actual` and `diff` images of a failing one to `target/golden/`; `--bless` writes the references of the scenes named, after their images were looked at. A step of `ci`, without `--bless` (ADR-0044, `docs/04-quality.md` → "Golden frames") |
 | `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the pinned Unicode data, or with `--check` verifies them (ADR-0018) |
 | `cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]` | Runs each fuzz target (or `T`) with mutated inputs for `N` seconds, 60 by default; fails on a panic, a hang, over-allocation or a process that died, and prints the replay command for a death (ADR-0027, `docs/04-quality.md` → "Fuzz smoke") |
@@ -426,6 +431,7 @@ These exist now:
 | `cargo xtask --help` | Lists the commands |
 | `sh scripts/check-deps.sh` | The narrower dependency check the Claude Code hook falls back to when `xtask` cannot be built |
 | `cargo cb` | Builds and runs the `cargobay` binary, which opens a window on Linux and shows the shell until it is closed (M2.6, M3.4); `cargo cb -- --print-startup-time` also prints the time from the start of `main` to its first frame (ADR-0045) |
+| `make release VERSION=v<version> [DRY_RUN=1]` | The owner's only, never an agent's (rule 11): checks that `VERSION` is `v` and HEAD's workspace version, that HEAD is on `origin`'s `main` and that the tag is new, then tags HEAD and pushes the tag, which starts `release.yml` (`docs/05-release.md` → "Crate releases", ADR-0076); `DRY_RUN=1` prints the tag and the push instead |
 
 Planned. Until its task lands, each exits 1 with "not yet implemented":
 
@@ -439,7 +445,8 @@ refuses every argument but `--print-startup-time` (a `--` only ends the
 options), and exits 2.
 
 `xtask` never uploads, publishes, signs with real credentials, reads
-secrets or opens a socket (`docs/04-quality.md`).
+secrets or opens a socket (`docs/04-quality.md`). Only `release.yml`
+publishes, with `cargo publish` in CI (ADR-0076).
 
 ## Conventions
 

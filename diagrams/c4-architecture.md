@@ -206,14 +206,19 @@ GitHub Actions. It starts no program but `cargo` (ADR-0017, ADR-0027).
   `main`, and deploys the page it builds to GitHub Pages, at
   <https://jabbott.dev/Cargobay/> once the repository's Pages source is
   "GitHub Actions" (ADR-0030).
+- `release.yml` publishes the 23 crates that crates.io gets with
+  `cargo publish`, when the maintainer's `make release` pushes a
+  `v<version>` tag that names the workspace's version, is on `main` and
+  passed CI (ADR-0076).
 - `cargo` is the pinned toolchain, 1.100.0, from `rust-toolchain.toml`.
 
 ```mermaid
 flowchart TB
     p_contrib(["Contributor<br/>works on Cargobay"])
-    e_gha["GitHub Actions<br/>ci.yml on Linux (under<br/>xvfb-run), macOS and<br/>Windows; pages.yml"]
+    e_gha["GitHub Actions<br/>ci.yml on Linux (under<br/>xvfb-run), macOS and<br/>Windows; pages.yml;<br/>release.yml"]
     e_cargo["cargo<br/>the pinned toolchain,<br/>1.100.0"]
     e_pages["GitHub Pages<br/>jabbott.dev/Cargobay/"]
+    e_cratesio["crates.io<br/>the registry"]
 
     subgraph b_dev["Dev-only, in the repository"]
         c_xtask["xtask, run as cargo xtask<br/>ci, deps, layers, crates,<br/>features, unsafe-audit,<br/>headers, workflows, ucd,<br/>theme, golden, fuzz-smoke,<br/>site, bench"]
@@ -226,6 +231,8 @@ flowchart TB
     p_contrib -->|"runs cargo test,<br/>cargo cb"| e_cargo
     e_gha -->|"ci.yml: cargo xtask ci,<br/>then fuzz-smoke;<br/>pages.yml: cargo xtask site"| c_xtask
     e_gha -->|"pages.yml deploys<br/>target/site"| e_pages
+    p_contrib -->|"maintainer:<br/>make release<br/>pushes a v* tag"| e_gha
+    e_gha -->|"release.yml:<br/>cargo publish<br/>the 23 crates"| e_cratesio
     c_xtask -->|"starts only cargo"| e_cargo
     e_cargo -->|"cargo xtask bench:<br/>cargo run --release<br/>builds and runs it"| c_bench
     c_bench -->|"compares with it;<br/>--save writes it"| s_baseline
@@ -240,7 +247,7 @@ flowchart TB
     class c_xtask,c_bench built
     class s_baseline store
     class c_testkit planned
-    class e_gha,e_cargo,e_pages external
+    class e_gha,e_cargo,e_pages,e_cratesio external
 ```
 
 - Which crates' tests may use `cargobay-testkit` is decided in M5.1: today
@@ -258,9 +265,12 @@ scenes drew, and a failing scene's images, into `target/golden`.
 `cargobay-bench`, which `cargo xtask bench` runs, reads
 `bench/baseline.json` and writes it only with `--save` (ADR-0035).
 `theme` reads each `themes/*.toml`, and building `cargobay-ui` compiles
-`themes/cargobay-dark.toml` in (M3.2, ADR-0047); building
-`cargobay-editor` compiles `keymaps/default.toml` in, and the `keymap`
-fuzz target reads `keymaps/` as seeds (M4.6, ADR-0064).
+in its copy of `themes/cargobay-dark.toml` (M3.2, ADR-0047); building
+`cargobay-editor` compiles in its copy of `keymaps/default.toml`, and the
+`keymap` fuzz target reads `keymaps/` as seeds (M4.6, ADR-0064). The
+copies, in `crates/ui/themes/` and `crates/editor/keymaps/`, are there
+for the crates' packages on crates.io, and `crates` keeps each byte for
+byte its original (ADR-0076).
 `codeql.yml` analyzes the Rust code and the workflows.
 
 ```mermaid
@@ -298,8 +308,9 @@ flowchart LR
     e_cargo -->|"cargo xtask bench:<br/>cargo run --release"| c_bench
     c_bench -->|"reads; --save<br/>writes it"| s_baseline
     c_xtask -->|"theme: reads<br/>each themes/*.toml,<br/>checks its contrast"| s_themes
-    e_cargo -->|"building cargobay-ui<br/>compiles it in<br/>(include_str!)"| s_themes
-    e_cargo -->|"building cargobay-editor<br/>compiles it in; the<br/>keymap target reads it"| s_keymaps
+    e_cargo -->|"building cargobay-ui<br/>compiles in its copy<br/>(include_str!)"| s_themes
+    e_cargo -->|"building cargobay-editor<br/>compiles in its copy;<br/>the keymap target<br/>reads it"| s_keymaps
+    c_xtask -->|"crates: compares<br/>the crates' copies<br/>with them"| s_keymaps
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
@@ -1209,7 +1220,8 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
   `crates/app/src/main.rs`, every file in
   `bench/src/`, `crates/testkit/src/lib.rs`
 - `xtask/Cargo.toml` and every file in `xtask/src/`
-- `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`
+- `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`,
+  `.github/workflows/release.yml`, and the root `Makefile`
 - `docs/00-overview.md`; `docs/01-architecture.md` for the layers, the
   dependency matrix and the data flow; `docs/04-quality.md` for the checks,
   golden frames, fuzz smoke, benchmarks and fakes; `docs/roadmap.md` for

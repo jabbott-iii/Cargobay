@@ -2,13 +2,20 @@
 name = "cargobay-text"
 edition.workspace = true
 version.workspace = true
-license.workspace = true
-publish = false
+# It compiles in grapheme tables generated from Unicode data, and its
+# package holds that data, under the Unicode License v3 (ADR-0076).
+license = "Apache-2.0 AND Unicode-3.0"
+description = "The Cargobay IDE's text engine: rope, positions (UTF-16 too), selections, transactions, undo tree, encodings and atomic save."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # The library has no dependencies. Its tests use `cargobay-core`'s property
 # harness; the dependency matrix allows `text` → `core`.
 [dev-dependencies]
-cargobay-core = { path = "../core" }
+cargobay-core.workspace = true
 
 [lints]
 workspace = true

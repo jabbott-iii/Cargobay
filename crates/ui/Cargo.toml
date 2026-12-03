@@ -3,12 +3,17 @@ name = "cargobay-ui"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's UI toolkit: widget tree, layout, focus, the jabbott.dev theme, draw lists and accessibility tree."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
-cargobay-core = { path = "../core" }
-cargobay-codec = { path = "../codec" }
-cargobay-text = { path = "../text" }
+cargobay-core.workspace = true
+cargobay-codec.workspace = true
+cargobay-text.workspace = true
 
 [lints]
 workspace = true

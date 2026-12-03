@@ -3,7 +3,12 @@ name = "cargobay-syntax"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Lexers for Rust, Markdown and TOML, language packs, brackets and indentation for the Cargobay IDE."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

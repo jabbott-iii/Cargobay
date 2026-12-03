@@ -421,7 +421,9 @@ impl Fixture {
             "Cargo.toml",
             "[workspace]\nresolver = \"3\"\nmembers = [\"crates/core\", \"crates/sys\", \
              \"crates/platform\", \"crates/text\"]\n\n[workspace.package]\nedition = \"2024\"\n\
-             version = \"0.1.0\"\nlicense = \"Apache-2.0\"\n\n[workspace.lints]\n",
+             version = \"0.1.0\"\nlicense = \"Apache-2.0\"\n\
+             repository = \"https://example.com/cargobay\"\nhomepage = \"https://example.com/\"\n\
+             keywords = [\"ide\"]\ncategories = [\"text-editors\"]\n\n[workspace.lints]\n",
         );
         fixture.package(
             "core",
@@ -431,13 +433,13 @@ impl Fixture {
         fixture.package("sys", "", "//! Sys.\n#![allow(unsafe_code)]\n");
         fixture.package(
             "platform",
-            "[dependencies]\ncargobay-core = { path = \"../core\" }\n\
-             cargobay-sys = { path = \"../sys\" }\n",
+            "[dependencies]\ncargobay-core = { path = \"../core\", version = \"0.1.0\" }\n\
+             cargobay-sys = { path = \"../sys\", version = \"0.1.0\" }\n",
             "//! Platform.\n#![allow(unsafe_code)]\n",
         );
         fixture.package(
             "text",
-            "[dependencies]\ncargobay-core = { path = \"../core\" }\n",
+            "[dependencies]\ncargobay-core = { path = \"../core\", version = \"0.1.0\" }\n",
             TEXT_LIB,
         );
         fixture.write("LICENSE", LICENSE);
@@ -615,11 +617,19 @@ fn exclude(fixture: &Fixture, dir: &str) {
 
 /// The manifest of the member `name`, as [`Fixture::package`] writes it:
 /// inheriting `edition`, `version`, `license` and lints from the workspace,
-/// and not published, then `tables`.
+/// with what crates.io shows, as every member but three is published
+/// (ADR-0076), then `tables`. `cargobay-text`'s license is its own.
 fn member_manifest(name: &str, tables: &str) -> String {
+    let license = if name == "cargobay-text" {
+        "license = \"Apache-2.0 AND Unicode-3.0\""
+    } else {
+        "license.workspace = true"
+    };
     format!(
         "[package]\nname = \"{name}\"\nedition.workspace = true\nversion.workspace = true\n\
-         license.workspace = true\npublish = false\n\n[lints]\nworkspace = true\n\n{tables}"
+         {license}\ndescription = \"A member of the fixture.\"\nreadme = \"README.md\"\n\
+         repository.workspace = true\nhomepage.workspace = true\nkeywords.workspace = true\n\
+         categories.workspace = true\n\n[lints]\nworkspace = true\n\n{tables}"
     )
 }
 
@@ -2300,7 +2310,9 @@ fn crates_passes_on_the_unbroken_fixture() {
 fn crates_fails_on_a_manifest_that_does_not_inherit_or_may_be_published() {
     // Manifests cargo accepts, each breaking rules of `crates` only.
     let fixture = Fixture::passing("crates-manifest");
-    // A literal edition and version, no license and no `[lints]`.
+    // A literal edition and version, no license, `publish = false` (which
+    // only `xtask`, `cargobay-testkit` and `cargobay-bench` set), nothing
+    // crates.io shows, and no `[lints]`.
     fixture.write(
         "crates/core/Cargo.toml",
         &manifest("cargobay-core", "0.1.0", ""),
@@ -2310,7 +2322,7 @@ fn crates_fails_on_a_manifest_that_does_not_inherit_or_may_be_published() {
         "crates/sys/Cargo.toml",
         &member_manifest("cargobay-sys", "")
             .replace("license.workspace = true", "license = \"Apache-2.0\"")
-            .replace("publish = false", "publish = true")
+            .replace("readme = ", "publish = true\nreadme = ")
             .replace(
                 "[lints]\nworkspace = true\n",
                 "[lints.rust]\nunsafe_code = \"deny\"\n",
@@ -2336,6 +2348,34 @@ fn crates_fails_on_a_manifest_that_does_not_inherit_or_may_be_published() {
                  `[package]`, to inherit it from the workspace"
             ),
             format!(
+                "{core} sets `package.publish`: remove it, since crates.io gets every member but \
+                 `cargobay-bench`, `cargobay-testkit` and `xtask` (ADR-0076)"
+            ),
+            format!(
+                "{core} has no `package.description`, which crates.io requires and shows: write \
+                 one plain sentence in `[package]`"
+            ),
+            format!(
+                "{core} has no `package.readme`: write `readme = \"README.md\"` in `[package]`, \
+                 the page crates.io shows"
+            ),
+            format!(
+                "{core} has no `package.repository`: write `repository.workspace = true` in \
+                 `[package]`, to inherit it from the workspace"
+            ),
+            format!(
+                "{core} has no `package.homepage`: write `homepage.workspace = true` in \
+                 `[package]`, to inherit it from the workspace"
+            ),
+            format!(
+                "{core} has no `package.keywords`: write `keywords.workspace = true` in \
+                 `[package]`, to inherit it from the workspace"
+            ),
+            format!(
+                "{core} has no `package.categories`: write `categories.workspace = true` in \
+                 `[package]`, to inherit it from the workspace"
+            ),
+            format!(
                 "{core} has no `[lints]` table: write `[lints]` with `workspace = true` and \
                  nothing else in it"
             ),
@@ -2344,8 +2384,8 @@ fn crates_fails_on_a_manifest_that_does_not_inherit_or_may_be_published() {
                  `license.workspace = true` in `[package]`, and nothing else for `license`"
             ),
             format!(
-                "{sys} sets `package.publish` to something other than `false`: write `publish = \
-                 false` in `[package]`, since no member is published"
+                "{sys} sets `package.publish`: remove it, since crates.io gets every member but \
+                 `cargobay-bench`, `cargobay-testkit` and `xtask` (ADR-0076)"
             ),
             format!(
                 "{sys} does not take its lints only from the workspace: write `[lints]` with \
@@ -2356,7 +2396,34 @@ fn crates_fails_on_a_manifest_that_does_not_inherit_or_may_be_published() {
         run.stdout
     );
     assert!(
-        run.stdout.ends_with("crates: FAILED (7 violations)\n"),
+        run.stdout.ends_with("crates: FAILED (14 violations)\n"),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
+fn crates_fails_on_a_published_crate_depending_by_path_only() {
+    // cargo accepts it, but would refuse to publish `cargobay-platform`
+    // with a dependency on `cargobay-core` that names no version.
+    let fixture = Fixture::passing("crates-dependency");
+    fixture.write(
+        "crates/platform/Cargo.toml",
+        &member_manifest(
+            "cargobay-platform",
+            "[dependencies]\ncargobay-core = { path = \"../core\" }\n\
+             cargobay-sys = { path = \"../sys\", version = \"0.1.0\" }\n",
+        ),
+    );
+    let run = fixture.run("crates");
+    run.expect_code(1);
+    assert_eq!(
+        run.violations(),
+        [
+            "`cargobay-platform` has `cargobay-core` as a normal dependency by a requirement \
+             other than `^0.1.0`, its own version: write `cargobay-core.workspace = true`, with \
+             the workspace's version in `[workspace.dependencies]`"
+        ],
         "{}",
         run.stdout
     );
@@ -4844,10 +4911,11 @@ fn the_real_repository_s_crates_pass() {
 
 #[test]
 fn the_real_repository_s_workflows_pass() {
-    // All three: `ci.yml`, `codeql.yml` and `pages.yml`, each with its row.
+    // All four: `ci.yml`, `codeql.yml`, `pages.yml` and `release.yml`
+    // (ADR-0076), each with its row.
     let run = xtask(&["workflows"], None);
     run.expect_code(0);
-    assert_eq!(run.stdout, "workflows checked: 3\nworkflows: ok\n");
+    assert_eq!(run.stdout, "workflows checked: 4\nworkflows: ok\n");
 }
 
 #[test]

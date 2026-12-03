@@ -457,7 +457,7 @@ The design is ADR-0027's; the engine's rustdoc
 | `cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]` | `fuzz/`, `fuzz/corpus/` or `fuzz/crashes/` is a link or not a directory, a directory in `fuzz/corpus/` or `fuzz/crashes/` has no row in its table, or a row has no seeds (then nothing runs); or a target panics, hangs, takes the written or the reserved memory past its cap, fails its own check, reports another seed or too few seconds, or its test fails, does not build, does not run or dies, or cargo fails before it runs ("Fuzz smoke", above). Not a step of `ci` |
 | `cargo xtask bench [filter] [--save --machine NAME]` | Reports only, and is not a step of `ci`: it fails only when cargo cannot build or start `cargobay-bench`, or that binary exits 1 for a bad argument, a filter that matches no suite, a failed suite, or a baseline that cannot be read, parsed or written (or, with `--save`, was recorded on another machine). A median more than 10% slower than the baseline's is marked, not failed ("Benchmarks", ADR-0035) |
 | `cargo xtask workflows` | A workflow in `.github/workflows/` has no row in the check's table, uses an action its row does not allow, pins one by anything but a full commit SHA with a `# v…` comment, gives its token more than its row allows, uses `pull_request_target`, or checks out without `persist-credentials: false` (ADR-0022); or it is written in a form the check cannot read line by line (below); or there is no workflow to check, a workflow is over 1 MiB or not UTF-8, an entry there named like a workflow is not a regular file, or a symbolic link is in or on the way to `.github/workflows/` |
-| `cargo xtask crates` | A member of the root workspace does not inherit `edition`, `version` and `license` from the workspace (each only `workspace = true`), lacks `publish = false`, has a `[lints]` table that is missing or not only `workspace = true`, or has a target (`[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]`, `[[example]]`) with an `edition` of its own; the root `Cargo.toml` does not set `edition = "2024"` in `[workspace.package]`; a member's `README.md` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB or not UTF-8, does not start with the line `# <package name>`, lacks one of the lines `## Status`, `## Usage`, `## Documentation`, `## Rules`, `## Checks` and `## License` outside code blocks, HTML blocks and comments, has one twice or out of that order, has `## Features` twice or anywhere but between `## Usage` and `## Documentation`, or names a task ID that `docs/roadmap.md` has no task for; a member's `LICENSE` or `NOTICE` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB, not UTF-8 or not byte for byte the root's, or the root's is missing or cannot be read; a manifest that cargo loaded cannot be read or parsed here, or is not under the root; or `docs/roadmap.md` cannot be read or has no task, or `cargo metadata` fails (then it cannot run) (ADR-0023, ADR-0028) |
+| `cargo xtask crates` | A member of the root workspace does not inherit `edition`, `version` and `license` from the workspace (each only `workspace = true`; `cargobay-font` and `cargobay-text` set their own licenses), or `xtask`, `cargobay-testkit` or `cargobay-bench` lacks `publish = false`; another member sets `publish`, lacks a `description` or `readme = "README.md"`, or does not inherit `repository`, `homepage`, `keywords` and `categories`; a published member depends on a member crates.io never gets (but by path, as a dev-dependency), or on one it gets by a requirement other than `^` and its own version; a copy that a crate compiles in (`crates/font/fonts/`, `crates/ui/themes/`, `crates/editor/keymaps/`) is missing or not byte for byte its original; a member has a `[lints]` table that is missing or not only `workspace = true`, or has a target (`[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]`, `[[example]]`) with an `edition` of its own; the root `Cargo.toml` does not set `edition = "2024"` in `[workspace.package]`; a member's `README.md` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB or not UTF-8, does not start with the line `# <package name>`, lacks one of the lines `## Status`, `## Usage`, `## Documentation`, `## Rules`, `## Checks` and `## License` outside code blocks, HTML blocks and comments, has one twice or out of that order, has `## Features` twice or anywhere but between `## Usage` and `## Documentation`, or names a task ID that `docs/roadmap.md` has no task for; a member's `LICENSE` or `NOTICE` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB, not UTF-8 or not byte for byte the root's, or the root's is missing or cannot be read; a manifest that cargo loaded cannot be read or parsed here, or is not under the root; or `docs/roadmap.md` cannot be read or has no task, or `cargo metadata` fails (then it cannot run) (ADR-0023, ADR-0028, ADR-0076) |
 | `cargo xtask features` | `docs/features.jsonc` is not one object whose only member is the array `features`, of entries each with a `name`, `area` and `summary` that are not blank and are one line of plain text (no control character, line or paragraph separator or bidirectional control), `tasks` (at least one task ID) and, if any were ticked, `ticked`, each given once, and nothing else; two features share a name; a feature names a task twice, or one `docs/roadmap.md` lacks; a feature's `ticked` names a task its `tasks` does not, or is not the tasks of its `tasks` that the roadmap ticks; a ticked task belongs to no feature; a line of the roadmap looks like a task's but is not one, or has a CR inside it, not ending it, and a part that looks like a task's, or two tasks share an ID; or either file cannot be read (ADR-0030, "`features`" below) |
 | `cargo xtask site [--out DIR]` | The output directory is not new, empty or marked by an earlier run, or is marked but holds a directory where `site` writes a file; the `CARGOBAY_SITE_*` variables are not all three or none, or one is not valid; `features`, a step of the gate or an example fails, or an example's output is not UTF-8; the test step printed no `test result:` line, one whose counts cannot be read, or more `SKIPPED:` lines than tests libtest passed; or a file of `site/` cannot be read, or holds a placeholder `site` does not know. Then it writes nothing. Otherwise it builds the demo page ("Demo page", under "CI" below). Not a step of `ci` |
 
@@ -895,8 +895,11 @@ network through its tool.
 **`crates`**
 
 - Checks the members of the root workspace (`cargo metadata --offline
-  --no-deps`) against ADR-0023 and ADR-0028, each in the directory of its
-  `Cargo.toml`.
+  --no-deps`) against ADR-0023, ADR-0028 and ADR-0076, each in the
+  directory of its `Cargo.toml`. crates.io gets every member but `xtask`,
+  `cargobay-testkit` and `cargobay-bench` (`UNPUBLISHED` in
+  `xtask/src/crates.rs`), which the release workflow publishes
+  (`docs/05-release.md` → "Crate releases").
   A member's manifest must be under the root: cargo's path and the root
   are compared with `.` and `..` taken out, as cargo writes the path, and
   no link resolved. One that is not is a violation and is not checked.
@@ -911,9 +914,18 @@ network through its tool.
     be a table whose only key is `workspace`, set to `true`, which is what
     `edition.workspace = true` and `edition = { workspace = true }` both
     are. A literal value, a missing key, `workspace = false` or another key
-    beside it fails.
-  - `package.publish` must be `false`. Missing, `true`, a list of
+    beside it fails. The exceptions are `cargobay-font`'s and
+    `cargobay-text`'s `license`, which must be exactly the strings
+    `Apache-2.0 AND OFL-1.1` and `Apache-2.0 AND Unicode-3.0`
+    (`OWN_LICENSES`).
+  - For `xtask`, `cargobay-testkit` and `cargobay-bench`,
+    `package.publish` must be `false`. Missing, `true`, a list of
     registries (`[]` included) and `publish.workspace = true` fail.
+  - Every other member must set no `package.publish` at all, and must
+    have what crates.io shows: a `description` that is a string with more
+    than spaces in it, `readme = "README.md"`, and `repository`,
+    `homepage`, `keywords` and `categories` inherited as `edition` is.
+    No value is quoted.
   - `[lints]` must be there and hold only `workspace = true`.
   - No target may set an `edition` of its own: an `edition` key in
     `[lib]`, or in any table of `[[bin]]`, `[[test]]`, `[[bench]]` or
@@ -964,6 +976,29 @@ network through its tool.
     digit or `_` just before the `M`: `M1.23` is one ID, not `M1.2`, and
     `xM1.2` is none. Each unknown ID is one violation, once per README, in
     numeric order (`M1.9` before `M1.10`).
+- A member that crates.io gets may depend on another member (one of the
+  declared dependencies with no registry or git source, matched by name)
+  only if crates.io gets that one too, and only by `^` and its own
+  version, which `[workspace.dependencies]` gives: a crate of one release
+  then never builds against another release's. A dev-dependency by path
+  only (the requirement `*`) passes, on any member, as cargo leaves it out
+  of the package. One violation per dependency, in the order of the
+  members' names; the requirement found is not quoted.
+- The files that `font`, `ui` and `editor` compile in from outside their
+  folders have copies inside them, which they compile in instead, since
+  cargo packages only a crate's folder (`BUNDLED`: the seven fonts and two
+  `OFL.txt` in `crates/font/fonts/`, `crates/ui/themes/cargobay-dark.toml`
+  and `crates/editor/keymaps/default.toml`). Each copy and its original are
+  read as bytes, at most 4 MiB, as a regular file with no link on the way,
+  and the copy must be byte for byte the original. One violation per copy
+  that is missing, cannot be read or differs, and one per original that
+  cannot be read, whose copy is then only read; neither is quoted. Each
+  copy is checked where the workspace has the crate that compiles it in,
+  so `xtask`'s fixture repositories, which have none of the three, need
+  no copies. Tests check that every `include_bytes!` and `include_str!`
+  in the three files that compile them in, outside their tests, names a
+  copy that `BUNDLED` keeps, and that each copy's crate is the package in
+  its folder, so a renamed crate cannot leave its copies unchecked.
 - A member's `LICENSE` and `NOTICE` are the files of those names beside
   its `Cargo.toml`, read as its README is (at most 1 MiB of UTF-8, a
   regular file, no link on the way), and each must be byte for byte the
@@ -986,6 +1021,10 @@ network through its tool.
 - Not covered:
   - whether what a README calls built is built, or whether the tasks it
     gives for it are ticked (ADR-0023's Consequences);
+  - a file compiled in from outside a crate's folder anywhere but the
+    three files the test above reads, and whether a crate packages and
+    builds at all: the release's `cargo publish` packages and builds every
+    crate before it uploads one, and stops there;
   - the rest of ADR-0028's shape: the paragraphs and the layer line before
     `## Status`, and what each section says; nor whether a README's Rust
     examples run as doc tests, which `cargo test` does only where the
@@ -1355,7 +1394,8 @@ network through its tool.
   against the table `WORKFLOWS` in `xtask/src/workflows.rs`, whose rows
   "CI (GitHub Actions)" below lists. A workflow is matched to its row by
   its exact file name, so `CI.yml` has none. `pages.yml`'s row is
-  ADR-0030's (M0.14); the release workflow adds its row with M14.4.
+  ADR-0030's (M0.14), and `release.yml`'s ADR-0076's; M14.4 adds the
+  release's packages for each OS to that file.
 - The workflows are the `.yml` and `.yaml` files directly in
   `.github/workflows/`, the extension in any case, as `headers` finds them.
   A folder there, and a file with another extension, is not one: GitHub
@@ -1571,7 +1611,8 @@ network through its tool.
   rustup reads `rust-toolchain.toml` and can quote it, and in the gate's
   and the fuzz-smoke steps, which run the repository's code; and so in
   `pages.yml`'s toolchain step and the step that reads the commit with
-  `git log` and runs `cargo xtask site` ("Demo page", below). Each step
+  `git log` and runs `cargo xtask site` ("Demo page", below), and in
+  every step of `release.yml` but its checkouts ("Releases", below). Each step
   makes a token from 16 random bytes, and fails before running anything
   if that is not 32 lowercase hex digits. It joins its
   stderr to stdout (`exec 2>&1`), prints `::stop-commands::<token>`, runs
@@ -1622,17 +1663,17 @@ network through its tool.
   `actions/cache`; `codeql.yml`: `actions/checkout`,
   `github/codeql-action/init` and `analyze`; `pages.yml`:
   `actions/checkout`, `actions/cache`, `actions/upload-pages-artifact` and
-  `actions/deploy-pages`), each pinned by full commit SHA with its tag in
-  a comment; top-level permissions are `{}` or `contents: read`, and only
+  `actions/deploy-pages`; `release.yml`: `actions/checkout`), each pinned
+  by full commit SHA with its tag in a comment; top-level permissions are `{}` or `contents: read`, and only
   two jobs may write: CodeQL's analysis job, to `security-events`, and
   `pages.yml`'s deploy job, to `pages` and `id-token`; no
   `pull_request_target`; every checkout sets `persist-credentials: false`.
-  A job may still be granted a read, such as `pages.yml`'s gate's
-  `actions: read`. `cargo xtask workflows`
+  A job may still be granted a read, such as `pages.yml`'s and
+  `release.yml`'s gates' `actions: read`. `cargo xtask workflows`
   checks this in `ci` ("`workflows`" above). `codeql.yml`'s pins, and how
   they were looked up, are in roadmap M0.8's note; `ci.yml`'s
   (`actions/checkout`, `actions/cache`) are in M0.4's; `pages.yml`'s are
-  in M0.14's.
+  in M0.14's; `release.yml` uses `ci.yml`'s pin of `actions/checkout`.
 - **Code scanning** (`.github/workflows/codeql.yml`, ADR-0022): CodeQL
   scans `rust` and `actions` (the workflows) with `build-mode: none` and the
   `security-extended` queries, on pushes to `main`, on pull requests,
@@ -1670,6 +1711,17 @@ network through its tool.
   pins and tag comments: `github-actions` only, weekly, for releases at
   least 7 days old (`cooldown`), with the week's updates in one pull
   request whose commits start `ci`. It has no `cargo` entry.
+- **Releases** (`.github/workflows/release.yml`, ADR-0076): a pushed
+  `v<version>` tag publishes the 23 crates crates.io gets, once a gate
+  finds the tag names the workspace's version, is on `main` and passed
+  CI. `docs/05-release.md` → "Crate releases" specifies it, with the one
+  secret, `CARGO_REGISTRY_TOKEN`, in the `crates-io` environment. The
+  crates are packaged and built in a job with no secret, and only
+  `cargo publish --no-verify`, which builds nothing, gets the token. No
+  job writes. Its steps pause workflow commands as `ci.yml`'s do, and no
+  value read from the checkout goes to `$GITHUB_OUTPUT`: the crates job
+  takes the version from the tag. `cargo publish` is the one cargo command in CI
+  that uses the network; every other runs offline.
 - **Demo page** (`.github/workflows/pages.yml`, ADR-0030, M0.14):
   publishes <https://jabbott.dev/Cargobay/> through GitHub Pages, whose
   source must be "GitHub Actions" in the repository's settings. Until the

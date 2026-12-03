@@ -3,7 +3,12 @@ name = "cargobay-lang"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Language sessions, LSP features, cargo tasks, Markdown services and DAP for the Cargobay IDE."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

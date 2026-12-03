@@ -3,13 +3,18 @@ name = "cargobay-platform"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's safe OS layer: windows, events, presenting, clipboard, terminal raw mode, PTY, processes, file watching and paths."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # The dependency matrix allows `platform` → `core` and `sys`
 # (docs/01-architecture.md). `sys` is used only on Linux so far.
 [dependencies]
-cargobay-core = { path = "../core" }
-cargobay-sys = { path = "../sys" }
+cargobay-core.workspace = true
+cargobay-sys.workspace = true
 
 [lints]
 workspace = true

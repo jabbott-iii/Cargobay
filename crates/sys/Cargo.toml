@@ -3,7 +3,12 @@ name = "cargobay-sys"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Hand-written raw FFI declarations for the Cargobay IDE: libc, X11, AppKit, Win32 and ConPTY."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

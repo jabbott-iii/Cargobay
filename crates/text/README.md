@@ -24,8 +24,8 @@ use `core`'s property harness), as its row of the dependency matrix in
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
-roadmap needs.
+Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:
 
@@ -225,4 +225,6 @@ Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 The Unicode data in `ucd/18.0.0/` is Unicode, Inc.'s, under the Unicode
 License v3 in `ucd/18.0.0/license.txt`; the grapheme tables generated from
-it, `src/pos/grapheme/tables.rs`, keep that notice.
+it, `src/pos/grapheme/tables.rs`, keep that notice. So the crate's
+license, as crates.io shows it, is `Apache-2.0 AND Unicode-3.0`
+(ADR-0076).

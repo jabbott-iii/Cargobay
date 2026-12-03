@@ -15,8 +15,8 @@ Layer 4, views and frontends. It may use `core`, `codec`, `text`, `regex`,
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
-roadmap needs.
+Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:
 
@@ -53,7 +53,8 @@ Built, with the roadmap task that built it:
   (ADR-0064).
 - the modal keymap engine, `keymap`: keys in `ctrl+shift+p` notation
   (`keymap::Sequence`, shown as `Ctrl+Shift+P`); keymaps read from TOML
-  layers, the default one (`keymaps/default.toml`, compiled in, one mode,
+  layers, the default one (`keymaps/default.toml`, compiled in from the
+  crate's copy of it, ADR-0076; one mode,
   `insert`) and the user's over it, where an empty string unbinds, within
   `keymap::Limits` (4,096 bindings and 32 modes a layer, 8 steps); the
   conflicts, overrides and errors found, each with its layer, mode and

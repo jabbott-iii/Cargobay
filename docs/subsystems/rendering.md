@@ -67,7 +67,7 @@ the subset and the text rules below summarize it.
 | `atlas` | `Atlas`: rasterized glyphs in one 8-bit coverage image, laid out as `gfx::glyph::Mask`, keyed by (face, glyph, size in 1/64 px, subpixel x offset in quarters); shelf packing, LRU eviction that repacks what it keeps; `rasterize` for a glyph too large for it |
 | `layout` | `line`, `truncate` and `wrap`: text in a `Style` (face, size, letter-spacing in ems, tab size) into `Line`s of positioned glyphs, with advance, kerning, tab stops, letter-spacing (for uppercase chrome), an ellipsis, and line breaking for UI text; `metrics`, from `hhea` |
 | `fallback` | `Faces`, the parsed faces by `FaceId`: a missing glyph falls back to JetBrains Mono, then a system font when one is configured, then a visible `.notdef` box, made by this crate when a face's glyph 0 is empty |
-| `bundled` | Saira (400/500/600/700) and JetBrains Mono (400, 400 italic, 600), compiled in from `assets/fonts/` and parsed at startup by `bundled::load` |
+| `bundled` | Saira (400/500/600/700) and JetBrains Mono (400, 400 italic, 600), compiled in from `crates/font/fonts/`, the crate's byte-for-byte copies of `assets/fonts/` (ADR-0076), and parsed at startup by `bundled::load` |
 
 Out of scope in v1 (backlog with a trigger): CFF/OpenType outlines,
 variable fonts, complex shaping, bidi, color emoji.

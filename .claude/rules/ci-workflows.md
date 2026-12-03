@@ -11,7 +11,8 @@ Read `docs/04-quality.md` → "CI" and ADR-0022 first.
   `actions/cache`; `codeql.yml` may use `actions/checkout` and
   `github/codeql-action/init` and `analyze`; `pages.yml` may use
   `actions/checkout`, `actions/cache`, `actions/upload-pages-artifact` and
-  `actions/deploy-pages` (ADR-0030). Another action, or a new
+  `actions/deploy-pages` (ADR-0030); `release.yml` may use
+  `actions/checkout` (ADR-0076). Another action, or a new
   workflow, needs ADR-0022's table extended first (and its row in
   `WORKFLOWS`, `xtask/src/workflows.rs`): ask the user.
 - **Pin by commit SHA.** Every `uses:` names a full 40-hex commit SHA, with
@@ -23,7 +24,10 @@ Read `docs/04-quality.md` → "CI" and ADR-0022 first.
 - **Least privilege.** Top-level `permissions:` is `{}` or
   `contents: read`. A job gets `write` only where ADR-0022's table says
   (today, CodeQL's analysis job: `security-events`; `pages.yml`'s deploy
-  job: `pages` and `id-token`, ADR-0030).
+  job: `pages` and `id-token`, ADR-0030). No job of `release.yml` writes:
+  it publishes with `CARGO_REGISTRY_TOKEN`, from the `crates-io`
+  environment, which only `cargo publish --no-verify` gets; the job that
+  builds the crates has no secret (ADR-0076).
 - **Never** `pull_request_target`, and every `actions/checkout` sets
   `persist-credentials: false`.
 - **No untrusted input in scripts.** Never expand `${{ github.event.* }}`,
@@ -32,7 +36,8 @@ Read `docs/04-quality.md` → "CI" and ADR-0022 first.
 - **Commands stay paused.** Every `run:` step that reads or prints
   anything from the checkout (files, history, names) or runs the
   repository's code (today `ci.yml`'s toolchain, gate and fuzz-smoke
-  steps, and `pages.yml`'s toolchain and build steps) runs its
+  steps, `pages.yml`'s toolchain and build steps, and every step of
+  `release.yml` but its checkouts) runs its
   commands between `::stop-commands::<token>` and `::<token>::`, after
   `exec 2>&1` (`docs/04-quality.md` → "CI"). The step makes the token
   fresh, in a variable it unsets first and never exports, and fails
@@ -49,8 +54,10 @@ Read `docs/04-quality.md` → "CI" and ADR-0022 first.
   explicit `? ` key, a line break other than LF or CR LF, and a second
   YAML document (`docs/04-quality.md` → "`workflows`"). Write block style,
   one key a line.
-- **Offline cargo.** Cargo steps run with `CARGO_NET_OFFLINE: "true"`; the
-  workspace has no third-party crates to fetch.
+- **Offline cargo.** Cargo steps run with `CARGO_NET_OFFLINE: "true"`, or
+  `--offline`; the workspace has no third-party crates to fetch. The one
+  exception is `release.yml`'s `cargo publish`, which uploads to crates.io
+  and reads its index (ADR-0076).
 - **Secrets** live only in GitHub's secret storage. Docs name them, never
   their values, and no step prints one.
 - **Dependabot** updates `github-actions` only; there is no `cargo` entry

@@ -3,7 +3,12 @@ name = "cargobay-regex"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Linear-time regular expressions for the Cargobay IDE."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

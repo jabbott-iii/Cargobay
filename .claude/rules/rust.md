@@ -65,11 +65,15 @@ so they can fill them in.
   waits on I/O, a child process, a language server, or an agent (`AGENTS.md` rule 6); workers run
   jobs and send their results back with the buffer version each was made for, and the main loop
   drops stale ones
-- **Public API:** none: every crate is at version 0.1 with `publish = false`, and its API changes as
-  the roadmap needs; a break of a public API, a file format, a protocol, configuration, data, or
-  behavior needs a task that authorizes it and an ADR (`AGENTS.md` rule 10); no tool checks for
-  breaks
-- **Published crates:** none: every member sets `publish = false`
+- **Public API:** none kept stable: every crate is at version 0.1, published or not, and its API
+  changes as the roadmap needs (ADR-0076); a break of a public API, a file format, a protocol,
+  configuration, data, or behavior needs a task that authorizes it and an ADR (`AGENTS.md` rule
+  10); no tool checks for breaks
+- **Published crates:** the 23 members that crates.io gets, which a pushed `v<version>` tag
+  publishes (`docs/05-release.md` → "Crate releases", ADR-0076): every member but `xtask`,
+  `cargobay-testkit` and `cargobay-bench`, which set `publish = false`; `cargo xtask crates` checks
+  their manifests, and their READMEs keep ADR-0028's shape, with the workspace's path dependency in
+  `## Usage`, until a crate is meant for use outside Cargobay
 - **Design docs:** `docs/subsystems/<area>.md`, which the "Read before working" table in `AGENTS.md`
   maps to each crate
 - **Test layout:** unit tests beside the code; integration tests in each crate's `tests/`; golden

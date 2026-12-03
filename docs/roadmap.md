@@ -342,6 +342,12 @@ enforced by tooling from day one.
     2026-11-02, before the rewrite).
 
 - [x] **M0.9 — `cargo xtask crates`: the members' manifests and READMEs**
+  - Note (2026-12-02, the user's choice, ADR-0076): only `xtask`,
+    `cargobay-testkit` and `cargobay-bench` keep `publish = false` now.
+    `crates` requires it of those three, and of the other 23 crates.io's
+    metadata, dependencies on published members by the workspace's
+    version, and byte-identical copies of the files `font`, `ui` and
+    `editor` compile in.
   - Depends: M0.3, M0.6
   - Decide first: accept ADR-0023 (crate READMEs and the manifest check),
     which is `Proposed`, if M0.6 has not.
@@ -3915,6 +3921,13 @@ manifest did not declare.
   - Verify: the review report (human sign-off)
 
 - [ ] **M14.4 — packaging and release workflow**
+  - Note (2026-12-02, the user's choice, ADR-0076):
+    `.github/workflows/release.yml` exists, with its row in
+    `cargo xtask workflows`' table, and the root
+    `Makefile`'s `make release VERSION=v<version>` tags and pushes. On a
+    `v*` tag it checks the tag, `main` and CI, then publishes 23 crates on
+    crates.io (`docs/05-release.md` → "Crate releases"). This task adds
+    the packages for each OS to that file, after its `crates` job.
   - Depends: M11.6, M12.4, M0.8
   - Do: `xtask package <os>`, the `cargobay --smoke-test` mode, and
     `.github/workflows/release.yml` per `docs/05-release.md`, with its row

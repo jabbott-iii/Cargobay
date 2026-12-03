@@ -633,7 +633,7 @@ flowchart TB
     i_drawlist --- c_ui
     i_metrics --- c_ui
     i_a11y --- c_ui
-    c_ui -->|"compiles it in;<br/>reads it with<br/>codec toml"| s_theme
+    c_ui -->|"compiles in its copy<br/>(ADR-0076); reads it<br/>with codec toml"| s_theme
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555

@@ -3,7 +3,12 @@ name = "cargobay-core"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Foundations of the Cargobay IDE: errors, logging, test harness, RNG, hashing, CLI, time, geometry, color, input types and paths."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

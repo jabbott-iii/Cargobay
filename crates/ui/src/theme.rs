@@ -99,8 +99,11 @@ pub const LIMITS: Limits = Limits {
     ..Limits::DEFAULT
 };
 
-/// The text of `themes/cargobay-dark.toml`, compiled in.
-pub const CARGOBAY_DARK_TOML: &str = include_str!("../../../themes/cargobay-dark.toml");
+/// The text of `themes/cargobay-dark.toml`, compiled in from this crate's
+/// copy of it, `themes/cargobay-dark.toml` in its own folder, which `cargo
+/// xtask crates` keeps byte for byte the same, because a package on
+/// crates.io holds only its crate's folder (ADR-0076).
+pub const CARGOBAY_DARK_TOML: &str = include_str!("../themes/cargobay-dark.toml");
 
 /// A color token of the theme, named as the spec and the file name it.
 ///

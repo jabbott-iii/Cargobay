@@ -3,7 +3,12 @@ name = "cargobay-workspace"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Folders, trust, settings, files, watching, search, buffers and sessions for the Cargobay IDE."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # Its row of the dependency matrix (docs/01-architecture.md) allows `core`,
 # `platform`, `codec`, `text` and `regex`. Folders, trust and settings
@@ -13,10 +18,10 @@ publish = false
 # links, owner and group through `platform::file` before a save replaces
 # it (ADR-0069); the session file is TOML through `codec`.
 [dependencies]
-cargobay-core = { path = "../core" }
-cargobay-platform = { path = "../platform" }
-cargobay-codec = { path = "../codec" }
-cargobay-text = { path = "../text" }
+cargobay-core.workspace = true
+cargobay-platform.workspace = true
+cargobay-codec.workspace = true
+cargobay-text.workspace = true
 
 [lints]
 workspace = true

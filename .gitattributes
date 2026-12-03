@@ -23,3 +23,9 @@ tests/golden/** -text
 # The bundled fonts and their licenses are kept as downloaded, and pinned by
 # SHA-256 (`docs/02-dependency-policy.md` → Assets; M2.8).
 assets/fonts/** -text
+# The copies that `font`, `ui` and `editor` compile in, so that their
+# packages on crates.io hold them, are the same bytes as the files above
+# (ADR-0076).
+crates/font/fonts/** -text
+crates/ui/themes/** -text
+crates/editor/keymaps/** -text

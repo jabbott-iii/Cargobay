@@ -129,6 +129,12 @@ The SHA-256 of each font file and license as downloaded, which
 | `jetbrains-mono/JetBrainsMono-SemiBold.ttf` | `1b3bfa1ed5665a4ce3f9feb68d2d4e40e70bf8b4b7d9a3edd418f321b4e166a0` |
 | `jetbrains-mono/OFL.txt` | `30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad` |
 
+`crates/font/fonts/` holds copies of these nine files, at the same paths
+and with the same SHA-256s, which `cargobay-font` compiles in so that its
+package on crates.io holds them; `cargo xtask crates` keeps each byte for
+byte its original, and `.gitattributes` keeps them as the originals are
+(ADR-0076). They are the same assets, not more of them.
+
 ## The exception test
 
 Before proposing any crate, first try to **change the design so the need

@@ -203,8 +203,10 @@ pub const MAX_MODE_BYTES: usize = 32;
 pub const MAX_MODE_DEPTH: usize = 32;
 
 /// The text of `keymaps/default.toml`, Cargobay's default keymap, compiled
-/// in.
-pub const DEFAULT_TOML: &str = include_str!("../../../keymaps/default.toml");
+/// in from this crate's copy of it, `keymaps/default.toml` in its own
+/// folder, which `cargo xtask crates` keeps byte for byte the same, because
+/// a package on crates.io holds only its crate's folder (ADR-0076).
+pub const DEFAULT_TOML: &str = include_str!("../keymaps/default.toml");
 
 /// The TOML limits of [`Limits::DEFAULT`]: 1 MiB of input, the size of a
 /// settings file (M3.4), 8 levels, strings of 4 KiB, numbers of 64 bytes,

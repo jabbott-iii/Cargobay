@@ -3,7 +3,12 @@ name = "cargobay-term"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "VT parser and terminal grid for the Cargobay IDE."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,302 @@
+# Copyright 2026 Joseph Anthony Abbott III
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Publishes a release of Cargobay when a tag `v<version>` is pushed: the
+# workspace's crates on crates.io, every member but xtask, cargobay-testkit
+# and cargobay-bench (ADR-0076). The packages for each OS join this file
+# with roadmap M14.4. It is specified in docs/05-release.md, under "Crate
+# releases", with the secret and settings it needs. `make release
+# VERSION=v<version>` tags a commit and pushes the tag.
+#
+# Rules for this file, as for ci.yml (ADR-0022), with the exception
+# ADR-0076 makes:
+# - Only actions/checkout, pinned by its full commit SHA, with its tag in
+#   a comment. No toolchain action: rustup installs the toolchain
+#   rust-toolchain.toml pins.
+# - No job writes: every token is read-only. The one secret,
+#   CARGO_REGISTRY_TOKEN, is in the `crates-io` environment, which only
+#   `v*` tags may use. Only `cargo publish --no-verify` gets it, which
+#   builds nothing: the crates are packaged and built in `verify`, a job
+#   with no secret.
+# - Workflow commands are paused in every step that reads the checkout or
+#   runs its code, as in ci.yml, so its messages are plain lines; and no
+#   value read from the checkout is written to $GITHUB_OUTPUT: the crates
+#   job takes the version from the tag, which the gate matched to it.
+# - The exception: `cargo publish` uses the network, to upload to
+#   crates.io and to read its index for the crates already there. Every
+#   other cargo command runs offline.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+defaults:
+  run:
+    # The same shell as ci.yml's, with -e and pipefail.
+    shell: bash
+
+# One release at a time, and none canceled: a second tag waits.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Decides whether the tag is a release before anything is built or
+  # published: it must name the workspace's version, be on main, and be a
+  # commit CI passed.
+  gate:
+    name: Check the tag
+    if: github.repository == 'jabbott-iii/Cargobay'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To find CI's runs of the commit.
+      actions: read
+    steps:
+      # All of main's history, to see whether the tag is on it.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Paused as ci.yml's steps are: it reads Cargo.toml and the history.
+      # main is named by its full ref: a tag called `origin/main` would
+      # win over the branch's short name.
+      - name: Check the tag, the version and CI
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unset token
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          if [ "${#token}" -ne 32 ] || [[ "$token" == *[!0-9a-f]* ]]; then
+            echo "no token to pause workflow commands with" >&2
+            exit 1
+          fi
+          exec 2>&1
+          echo "::stop-commands::${token}"
+          version=$(python3 -I -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if [ "$TAG" != "v$version" ]; then
+            echo "error: the tag is $TAG, but the workspace's version is $version: tag v$version, or raise the version first"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main; then
+            echo "error: $TAG is not on main: a release is made from main's history"
+            exit 1
+          fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$COMMIT&event=push&branch=main&status=success" --jq .total_count)
+          if [[ ! "$passed" =~ ^[1-9][0-9]*$ ]]; then
+            echo "error: CI has not passed on $COMMIT on main: wait for it, then re-run this workflow"
+            exit 1
+          fi
+          echo "$TAG names the workspace's version, is on main, and CI passed on it"
+          echo "::${token}::"
+
+  # Packages every member and builds each from its package, as `cargo
+  # publish` would before it uploads, with no secret in reach: this is
+  # where the repository's code runs. Offline: the crates that depend on
+  # one another are read from their packages here, not from crates.io.
+  verify:
+    name: Package and build the crates
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      CARGO_NET_OFFLINE: "true"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Paused as ci.yml's is: rustup quotes rust-toolchain.toml.
+      - name: Install the pinned toolchain
+        run: |
+          unset token
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          if [ "${#token}" -ne 32 ] || [[ "$token" == *[!0-9a-f]* ]]; then
+            echo "no token to pause workflow commands with" >&2
+            exit 1
+          fi
+          exec 2>&1
+          echo "::stop-commands::${token}"
+          rustup set profile minimal
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
+          cargo --version --verbose
+          echo "::${token}::"
+
+      # Paused: cargo builds the checkout's code and prints its names.
+      - name: Package and build every crate
+        run: |
+          unset token
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          if [ "${#token}" -ne 32 ] || [[ "$token" == *[!0-9a-f]* ]]; then
+            echo "no token to pause workflow commands with" >&2
+            exit 1
+          fi
+          exec 2>&1
+          echo "::stop-commands::${token}"
+          cargo package --workspace --locked --offline
+          echo "::${token}::"
+
+  # Every member that crates.io gets, in the order of their dependencies
+  # (`cargo xtask crates` checks they can go), once `verify` has built
+  # each from its package.
+  crates:
+    name: Publish the crates
+    needs: [gate, verify]
+    runs-on: ubuntu-24.04
+    # crates.io takes 5 new crates at once, then one each 10 minutes: the
+    # first release, of 23, waits about three hours. 360 minutes is the
+    # most a job on a GitHub-hosted runner may run.
+    timeout-minutes: 360
+    environment:
+      name: crates-io
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Paused as ci.yml's is: rustup quotes rust-toolchain.toml.
+      - name: Install the pinned toolchain
+        run: |
+          unset token
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          if [ "${#token}" -ne 32 ] || [[ "$token" == *[!0-9a-f]* ]]; then
+            echo "no token to pause workflow commands with" >&2
+            exit 1
+          fi
+          exec 2>&1
+          echo "::stop-commands::${token}"
+          rustup set profile minimal
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
+          cargo --version --verbose
+          echo "::${token}::"
+
+      # crates.io takes each version once, and cargo refuses to start when
+      # one it was given is there: each attempt leaves out the crates there
+      # already, those a failed attempt or job published, but only when
+      # crates.io names jabbott-iii as the crate's one owner; a crate that
+      # someone else published stops the job. An attempt that crates.io
+      # stops for publishing too many new crates (status 429), or that
+      # times out waiting for one to show in the index, is tried again
+      # after a wait; any other failure ends the job. The token is taken
+      # out of the environment first, and given to `cargo publish` alone,
+      # which with --no-verify builds nothing. Paused as the steps above
+      # are: cargo reads the checkout and prints its names.
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          registry_token="$CARGO_REGISTRY_TOKEN"
+          unset CARGO_REGISTRY_TOKEN
+          unset token
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          if [ "${#token}" -ne 32 ] || [[ "$token" == *[!0-9a-f]* ]]; then
+            echo "no token to pause workflow commands with" >&2
+            exit 1
+          fi
+          exec 2>&1
+          echo "::stop-commands::${token}"
+          if [ -z "$registry_token" ]; then
+            echo "error: the crates-io environment has no CARGO_REGISTRY_TOKEN secret (docs/05-release.md)"
+            exit 1
+          fi
+          # The gate matched the tag to the workspace's version.
+          version="${TAG#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "error: $TAG does not name a version"
+            exit 1
+          fi
+          agent="jabbott-iii/Cargobay release workflow"
+          ask() {
+            curl -s --connect-timeout 10 --max-time 30 -A "$agent" "$@" || true
+          }
+          # The toolchain `cargo publish` runs, named outright, so that
+          # rustup's proxy, which reads rust-toolchain.toml, cannot be sent
+          # to another `cargo` (a `path` toolchain) while it has the token.
+          channel=$(python3 -I -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          if [[ ! "$channel" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "error: rust-toolchain.toml does not pin a release of Rust"
+            exit 1
+          fi
+          crates=$(cargo metadata --offline --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.publish == null) | .name')
+          log="$RUNNER_TEMP/publish.log"
+          for attempt in $(seq 1 30); do
+            exclude=()
+            left=()
+            unsure=""
+            for name in $crates; do
+              # crates.io asks clients for at most one request a second.
+              sleep 1
+              status=$(ask -o /dev/null -w '%{http_code}' "https://crates.io/api/v1/crates/$name/$version")
+              case "$status" in
+                200)
+                  sleep 1
+                  owners=$(ask "https://crates.io/api/v1/crates/$name/owners")
+                  mine=0
+                  printf '%s' "$owners" | jq -e '(.users | map("\(.kind) \(.login)")) == ["user jabbott-iii"]' > /dev/null || mine=$?
+                  case "$mine" in
+                    0) exclude+=(--exclude "$name") ;;
+                    1)
+                      echo "error: crates.io has $name $version, but not from jabbott-iii alone: find out who published it before releasing"
+                      exit 1
+                      ;;
+                    *) unsure="$name (its owners)" ;;
+                  esac
+                  ;;
+                404) left+=("$name") ;;
+                *) unsure="$name ($status)" ;;
+              esac
+            done
+            if [ -n "$unsure" ]; then
+              echo "attempt $attempt: crates.io did not say what it has of $unsure: asking again in 1 minute"
+              sleep 60
+              continue
+            fi
+            if [ "${#left[@]}" = 0 ]; then
+              echo "every crate is on crates.io at $version"
+              echo "::${token}::"
+              exit 0
+            fi
+            echo "attempt $attempt: publishing ${left[*]}"
+            if RUSTUP_TOOLCHAIN="$channel" CARGO_REGISTRY_TOKEN="$registry_token" cargo publish --workspace --locked --no-verify "${exclude[@]}" 2>&1 | tee "$log"; then
+              echo "::${token}::"
+              exit 0
+            elif grep -q 'status 429' "$log"; then
+              echo "crates.io limits new crates: waiting 10 minutes"
+              sleep 610
+            elif grep -q 'timeout while waiting' "$log"; then
+              sleep 60
+            else
+              exit 1
+            fi
+          done
+          echo "error: the crates were not all published after 30 attempts"
+          exit 1

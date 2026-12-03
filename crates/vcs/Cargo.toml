@@ -3,7 +3,12 @@ name = "cargobay-vcs"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Git for the Cargobay IDE, through the managed git command line."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

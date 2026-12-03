@@ -2,14 +2,21 @@
 name = "cargobay-font"
 edition.workspace = true
 version.workspace = true
-license.workspace = true
-publish = false
+# Its package holds the bundled fonts, under the SIL Open Font License
+# 1.1 (ADR-0076).
+license = "Apache-2.0 AND OFL-1.1"
+description = "The Cargobay IDE's TrueType parser, glyph rasterizer, glyph atlas and text layout, with its bundled Saira and JetBrains Mono fonts."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # The library has no dependencies. Its tests use `cargobay-core`'s fuzz
 # engine and FNV-1a hash, the only edge the dependency matrix allows for
 # `font`.
 [dev-dependencies]
-cargobay-core = { path = "../core" }
+cargobay-core.workspace = true
 
 [lints]
 workspace = true

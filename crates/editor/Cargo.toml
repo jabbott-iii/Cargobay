@@ -3,7 +3,12 @@ name = "cargobay-editor"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's editor: editor view, commands, modal keymaps, vim mode and panels."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # Its row of the dependency matrix (docs/01-architecture.md) allows `core`,
 # `codec`, `text`, `regex`, `markdown`, `syntax`, `term`, `workspace`, `ui`,
@@ -12,10 +17,10 @@ publish = false
 # also uses `text`'s rope, selections and grapheme cluster boundaries; the
 # keymaps (M4.6) are TOML, read with `codec::toml`.
 [dependencies]
-cargobay-core = { path = "../core" }
-cargobay-codec = { path = "../codec" }
-cargobay-text = { path = "../text" }
-cargobay-ui = { path = "../ui" }
+cargobay-core.workspace = true
+cargobay-codec.workspace = true
+cargobay-text.workspace = true
+cargobay-ui.workspace = true
 
 [lints]
 workspace = true

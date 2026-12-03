@@ -14,8 +14,8 @@ Layer 4, views and frontends. It may use `core`, `platform`, `codec`, `gfx`,
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
-roadmap needs.
+Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:
 

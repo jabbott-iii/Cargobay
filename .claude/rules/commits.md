@@ -25,7 +25,10 @@ so they can fill them in. Until **Git access** is filled in, treat it as "read-o
   ucd`)
 - **Push effect:** a push to `main` runs `ci.yml` (the gate on Linux, macOS, and Windows) and
   `codeql.yml`; once CI passes on `main`, `pages.yml` builds the demo page and publishes it at
-  https://jabbott.dev/Cargobay/, after the Pages source is switched to GitHub Actions (M0.14)
+  https://jabbott.dev/Cargobay/, after the Pages source is switched to GitHub Actions (M0.14); a
+  pushed `v<version>` tag, which only the user's `make release` makes, runs `release.yml`, which
+  publishes 23 crates on crates.io once its gate passes, and a version crates.io has can't be taken
+  back (ADR-0076)
 - **Scopes:** a crate's short name: `core`, `sys`, `platform`, `codec`, `text`, `regex`, `gfx`,
   `font`, `markdown`, `rpc`, `toolchain`, `syntax`, `term`, `workspace`, `ui`, `lang`, `vcs`,
   `agent`, `mobile`, `editor`, `gui`, `tui`, `app` (the `cargobay` binary), or `testkit`; and

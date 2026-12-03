@@ -19,19 +19,24 @@
 use std::io::Write as _;
 
 use super::*;
-use crate::metadata::Package;
+use crate::metadata::{Dependency, Kind, Package};
 use crate::walk::testing::{TempTree, symlink};
 
 /// Where the manifest in these tests is, as a violation shows it.
 const SHOWN: &str = "crates/core/Cargo.toml";
 
-/// The violations of a member's manifest `text`: one if it does not parse,
-/// else those of [`member_rules`].
-fn manifest_violations(shown: &str, text: &str) -> Vec<String> {
+/// The violations of the manifest `text` of the member `name`: one if it
+/// does not parse, else those of [`member_rules`].
+fn member_violations(shown: &str, name: &str, text: &str) -> Vec<String> {
     match parse(shown, text) {
-        Ok(document) => member_rules(shown, &document),
+        Ok(document) => member_rules(shown, name, &document),
         Err(problem) => vec![problem],
     }
+}
+
+/// [`member_violations`] of `cargobay-core`, which crates.io gets.
+fn manifest_violations(shown: &str, text: &str) -> Vec<String> {
+    member_violations(shown, "cargobay-core", text)
 }
 
 /// The violations of the root manifest `text`, as [`manifest_violations`]
@@ -43,13 +48,18 @@ fn workspace_violations(shown: &str, text: &str) -> Vec<String> {
     }
 }
 
-/// A member's manifest that keeps every rule.
+/// The manifest of a member that crates.io gets, which keeps every rule.
 const MANIFEST_OK: &str = "[package]\n\
     name = \"cargobay-core\"\n\
     edition.workspace = true\n\
     version.workspace = true\n\
     license.workspace = true\n\
-    publish = false\n\
+    description = \"Foundations of a test.\"\n\
+    readme = \"README.md\"\n\
+    repository.workspace = true\n\
+    homepage.workspace = true\n\
+    keywords.workspace = true\n\
+    categories.workspace = true\n\
     \n\
     [dependencies]\n\
     \n\
@@ -79,11 +89,55 @@ fn no_key(key: &str) -> String {
     )
 }
 
-const NO_PUBLISH: &str = "crates/core/Cargo.toml has no `package.publish`: write `publish = \
-                          false` in `[package]`, since no member is published";
-const WRONG_PUBLISH: &str = "crates/core/Cargo.toml sets `package.publish` to something other \
-                             than `false`: write `publish = false` in `[package]`, since no \
-                             member is published";
+/// Where the manifest of a member that crates.io never gets is, as a
+/// violation shows it.
+const SHOWN_UNPUBLISHED: &str = "crates/testkit/Cargo.toml";
+
+/// The manifest of a member that crates.io never gets, which keeps every
+/// rule: it needs nothing that crates.io shows.
+const UNPUBLISHED_OK: &str = "[package]\n\
+    name = \"cargobay-testkit\"\n\
+    edition.workspace = true\n\
+    version.workspace = true\n\
+    license.workspace = true\n\
+    publish = false\n\
+    \n\
+    [lints]\n\
+    workspace = true\n";
+
+/// The violations of [`UNPUBLISHED_OK`] with `from` replaced by `to`.
+fn unpublished(from: &str, to: &str) -> Vec<String> {
+    assert!(
+        UNPUBLISHED_OK.contains(from),
+        "`{from}` is not in the manifest"
+    );
+    member_violations(
+        SHOWN_UNPUBLISHED,
+        "cargobay-testkit",
+        &UNPUBLISHED_OK.replacen(from, to, 1),
+    )
+}
+
+const NO_PUBLISH: &str = "crates/testkit/Cargo.toml has no `package.publish`: write `publish = \
+                          false` in `[package]`, since crates.io never gets this member \
+                          (ADR-0076)";
+const WRONG_PUBLISH: &str = "crates/testkit/Cargo.toml sets `package.publish` to something other \
+                             than `false`: write `publish = false` in `[package]`, since \
+                             crates.io never gets this member (ADR-0076)";
+const SETS_PUBLISH: &str = "crates/core/Cargo.toml sets `package.publish`: remove it, since \
+                            crates.io gets every member but `cargobay-bench`, `cargobay-testkit` \
+                            and `xtask` (ADR-0076)";
+const NO_DESCRIPTION: &str = "crates/core/Cargo.toml has no `package.description`, which \
+                              crates.io requires and shows: write one plain sentence in \
+                              `[package]`";
+const WRONG_DESCRIPTION: &str = "crates/core/Cargo.toml sets `package.description` to something \
+                                 other than a sentence: write one plain sentence, which crates.io \
+                                 shows";
+const NO_README: &str = "crates/core/Cargo.toml has no `package.readme`: write `readme = \
+                         \"README.md\"` in `[package]`, the page crates.io shows";
+const WRONG_README: &str = "crates/core/Cargo.toml sets `package.readme` to something other than \
+                            \"README.md\": write `readme = \"README.md\"` in `[package]`, the \
+                            page crates.io shows";
 const NO_LINTS: &str = "crates/core/Cargo.toml has no `[lints]` table: write `[lints]` with \
                         `workspace = true` and nothing else in it";
 const WRONG_LINTS: &str = "crates/core/Cargo.toml does not take its lints only from the \
@@ -163,8 +217,19 @@ fn edition_version_and_license_must_each_be_inherited() {
 }
 
 #[test]
-fn publish_must_be_the_boolean_false() {
-    assert_eq!(manifest("publish = false\n", ""), [NO_PUBLISH]);
+fn an_unpublished_member_must_set_publish_to_the_boolean_false() {
+    for name in UNPUBLISHED {
+        assert_eq!(
+            member_violations(
+                SHOWN_UNPUBLISHED,
+                name,
+                &UNPUBLISHED_OK.replace("cargobay-testkit", name)
+            ),
+            Vec::<String>::new(),
+            "{name}"
+        );
+    }
+    assert_eq!(unpublished("publish = false\n", ""), [NO_PUBLISH]);
     for publish in [
         "publish = true",
         "publish = []",
@@ -174,11 +239,144 @@ fn publish_must_be_the_boolean_false() {
         "publish = 0",
     ] {
         assert_eq!(
-            manifest("publish = false", publish),
+            unpublished("publish = false", publish),
             [WRONG_PUBLISH],
             "{publish}"
         );
     }
+}
+
+#[test]
+fn every_member_but_the_three_is_published() {
+    for name in [
+        "cargobay",
+        "cargobay-core",
+        "cargobay-font",
+        "cargobay-tui",
+        "bench",
+    ] {
+        assert!(published(name), "{name}");
+    }
+    for name in ["cargobay-bench", "cargobay-testkit", "xtask"] {
+        assert!(!published(name), "{name}");
+    }
+}
+
+#[test]
+fn a_published_member_sets_no_publish() {
+    for publish in [
+        "publish = false",
+        "publish = true",
+        "publish = []",
+        "publish = [\"crates-io\"]",
+        "publish.workspace = true",
+    ] {
+        assert_eq!(
+            manifest("readme = ", &format!("{publish}\nreadme = ")),
+            [SETS_PUBLISH],
+            "{publish}"
+        );
+    }
+}
+
+#[test]
+fn a_published_member_has_what_crates_io_shows() {
+    let description = "description = \"Foundations of a test.\"";
+    assert_eq!(manifest(&format!("{description}\n"), ""), [NO_DESCRIPTION]);
+    for wrong in [
+        "description = \"\"",
+        "description = \" \\t \"",
+        "description = 1",
+        "description = [\"a\"]",
+        "description.workspace = true",
+    ] {
+        assert_eq!(manifest(description, wrong), [WRONG_DESCRIPTION], "{wrong}");
+    }
+    let readme = "readme = \"README.md\"";
+    assert_eq!(manifest(&format!("{readme}\n"), ""), [NO_README]);
+    for wrong in [
+        "readme = \"readme.md\"",
+        "readme = \"../README.md\"",
+        "readme = false",
+        "readme.workspace = true",
+    ] {
+        assert_eq!(manifest(readme, wrong), [WRONG_README], "{wrong}");
+    }
+    for key in SHOWN_ON_CRATES_IO {
+        let inherited = format!("{key}.workspace = true");
+        assert_eq!(
+            manifest(&format!("{inherited}\n"), ""),
+            [no_key(key)],
+            "{key}"
+        );
+        assert_eq!(
+            manifest(&inherited, &format!("{key} = [\"x\"]")),
+            [not_inherited(key)],
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn a_member_with_a_license_of_its_own_sets_exactly_that_license() {
+    let font = |license: &str| {
+        member_violations(
+            "crates/font/Cargo.toml",
+            "cargobay-font",
+            &MANIFEST_OK
+                .replace("cargobay-core", "cargobay-font")
+                .replace("license.workspace = true\n", license),
+        )
+    };
+    assert_eq!(
+        font("license = \"Apache-2.0 AND OFL-1.1\"\n"),
+        Vec::<String>::new()
+    );
+    let advice = "write `license = \"Apache-2.0 AND OFL-1.1\"` in `[package]`, the license of what \
+                  its package holds (ADR-0076)";
+    assert_eq!(
+        font(""),
+        [format!(
+            "crates/font/Cargo.toml has no `package.license`: {advice}"
+        )]
+    );
+    for wrong in [
+        "license.workspace = true\n",
+        "license = \"Apache-2.0\"\n",
+        "license = \"apache-2.0 and ofl-1.1\"\n",
+        "license = 1\n",
+    ] {
+        assert_eq!(
+            font(wrong),
+            [format!(
+                "crates/font/Cargo.toml sets `package.license` to something other than \
+                 \"Apache-2.0 AND OFL-1.1\": {advice}"
+            )],
+            "{wrong}"
+        );
+    }
+    // `cargobay-text`'s is its own too.
+    assert_eq!(
+        member_violations(
+            "crates/text/Cargo.toml",
+            "cargobay-text",
+            &MANIFEST_OK
+                .replace("cargobay-core", "cargobay-text")
+                .replace(
+                    "license.workspace = true",
+                    "license = \"Apache-2.0 AND Unicode-3.0\""
+                ),
+        ),
+        Vec::<String>::new()
+    );
+    // Every other member inherits the workspace's.
+    assert_eq!(
+        manifest(
+            "license.workspace = true",
+            "license = \"Apache-2.0 AND OFL-1.1\""
+        ),
+        [not_inherited("license")]
+    );
 }
 
 #[test]
@@ -206,15 +404,15 @@ fn lints_must_be_only_workspace_true() {
     // `lints` inside `[package]` is not the `[lints]` table.
     assert_eq!(
         manifest(
-            "publish = false\n",
-            "publish = false\nlints.workspace = true\n"
+            "categories.workspace = true\n",
+            "categories.workspace = true\nlints.workspace = true\n"
         ),
         Vec::<String>::new()
     );
     assert_eq!(
         manifest(
-            "publish = false\n\n[dependencies]\n\n[lints]\nworkspace = true\n",
-            "publish = false\nlints.workspace = true\n"
+            "categories.workspace = true\n\n[dependencies]\n\n[lints]\nworkspace = true\n",
+            "categories.workspace = true\nlints.workspace = true\n"
         ),
         [NO_LINTS]
     );
@@ -297,8 +495,24 @@ fn each_broken_rule_is_one_violation_in_the_order_of_the_rules() {
             not_inherited("edition"),
             not_inherited("version"),
             no_key("license"),
-            NO_PUBLISH.to_string(),
+            NO_DESCRIPTION.to_string(),
+            NO_README.to_string(),
+            no_key("repository"),
+            no_key("homepage"),
+            no_key("keywords"),
+            no_key("categories"),
             NO_LINTS.to_string(),
+        ]
+    );
+    // A member that crates.io never gets needs none of what it shows.
+    assert_eq!(
+        member_violations(SHOWN_UNPUBLISHED, "cargobay-testkit", text),
+        [
+            not_inherited("edition").replace(SHOWN, SHOWN_UNPUBLISHED),
+            not_inherited("version").replace(SHOWN, SHOWN_UNPUBLISHED),
+            no_key("license").replace(SHOWN, SHOWN_UNPUBLISHED),
+            NO_PUBLISH.to_string(),
+            NO_LINTS.replace(SHOWN, SHOWN_UNPUBLISHED),
         ]
     );
 }
@@ -324,7 +538,7 @@ fn a_manifest_that_does_not_parse_or_has_no_package_is_named() {
         manifest_violations(SHOWN, "[lints]\nworkspace = true\n"),
         [
             "crates/core/Cargo.toml has no `[package]` table, so it cannot inherit `edition`, \
-          `version` and `license` or set `publish = false`"
+          `version` and `license` or say whether crates.io gets it"
         ]
     );
     assert_eq!(
@@ -340,9 +554,13 @@ fn a_violation_never_quotes_a_value_from_the_manifest() {
             "edition.workspace = true",
             "edition = \"value-from-the-file\"",
         )
-        .replace("publish = false", "publish = \"value-from-the-file\"");
+        .replace(
+            "description = \"Foundations of a test.\"",
+            "description = [\"value-from-the-file\"]",
+        )
+        .replace("readme = \"README.md\"", "readme = \"value-from-the-file\"");
     let violations = manifest_violations(SHOWN, &text);
-    assert_eq!(violations.len(), 2, "{violations:?}");
+    assert_eq!(violations.len(), 3, "{violations:?}");
     assert!(
         violations
             .iter()
@@ -970,9 +1188,21 @@ fn member(name: &str, manifest: PathBuf) -> Package {
     }
 }
 
-/// A manifest of `name` that keeps every rule.
+/// A manifest of `name` that keeps every rule: [`UNPUBLISHED_OK`]'s for a
+/// member [`UNPUBLISHED`] names, else [`MANIFEST_OK`]'s, with the license
+/// [`OWN_LICENSES`] gives it, if any.
 fn manifest_of(name: &str) -> String {
-    MANIFEST_OK.replace("cargobay-core", name)
+    if !published(name) {
+        return UNPUBLISHED_OK.replace("cargobay-testkit", name);
+    }
+    let manifest = MANIFEST_OK.replace("cargobay-core", name);
+    match OWN_LICENSES.iter().find(|(member, _)| *member == name) {
+        Some((_, license)) => manifest.replace(
+            "license.workspace = true",
+            &format!("license = \"{license}\""),
+        ),
+        None => manifest,
+    }
 }
 
 /// A README of `name` in the shape.
@@ -1032,7 +1262,7 @@ fn every_member_is_checked_and_counted() {
         is_member: false,
         ..member("left-pad", tree.path().join("vendor/left-pad/Cargo.toml"))
     });
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     assert_eq!(report.violations, Vec::<String>::new());
     assert_eq!(
         report.notes,
@@ -1046,7 +1276,7 @@ fn a_root_given_with_dot_dot_finds_the_members_cargo_names() {
     // it, as `std::path::absolute` leaves it.
     let (tree, packages) = repository("crates-dotdot", &["core", "text"]);
     let root = tree.path().join("crates/..");
-    let report = check(&root, &graph(&tree, packages), &tasks());
+    let report = check(&root, &graph(&tree, packages), &tasks(), &[]);
     assert_eq!(report.violations, Vec::<String>::new());
     assert_eq!(
         report.notes,
@@ -1081,7 +1311,7 @@ fn each_file_that_cannot_be_read_is_a_violation_and_the_check_goes_on() {
         PathBuf::from("/elsewhere/far/Cargo.toml"),
     ));
 
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     let far = walk::shown(Path::new("/elsewhere/far/Cargo.toml"));
     assert_eq!(
         report.violations,
@@ -1103,9 +1333,9 @@ fn each_file_that_cannot_be_read_is_a_violation_and_the_check_goes_on() {
         report.notes,
         [
             "members checked: 6, task IDs in docs/roadmap.md: 4",
-            "ADR-0023 and ADR-0028 (docs/decisions.md) give the shape of a member's manifest, \
-             README and copies of LICENSE and NOTICE, and docs/04-quality.md (`crates`) the rules \
-             this check applies.",
+            "ADR-0023, ADR-0028 and ADR-0076 (docs/decisions.md) give the shape of a member's \
+             manifest, README and copies, and docs/04-quality.md (`crates`) the rules this check \
+             applies.",
         ]
     );
 }
@@ -1137,7 +1367,7 @@ fn a_linked_readme_manifest_or_member_directory_is_never_read() {
             return;
         }
     }
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     let link = |rel: &str, path: &str| {
         format!("{rel} cannot be read: {path} is a symbolic link, which xtask does not follow")
     };
@@ -1167,17 +1397,16 @@ fn the_root_manifest_and_each_member_are_checked_in_path_order() {
     );
     tree.write(
         "crates/core/Cargo.toml",
-        manifest_of("cargobay-core").replace("publish = false\n", ""),
+        manifest_of("cargobay-core").replace("readme = ", "publish = false\nreadme = "),
     );
     packages.reverse();
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
             "Cargo.toml sets `workspace.package.edition` to something other than \"2024\": write \
              `edition = \"2024\"` in `[workspace.package]`, the edition every member inherits",
-            "crates/core/Cargo.toml has no `package.publish`: write `publish = false` in \
-             `[package]`, since no member is published",
+            SETS_PUBLISH,
             "crates/text/README.md has no `## Documentation` line outside code blocks, HTML blocks \
              and comments",
         ]
@@ -1197,7 +1426,7 @@ fn a_member_at_the_root_reads_the_root_s_files() {
     tree.write("README.md", readme_of("solo"));
     add_license_files(&tree, "");
     let packages = || vec![member("solo", tree.path().join("Cargo.toml"))];
-    let report = check(tree.path(), &graph(&tree, packages()), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages()), &tasks(), &[]);
     assert_eq!(report.violations, Vec::<String>::new());
     assert_eq!(
         report.notes,
@@ -1206,7 +1435,7 @@ fn a_member_at_the_root_reads_the_root_s_files() {
     // The member is its own copy: a NOTICE missing at the root is one
     // violation, not also one for the member's copy.
     fs::remove_file(tree.path().join("NOTICE")).unwrap();
-    let report = check(tree.path(), &graph(&tree, packages()), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages()), &tasks(), &[]);
     assert_eq!(
         report.violations,
         ["the workspace has no NOTICE at its root"]
@@ -1231,7 +1460,7 @@ fn a_root_that_is_a_member_has_its_manifest_read_and_reported_once() {
     // A manifest that does not parse: one violation, not one as the
     // workspace's and one as the member's.
     tree.write("Cargo.toml", "[package\nname = \"solo\"\n");
-    let report = check(tree.path(), &graph(&tree, packages()), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages()), &tasks(), &[]);
     assert_eq!(report.violations.len(), 1, "{:?}", report.violations);
     assert!(
         report.violations[0].starts_with("Cargo.toml cannot be parsed: TOML error at line 1"),
@@ -1255,7 +1484,7 @@ fn a_root_that_is_a_member_has_its_manifest_read_and_reported_once() {
         );
         return;
     }
-    let report = check(tree.path(), &graph(&tree, packages()), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages()), &tasks(), &[]);
     assert_eq!(report.violations, [LINKED_ROOT]);
     assert_eq!(
         report.notes[0],
@@ -1281,16 +1510,15 @@ fn a_linked_root_manifest_is_a_violation_and_the_members_are_still_checked() {
     }
     tree.write(
         "crates/text/Cargo.toml",
-        manifest_of("cargobay-text").replace("publish = false\n", ""),
+        manifest_of("cargobay-text").replace("readme = ", "publish = false\nreadme = "),
     );
     packages.reverse();
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
             LINKED_ROOT,
-            "crates/text/Cargo.toml has no `package.publish`: write `publish = false` in \
-             `[package]`, since no member is published",
+            &SETS_PUBLISH.replace("crates/core", "crates/text"),
         ]
     );
 }
@@ -1338,7 +1566,7 @@ fn each_member_keeps_copies_of_license_and_notice_byte_for_byte() {
         "crates/ui/NOTICE",
         format!("{NOTICE_TEXT}{}", "x".repeat(1024 * 1024)),
     );
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
@@ -1373,7 +1601,7 @@ fn a_linked_copy_is_never_read() {
         skipped("a_linked_copy_is_never_read", &reason);
         return;
     }
-    let report = check(tree.path(), &graph(&tree, packages), &tasks());
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
@@ -1392,7 +1620,7 @@ fn a_root_without_license_or_notice_is_one_violation_each() {
     fs::remove_file(tree.path().join("NOTICE")).unwrap();
     tree.write("crates/text/NOTICE", "Another notice.\n");
     tree.write("crates/text/LICENSE", "Another license.\n");
-    let report = check(tree.path(), &metadata, &tasks());
+    let report = check(tree.path(), &metadata, &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
@@ -1402,7 +1630,7 @@ fn a_root_without_license_or_notice_is_one_violation_each() {
     );
     // A copy that is missing is still missing.
     fs::remove_file(tree.path().join("crates/core/NOTICE")).unwrap();
-    let report = check(tree.path(), &metadata, &tasks());
+    let report = check(tree.path(), &metadata, &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
@@ -1415,7 +1643,7 @@ fn a_root_without_license_or_notice_is_one_violation_each() {
     // is compared.
     fs::remove_file(tree.path().join("LICENSE")).unwrap();
     fs::create_dir(tree.path().join("LICENSE")).unwrap();
-    let report = check(tree.path(), &metadata, &tasks());
+    let report = check(tree.path(), &metadata, &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
@@ -1434,7 +1662,7 @@ fn a_root_without_license_or_notice_is_one_violation_each() {
         );
         return;
     }
-    let report = check(tree.path(), &metadata, &tasks());
+    let report = check(tree.path(), &metadata, &tasks(), &[]);
     assert_eq!(
         report.violations,
         [
@@ -1656,4 +1884,445 @@ fn the_scanners_keep_their_rules_on_generated_text() {
             Ok(())
         },
     );
+}
+
+/// A dependency of `kind` on the workspace member `name`, by `req`, as
+/// `cargo metadata` gives a path dependency.
+fn on(name: &str, req: &str, kind: Kind) -> Dependency {
+    Dependency {
+        name: name.to_string(),
+        source: None,
+        req: req.to_string(),
+        path: Some(PathBuf::from(format!("/w/{name}"))),
+        kind,
+    }
+}
+
+/// The member `name`, at version 0.1.0, declaring `dependencies`.
+fn with(name: &str, dependencies: Vec<Dependency>) -> Package {
+    Package {
+        dependencies,
+        ..member(name, PathBuf::from(format!("/w/{name}/Cargo.toml")))
+    }
+}
+
+/// [`dependency_violations`] of a workspace of `packages`.
+fn dependencies_of(packages: Vec<Package>) -> Vec<String> {
+    dependency_violations(&Metadata {
+        workspace_root: PathBuf::from("/w"),
+        packages,
+    })
+}
+
+/// The violation for `from`'s dependency of `kind` on the published `to` by
+/// another requirement than `^0.1.0`.
+fn other_requirement(from: &str, to: &str, kind: &str) -> String {
+    format!(
+        "`{from}` has `{to}` as a {kind} by a requirement other than `^0.1.0`, its own version: \
+         write `{to}.workspace = true`, with the workspace's version in \
+         `[workspace.dependencies]`"
+    )
+}
+
+/// The violation for `from`'s dependency of `kind` on `to`, which crates.io
+/// never gets.
+fn never_published(from: &str, to: &str, kind: &str) -> String {
+    format!(
+        "`{from}` has `{to}` as a {kind}, but crates.io never gets `{to}` (ADR-0076): a \
+         published crate's dependency is published too, or, as a dev-dependency, named by path \
+         only, which cargo leaves out of the package"
+    )
+}
+
+#[test]
+fn a_published_crate_depends_on_published_members_by_its_own_version() {
+    assert_eq!(
+        dependencies_of(vec![
+            with("cargobay-core", Vec::new()),
+            with(
+                "cargobay-text",
+                vec![
+                    on("cargobay-core", "^0.1.0", Kind::Normal),
+                    on("cargobay-core", "^0.1.0", Kind::Build),
+                    on("cargobay-core", "^0.1.0", Kind::Dev),
+                ],
+            ),
+            with("cargobay-testkit", Vec::new()),
+            // A dev-dependency by path only, on any member: cargo leaves it
+            // out of the package.
+            with(
+                "cargobay-ui",
+                vec![
+                    on("cargobay-testkit", "*", Kind::Dev),
+                    on("cargobay-core", "*", Kind::Dev),
+                ],
+            ),
+        ]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_dependency_by_another_requirement_fails_but_a_dev_dependency_by_path() {
+    for req in ["*", "^0.0.9", "=0.1.0", "^0.1", "0.1.0", "^0.2.0"] {
+        let violations = dependencies_of(vec![
+            with("cargobay-core", Vec::new()),
+            with(
+                "cargobay-text",
+                vec![
+                    on("cargobay-core", req, Kind::Normal),
+                    on("cargobay-core", req, Kind::Build),
+                    on("cargobay-core", req, Kind::Dev),
+                ],
+            ),
+        ]);
+        let mut wanted = vec![
+            other_requirement("cargobay-text", "cargobay-core", "normal dependency"),
+            other_requirement("cargobay-text", "cargobay-core", "build-dependency"),
+        ];
+        if req != "*" {
+            wanted.push(other_requirement(
+                "cargobay-text",
+                "cargobay-core",
+                "dev-dependency",
+            ));
+        }
+        assert_eq!(violations, wanted, "{req}");
+        // The requirement found is never quoted.
+        assert!(
+            violations
+                .iter()
+                .all(|violation| !violation.contains(&format!("`{req}`"))),
+            "{violations:?}"
+        );
+    }
+}
+
+#[test]
+fn a_published_crate_never_depends_on_an_unpublished_member() {
+    for unpublished in UNPUBLISHED {
+        let violations = dependencies_of(vec![
+            with(unpublished, Vec::new()),
+            with(
+                "cargobay-text",
+                vec![
+                    on(unpublished, "^0.1.0", Kind::Normal),
+                    on(unpublished, "^0.1.0", Kind::Build),
+                    on(unpublished, "^0.1.0", Kind::Dev),
+                    on(unpublished, "*", Kind::Dev),
+                ],
+            ),
+        ]);
+        assert_eq!(
+            violations,
+            [
+                never_published("cargobay-text", unpublished, "normal dependency"),
+                never_published("cargobay-text", unpublished, "build-dependency"),
+                never_published("cargobay-text", unpublished, "dev-dependency"),
+            ],
+            "{unpublished}"
+        );
+    }
+}
+
+#[test]
+fn only_what_published_members_declare_on_members_is_checked() {
+    let registry = Dependency {
+        source: Some(metadata::CRATES_IO.to_string()),
+        ..on("cargobay-core", "=9.9.9", Kind::Normal)
+    };
+    let not_member = on("left-pad", "*", Kind::Normal);
+    assert_eq!(
+        dependencies_of(vec![
+            with("cargobay-core", Vec::new()),
+            // crates.io never gets `cargobay-bench`, so nothing it declares
+            // is checked.
+            with(
+                "cargobay-bench",
+                vec![on("cargobay-core", "*", Kind::Normal)],
+            ),
+            // A registry dependency named like a member, and a path that is
+            // not a member, are `deps`' business.
+            with("cargobay-text", vec![registry, not_member]),
+            Package {
+                is_member: false,
+                ..with("left-pad", vec![on("cargobay-testkit", "*", Kind::Normal)])
+            },
+        ]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn dependency_violations_come_in_the_order_of_the_members_names() {
+    assert_eq!(
+        dependencies_of(vec![
+            with("cargobay-ui", vec![on("cargobay-core", "*", Kind::Normal)]),
+            with("cargobay-core", Vec::new()),
+            with(
+                "cargobay-text",
+                vec![
+                    on("cargobay-testkit", "^0.1.0", Kind::Normal),
+                    on("cargobay-core", "*", Kind::Normal),
+                ],
+            ),
+            with("cargobay-testkit", Vec::new()),
+        ]),
+        [
+            never_published("cargobay-text", "cargobay-testkit", "normal dependency"),
+            other_requirement("cargobay-text", "cargobay-core", "normal dependency"),
+            other_requirement("cargobay-ui", "cargobay-core", "normal dependency"),
+        ]
+    );
+}
+
+/// Bundled files of a scratch tree: a font that is not UTF-8, and a theme.
+const PAIRS: [Bundled; 2] = [
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/a.ttf",
+        copy: "crates/font/fonts/a.ttf",
+    },
+    Bundled {
+        owner: "cargobay-ui",
+        original: "themes/t.toml",
+        copy: "crates/ui/themes/t.toml",
+    },
+];
+
+/// The members that own [`PAIRS`].
+const OWNERS: [&str; 2] = ["cargobay-font", "cargobay-ui"];
+
+/// The bytes of the font in [`PAIRS`]: not UTF-8.
+const FONT: &[u8] = b"\x00\x01\x00\x00\xff\xfe a line of a font that must never be printed\n";
+
+/// The text of the theme in [`PAIRS`].
+const THEME: &str = "[theme]\nname = \"a line of a theme that must never be printed\"\n";
+
+/// A scratch tree with each file of [`PAIRS`] and its copy, the same bytes.
+fn bundled_tree(name: &str) -> TempTree {
+    let tree = TempTree::new(name);
+    for Bundled { original, copy, .. } in &PAIRS {
+        let bytes: &[u8] = if original.ends_with(".ttf") {
+            FONT
+        } else {
+            THEME.as_bytes()
+        };
+        tree.write(original, bytes);
+        tree.write(copy, bytes);
+    }
+    tree
+}
+
+#[test]
+fn copies_byte_for_byte_their_originals_pass() {
+    let tree = bundled_tree("crates-bundled-same");
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &OWNERS),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        bundled_violations(tree.path(), &[], &OWNERS),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn only_the_copies_of_the_workspace_s_members_are_checked() {
+    let tree = bundled_tree("crates-bundled-owners");
+    fs::remove_file(tree.path().join("crates/font/fonts/a.ttf")).unwrap();
+    fs::remove_file(tree.path().join("themes/t.toml")).unwrap();
+    // A workspace without `cargobay-ui` compiles its theme in nowhere.
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &["cargobay-font", "cargobay-core"]),
+        ["crates/font/fonts/a.ttf is missing"]
+    );
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &["cargobay-ui"]),
+        ["themes/t.toml is missing"]
+    );
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &[]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn each_copy_that_differs_or_cannot_be_read_is_one_violation() {
+    let differs = |copy: &str, original: &str| {
+        format!(
+            "{copy} is not byte for byte {original}: copy {original} over it, since the crate \
+             compiles its copy in"
+        )
+    };
+    // One byte changed, at the end.
+    let tree = bundled_tree("crates-bundled-byte");
+    let mut changed = FONT.to_vec();
+    if let Some(last) = changed.last_mut() {
+        *last = b'\r';
+    }
+    tree.write("crates/font/fonts/a.ttf", &changed);
+    // CR LF line endings: other bytes, the same text to a reader.
+    tree.write("crates/ui/themes/t.toml", THEME.replace('\n', "\r\n"));
+    let violations = bundled_violations(tree.path(), &PAIRS, &OWNERS);
+    assert_eq!(
+        violations,
+        [
+            differs("crates/font/fonts/a.ttf", "assets/fonts/a.ttf"),
+            differs("crates/ui/themes/t.toml", "themes/t.toml"),
+        ]
+    );
+    assert!(
+        violations
+            .iter()
+            .all(|violation| !violation.contains("must never be printed")),
+        "{violations:?}"
+    );
+
+    // A missing copy, and a copy that is a directory.
+    let tree = bundled_tree("crates-bundled-missing");
+    fs::remove_file(tree.path().join("crates/font/fonts/a.ttf")).unwrap();
+    fs::remove_file(tree.path().join("crates/ui/themes/t.toml")).unwrap();
+    fs::create_dir(tree.path().join("crates/ui/themes/t.toml")).unwrap();
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &OWNERS),
+        [
+            "crates/font/fonts/a.ttf is missing",
+            "crates/ui/themes/t.toml cannot be read: it is not a regular file",
+        ]
+    );
+
+    // A missing original: one violation, and its copy is only read.
+    let tree = bundled_tree("crates-bundled-original");
+    fs::remove_file(tree.path().join("themes/t.toml")).unwrap();
+    tree.write("crates/ui/themes/t.toml", "another theme\n");
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &OWNERS),
+        ["themes/t.toml is missing"]
+    );
+}
+
+#[test]
+fn a_linked_copy_or_original_is_never_read() {
+    let tree = bundled_tree("crates-bundled-linked");
+    let outside = TempTree::new("crates-bundled-linked-target");
+    outside.write("a.ttf", FONT);
+    outside.write("themes/t.toml", THEME);
+    fs::remove_file(tree.path().join("crates/font/fonts/a.ttf")).unwrap();
+    fs::remove_dir_all(tree.path().join("themes")).unwrap();
+    for (link, target) in [
+        ("crates/font/fonts/a.ttf", outside.path().join("a.ttf")),
+        ("themes", outside.path().join("themes")),
+    ] {
+        if let Err(reason) = symlink(&tree, link, &target) {
+            skipped("a_linked_copy_or_original_is_never_read", &reason);
+            return;
+        }
+    }
+    let link = |rel: &str, path: &str| {
+        format!("{rel} cannot be read: {path} is a symbolic link, which xtask does not follow")
+    };
+    assert_eq!(
+        bundled_violations(tree.path(), &PAIRS, &OWNERS),
+        [
+            link("crates/font/fonts/a.ttf", "crates/font/fonts/a.ttf"),
+            link("themes/t.toml", "themes"),
+        ]
+    );
+}
+
+#[test]
+fn read_bytes_reads_a_file_up_to_its_limit() {
+    let tree = TempTree::new("crates-read-bytes");
+    tree.write("a.bin", [0xff_u8; 8]);
+    assert_eq!(read_bytes(tree.path(), "a.bin", 8).unwrap(), [0xff_u8; 8]);
+    let error = read_bytes(tree.path(), "a.bin", 7).unwrap_err();
+    assert_eq!(
+        unreadable(tree.path(), "a.bin", &error),
+        "a.bin cannot be read: the file is larger than the 7-byte limit"
+    );
+}
+
+#[test]
+fn the_check_reports_dependencies_and_copies_after_the_members() {
+    let (tree, mut packages) = repository("crates-check-rules", &["core", "text"]);
+    // Copies that `cargobay-text` and `cargobay-font` would own: only the
+    // member's are checked.
+    let pairs = [
+        Bundled {
+            owner: "cargobay-text",
+            original: "assets/fonts/a.ttf",
+            copy: "crates/font/fonts/a.ttf",
+        },
+        Bundled {
+            owner: "cargobay-text",
+            original: "themes/t.toml",
+            copy: "crates/ui/themes/t.toml",
+        },
+        Bundled {
+            owner: "cargobay-font",
+            original: "themes/t.toml",
+            copy: "crates/font/t.toml",
+        },
+    ];
+    tree.write("assets/fonts/a.ttf", FONT);
+    tree.write("themes/t.toml", FONT);
+    tree.write("crates/font/fonts/a.ttf", FONT);
+    packages[1]
+        .dependencies
+        .push(on("cargobay-core", "*", Kind::Normal));
+    let report = check(tree.path(), &graph(&tree, packages), &tasks(), &pairs);
+    assert_eq!(
+        report.violations,
+        [
+            other_requirement("cargobay-text", "cargobay-core", "normal dependency"),
+            "crates/ui/themes/t.toml is missing".to_string(),
+        ]
+    );
+    assert_eq!(
+        report.notes[1],
+        "ADR-0023, ADR-0028 and ADR-0076 (docs/decisions.md) give the shape of a member's \
+         manifest, README and copies, and docs/04-quality.md (`crates`) the rules this check \
+         applies."
+    );
+}
+
+#[test]
+fn the_real_bundled_files_are_the_ones_the_crates_compile_in() {
+    // Every file `include_bytes!` or `include_str!` names in `font`, `ui`
+    // and `editor` outside a test is a copy that [`BUNDLED`] keeps.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for (source, prefix) in [
+        ("crates/font/src/bundled.rs", "crates/font/"),
+        ("crates/ui/src/theme.rs", "crates/ui/"),
+        ("crates/editor/src/keymap.rs", "crates/editor/"),
+    ] {
+        let text = fs::read_to_string(root.join(source)).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let included: Vec<String> = code
+            .split("include_")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').nth(1))
+            .map(|path| format!("{prefix}{}", path.trim_start_matches("../")))
+            .collect();
+        assert!(!included.is_empty(), "{source}");
+        for path in included {
+            assert!(
+                BUNDLED.iter().any(|entry| entry.copy == path),
+                "{source} compiles in {path}, which BUNDLED does not keep"
+            );
+        }
+    }
+    // Each copy's owner is the package in the folder it is in, so that a
+    // renamed member cannot leave its copies unchecked.
+    for entry in &BUNDLED {
+        let dir: String = entry.copy.split('/').take(2).collect::<Vec<_>>().join("/");
+        let manifest = fs::read_to_string(root.join(&dir).join("Cargo.toml")).unwrap();
+        assert!(
+            manifest.contains(&format!("\nname = \"{}\"\n", entry.owner)),
+            "{} is in {dir}, which is not {}",
+            entry.copy,
+            entry.owner
+        );
+    }
 }

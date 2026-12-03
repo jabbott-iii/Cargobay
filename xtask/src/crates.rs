@@ -14,21 +14,45 @@
 
 //! `cargo xtask crates`: every member of the root workspace has the
 //! manifest, the `README.md` and the copies of `LICENSE` and `NOTICE` that
-//! ADR-0023 and ADR-0028 ask for.
+//! ADR-0023 and ADR-0028 ask for, and the members that crates.io gets can
+//! be published as they are, all at one version (ADR-0076).
 //!
 //! Written for Cargobay. The rule for the license copies is Nadir's, whose
 //! own `crates` check fails a missing or differing copy (ADR-0028's
-//! Context). The members are the root workspace's, as `cargo metadata
+//! Context), and so are the rules for what crates.io gets (Nadir's
+//! ADR-0036). The members are the root workspace's, as `cargo metadata
 //! --offline --no-deps` lists them, and each is found in the directory of
-//! its `Cargo.toml`. The check fails when:
+//! its `Cargo.toml`. crates.io gets every member but those [`UNPUBLISHED`]
+//! names. The check fails when:
 //!
 //! - a member's `Cargo.toml` does not inherit `edition`, `version` and
 //!   `license` from the workspace: each must be a table whose only key is
 //!   `workspace`, set to `true`, which is what both `edition.workspace =
 //!   true` and `edition = { workspace = true }` are. A literal value, a
-//!   missing key, `workspace = false` or another key beside it fails;
-//! - it does not set `publish = false`: missing, `true`, a list of
-//!   registries (`[]` included) and `publish.workspace = true` fail;
+//!   missing key, `workspace = false` or another key beside it fails. A
+//!   member [`OWN_LICENSES`] names sets that `license` instead, as a string;
+//! - a member [`UNPUBLISHED`] names does not set `publish = false`:
+//!   missing, `true`, a list of registries (`[]` included) and
+//!   `publish.workspace = true` fail;
+//! - any other member sets `publish` at all, or lacks what crates.io shows:
+//!   a `description` that is a string with more than spaces in it,
+//!   `readme = "README.md"`, and `repository`, `homepage`, `keywords` and
+//!   `categories` inherited from the workspace, as `edition` is;
+//! - a member that crates.io gets declares a dependency on a workspace
+//!   member that crates.io never gets, unless it is a dev-dependency named
+//!   by path only (the requirement `*`), which cargo leaves out of the
+//!   package; or on one that it gets, by a requirement other than `^` and
+//!   its own version. A crate of one release then never builds against the
+//!   crates of another, which crates.io keeps. The members are matched by
+//!   name, among the dependencies with no registry or git source (a path
+//!   that is not a member is `deps`' business);
+//! - a file that a published member compiles in from outside its folder
+//!   ([`BUNDLED`]: the fonts, the theme and the default keymap), where the
+//!   workspace has that member, has no copy in that folder, or one that is not byte for byte the original, read
+//!   as a `LICENSE` copy is but as bytes, up to [`MAX_BUNDLED_BYTES`]: one
+//!   violation per copy, and one per original that cannot be read, whose
+//!   copy is then only read. cargo packages only the crate's folder, so the
+//!   crate compiles its copy in;
 //! - its `[lints]` table is missing, or is anything but `workspace = true`;
 //! - a target sets an `edition` of its own: any `edition` key in `[lib]`,
 //!   or in a table of `[[bin]]`, `[[test]]`, `[[bench]]` or `[[example]]`.
@@ -124,7 +148,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Component, Path, PathBuf};
 
 use cargobay_codec::Limits;
@@ -133,7 +157,7 @@ use cargobay_codec::toml::{self, Table, Value};
 use crate::check::Report;
 use crate::error::Error;
 use crate::matrix;
-use crate::metadata::{self, Metadata, Resolve};
+use crate::metadata::{self, Kind, Metadata, Package, Resolve};
 use crate::walk;
 
 /// The roadmap, whose task IDs are the only ones a README may name.
@@ -196,6 +220,100 @@ const LICENSE_FILES: [&str; 2] = ["LICENSE", "NOTICE"];
 /// The largest `LICENSE` or `NOTICE` read, in bytes: Apache-2.0's is 11 KiB.
 const MAX_LICENSE_BYTES: u64 = 1024 * 1024;
 
+/// The members that crates.io never gets, each with `publish = false`
+/// (ADR-0076): the dev-only tooling, test harness and benchmarks. The
+/// release workflow publishes every other member.
+const UNPUBLISHED: [&str; 3] = ["cargobay-bench", "cargobay-testkit", "xtask"];
+
+/// The members whose `license` is their own, not the workspace's, with
+/// that license (ADR-0076): `cargobay-font`'s package holds the bundled
+/// fonts, under the SIL Open Font License 1.1, and `cargobay-text` compiles
+/// in tables generated from Unicode data, under the Unicode License v3.
+const OWN_LICENSES: [(&str, &str); 2] = [
+    ("cargobay-font", "Apache-2.0 AND OFL-1.1"),
+    ("cargobay-text", "Apache-2.0 AND Unicode-3.0"),
+];
+
+/// What a member that crates.io gets inherits from the workspace besides
+/// `edition`, `version` and `license`: what crates.io shows (ADR-0076).
+const SHOWN_ON_CRATES_IO: [&str; 4] = ["repository", "homepage", "keywords", "categories"];
+
+/// A file that a member which crates.io gets compiles in from outside its
+/// own folder, and the copy of it in that folder which the member compiles
+/// in instead: cargo packages only a crate's folder (ADR-0076).
+struct Bundled {
+    /// The member that compiles it in.
+    owner: &'static str,
+    /// The original, relative to the root, with `/` between components.
+    original: &'static str,
+    /// The copy, in the owner's folder, relative to the root.
+    copy: &'static str,
+}
+
+/// Every file that a member compiles in from outside its folder: the fonts
+/// and their licenses, the default keymap and the theme.
+const BUNDLED: [Bundled; 11] = [
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/jetbrains-mono/JetBrainsMono-Italic.ttf",
+        copy: "crates/font/fonts/jetbrains-mono/JetBrainsMono-Italic.ttf",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf",
+        copy: "crates/font/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf",
+        copy: "crates/font/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/jetbrains-mono/OFL.txt",
+        copy: "crates/font/fonts/jetbrains-mono/OFL.txt",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/saira/OFL.txt",
+        copy: "crates/font/fonts/saira/OFL.txt",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/saira/Saira-Bold.ttf",
+        copy: "crates/font/fonts/saira/Saira-Bold.ttf",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/saira/Saira-Medium.ttf",
+        copy: "crates/font/fonts/saira/Saira-Medium.ttf",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/saira/Saira-Regular.ttf",
+        copy: "crates/font/fonts/saira/Saira-Regular.ttf",
+    },
+    Bundled {
+        owner: "cargobay-font",
+        original: "assets/fonts/saira/Saira-SemiBold.ttf",
+        copy: "crates/font/fonts/saira/Saira-SemiBold.ttf",
+    },
+    Bundled {
+        owner: "cargobay-editor",
+        original: "keymaps/default.toml",
+        copy: "crates/editor/keymaps/default.toml",
+    },
+    Bundled {
+        owner: "cargobay-ui",
+        original: "themes/cargobay-dark.toml",
+        copy: "crates/ui/themes/cargobay-dark.toml",
+    },
+];
+
+/// The largest file of [`BUNDLED`] read, in bytes: the largest font is
+/// 271 KiB.
+const MAX_BUNDLED_BYTES: u64 = 4 * 1024 * 1024;
+
 /// Runs the check on the repository at `root`.
 ///
 /// # Errors
@@ -206,13 +324,20 @@ pub(crate) fn run(root: &Path) -> Result<Report, Error> {
     let roadmap = read_file(root, ROADMAP, MAX_ROADMAP_BYTES)?;
     let tasks = roadmap_tasks(&roadmap)?;
     let metadata = metadata::load(root, &root.join(MANIFEST), Resolve::No)?;
-    Ok(check(root, &metadata, &tasks))
+    Ok(check(root, &metadata, &tasks, &BUNDLED))
 }
 
-/// Checks the root manifest, the root's `LICENSE` and `NOTICE`, and the
+/// Checks the root manifest, the root's `LICENSE` and `NOTICE`, the
 /// manifest, README and copies of each member of `metadata`, the root
-/// workspace of the repository at `root`, against the roadmap's `tasks`.
-fn check(root: &Path, metadata: &Metadata, tasks: &BTreeSet<String>) -> Report {
+/// workspace of the repository at `root`, against the roadmap's `tasks`,
+/// the dependencies of the members that crates.io gets, and the copies in
+/// `bundled`, as [`BUNDLED`] gives them, of the members it has.
+fn check(
+    root: &Path,
+    metadata: &Metadata,
+    tasks: &BTreeSet<String>,
+    bundled: &[Bundled],
+) -> Report {
     let mut violations = Vec::new();
     // Read once: a member at the root has this manifest too, and a problem
     // with it is reported once.
@@ -256,11 +381,11 @@ fn check(root: &Path, metadata: &Metadata, tasks: &BTreeSet<String>) -> Report {
         let shown_manifest = shown(root, &manifest);
         if dir.is_empty() {
             if let Ok(document) = &root_manifest {
-                violations.extend(member_rules(&shown_manifest, document));
+                violations.extend(member_rules(&shown_manifest, name, document));
             }
         } else {
             match load(root, &manifest) {
-                Ok(document) => violations.extend(member_rules(&shown_manifest, &document)),
+                Ok(document) => violations.extend(member_rules(&shown_manifest, name, &document)),
                 Err(problem) => violations.push(problem),
             }
         }
@@ -276,6 +401,9 @@ fn check(root: &Path, metadata: &Metadata, tasks: &BTreeSet<String>) -> Report {
             violations.extend(copy_violations(root, dir, &originals));
         }
     }
+    violations.extend(dependency_violations(metadata));
+    let names: Vec<&str> = members.iter().map(|(_, name)| *name).collect();
+    violations.extend(bundled_violations(root, bundled, &names));
 
     let mut report = Report {
         notes: vec![format!(
@@ -288,9 +416,9 @@ fn check(root: &Path, metadata: &Metadata, tasks: &BTreeSet<String>) -> Report {
     };
     if !report.violations.is_empty() {
         report.notes.push(
-            "ADR-0023 and ADR-0028 (docs/decisions.md) give the shape of a member's manifest, \
-             README and copies of LICENSE and NOTICE, and docs/04-quality.md (`crates`) the rules \
-             this check applies."
+            "ADR-0023, ADR-0028 and ADR-0076 (docs/decisions.md) give the shape of a member's \
+             manifest, README and copies, and docs/04-quality.md (`crates`) the rules this check \
+             applies."
                 .to_string(),
         );
     }
@@ -327,6 +455,100 @@ fn copy_violations(root: &Path, dir: &str, originals: &[(&str, Option<String>)])
                 }
             }
             Err(error) => violations.push(unreadable(root, &copy, &error)),
+        }
+    }
+    violations
+}
+
+/// The violations of the dependencies that the members of `metadata` which
+/// crates.io gets declare on other members: one for each on a member that
+/// crates.io never gets, but for a dev-dependency by path only, and one for
+/// each by a requirement other than `^` and the member's own version. The
+/// requirement found is not quoted.
+fn dependency_violations(metadata: &Metadata) -> Vec<String> {
+    let mut members: Vec<&Package> = metadata
+        .packages
+        .iter()
+        .filter(|package| package.is_member)
+        .collect();
+    members.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    let mut violations = Vec::new();
+    for package in members.iter().filter(|package| published(&package.name)) {
+        let name = &package.name;
+        let wanted = format!("^{}", package.version);
+        for dependency in &package.dependencies {
+            if dependency.source.is_some()
+                || !members.iter().any(|member| member.name == dependency.name)
+            {
+                continue;
+            }
+            let on = &dependency.name;
+            let kind = dependency.kind.describe();
+            // A dev-dependency by path only: cargo leaves it out of the
+            // package, so crates.io never sees it.
+            if dependency.kind == Kind::Dev && dependency.req == "*" {
+                continue;
+            }
+            if !published(on) {
+                violations.push(format!(
+                    "`{name}` has `{on}` as a {kind}, but crates.io never gets `{on}` (ADR-0076): \
+                     a published crate's dependency is published too, or, as a dev-dependency, \
+                     named by path only, which cargo leaves out of the package"
+                ));
+            } else if dependency.req != wanted {
+                violations.push(format!(
+                    "`{name}` has `{on}` as a {kind} by a requirement other than `{wanted}`, its \
+                     own version: write `{on}.workspace = true`, with the workspace's version in \
+                     `[workspace.dependencies]`"
+                ));
+            }
+        }
+    }
+    violations
+}
+
+/// Whether crates.io gets the member `name`: every member but those
+/// [`UNPUBLISHED`] names.
+fn published(name: &str) -> bool {
+    !UNPUBLISHED.contains(&name)
+}
+
+/// The violations of the copies in `bundled` whose owner is one of the
+/// `members`, each an original and its copy relative to `root`: one for
+/// each original or copy that cannot be read ([`unreadable`]), and one for
+/// each copy that is not byte for byte its original, where the original
+/// could be read. Neither file is quoted. A workspace without the owner
+/// (a fixture's, say) compiles neither in.
+fn bundled_violations(root: &Path, bundled: &[Bundled], members: &[&str]) -> Vec<String> {
+    let mut violations = Vec::new();
+    for Bundled {
+        owner,
+        original,
+        copy,
+    } in bundled
+    {
+        if !members.contains(owner) {
+            continue;
+        }
+        let original_bytes = match read_bytes(root, original, MAX_BUNDLED_BYTES) {
+            Ok(bytes) => Some(bytes),
+            Err(error) => {
+                violations.push(unreadable(root, original, &error));
+                None
+            }
+        };
+        match read_bytes(root, copy, MAX_BUNDLED_BYTES) {
+            Ok(bytes) => {
+                if original_bytes.is_some_and(|original_bytes| original_bytes != bytes) {
+                    let original = shown(root, original);
+                    violations.push(format!(
+                        "{} is not byte for byte {original}: copy {original} over it, since the \
+                         crate compiles its copy in",
+                        shown(root, copy)
+                    ));
+                }
+            }
+            Err(error) => violations.push(unreadable(root, copy, &error)),
         }
     }
     violations
@@ -414,6 +636,49 @@ pub(crate) fn read_file(root: &Path, rel: &str, limit: u64) -> Result<String, Er
     walk::read_unlinked(root, rel, limit)
 }
 
+/// Reads the file at `rel`, relative to `root` with `/` between components,
+/// as bytes, with [`read_file`]'s rules: no symbolic link on the way or at
+/// the end, a regular file, at most `limit` bytes. Fonts are not UTF-8.
+///
+/// # Errors
+///
+/// [`Error::Read`], naming the file: the OS error for one that is missing
+/// (or a directory on the way), and otherwise what is wrong, in the words
+/// [`read_file`] uses.
+fn read_bytes(root: &Path, rel: &str, limit: u64) -> Result<Vec<u8>, Error> {
+    let path = root.join(rel);
+    let failed = |source: io::Error| Error::Read {
+        path: path.clone(),
+        source,
+    };
+    let parts: Vec<&str> = rel.split('/').collect();
+    let mut at = root.to_path_buf();
+    for (index, part) in parts.iter().enumerate() {
+        at.push(part);
+        let meta = fs::symlink_metadata(&at).map_err(&failed)?;
+        if meta.file_type().is_symlink() {
+            return Err(failed(io::Error::other(format!(
+                "{} is a symbolic link, which xtask does not follow",
+                walk::relative(root, &at)
+            ))));
+        }
+        if index + 1 == parts.len() && !meta.is_file() {
+            return Err(failed(io::Error::other("it is not a regular file")));
+        }
+    }
+    let file = fs::File::open(&path).map_err(&failed)?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(&failed)?;
+    if bytes.len() as u64 > limit {
+        return Err(failed(io::Error::other(format!(
+            "the file is larger than the {limit}-byte limit"
+        ))));
+    }
+    Ok(bytes)
+}
+
 /// The violation for the file `rel` that [`read_file`] could not read.
 fn unreadable(root: &Path, rel: &str, error: &Error) -> String {
     let shown = shown(root, rel);
@@ -468,39 +733,42 @@ fn workspace_rules(shown: &str, document: &Table) -> Vec<String> {
     )]
 }
 
-/// The violations of a member's manifest `document`, shown as `shown`, one
-/// for each rule it breaks.
-fn member_rules(shown: &str, document: &Table) -> Vec<String> {
+/// The violations of the manifest `document` of the member `name`, shown as
+/// `shown`, one for each rule it breaks.
+fn member_rules(shown: &str, name: &str, document: &Table) -> Vec<String> {
     let mut violations = Vec::new();
     match document.get("package").and_then(Value::as_table) {
         None => violations.push(format!(
             "{shown} has no `[package]` table, so it cannot inherit `edition`, `version` and \
-             `license` or set `publish = false`"
+             `license` or say whether crates.io gets it"
         )),
         Some(package) => {
+            let own_license = OWN_LICENSES
+                .iter()
+                .find(|(member, _)| *member == name)
+                .map(|(_, license)| *license);
             for key in ["edition", "version", "license"] {
-                match package.get(key) {
-                    Some(value) if inherits(value) => {}
-                    None => violations.push(format!(
-                        "{shown} has no `package.{key}`: write `{key}.workspace = true` in \
-                         `[package]`, to inherit it from the workspace"
-                    )),
-                    Some(_) => violations.push(format!(
-                        "{shown} does not inherit `package.{key}` from the workspace: write \
-                         `{key}.workspace = true` in `[package]`, and nothing else for `{key}`"
-                    )),
+                match own_license {
+                    Some(license) if key == "license" => {
+                        violations.extend(own_license_violation(shown, package, license));
+                    }
+                    _ => violations.extend(inherit_violation(shown, package, key)),
                 }
             }
-            let problem = match package.get("publish") {
-                None => Some("has no `package.publish`"),
-                Some(publish) if publish.as_bool() == Some(false) => None,
-                Some(_) => Some("sets `package.publish` to something other than `false`"),
-            };
-            if let Some(problem) = problem {
-                violations.push(format!(
-                    "{shown} {problem}: write `publish = false` in `[package]`, since no member is \
-                     published"
-                ));
+            if published(name) {
+                violations.extend(publishing_rules(shown, package));
+            } else {
+                let problem = match package.get("publish") {
+                    None => Some("has no `package.publish`"),
+                    Some(publish) if publish.as_bool() == Some(false) => None,
+                    Some(_) => Some("sets `package.publish` to something other than `false`"),
+                };
+                if let Some(problem) = problem {
+                    violations.push(format!(
+                        "{shown} {problem}: write `publish = false` in `[package]`, since \
+                         crates.io never gets this member (ADR-0076)"
+                    ));
+                }
             }
         }
     }
@@ -515,6 +783,82 @@ fn member_rules(shown: &str, document: &Table) -> Vec<String> {
         ));
     }
     violations.extend(target_editions(shown, document));
+    violations
+}
+
+/// The violation of the `[package]` table `package`, of the manifest shown
+/// as `shown`, if it does not inherit `key` from the workspace.
+fn inherit_violation(shown: &str, package: &Table, key: &str) -> Option<String> {
+    match package.get(key) {
+        Some(value) if inherits(value) => None,
+        None => Some(format!(
+            "{shown} has no `package.{key}`: write `{key}.workspace = true` in `[package]`, to \
+             inherit it from the workspace"
+        )),
+        Some(_) => Some(format!(
+            "{shown} does not inherit `package.{key}` from the workspace: write \
+             `{key}.workspace = true` in `[package]`, and nothing else for `{key}`"
+        )),
+    }
+}
+
+/// The violation of the `[package]` table `package`, of the manifest shown
+/// as `shown`, if its `license` is not the string `license`, which
+/// [`OWN_LICENSES`] gives for it.
+fn own_license_violation(shown: &str, package: &Table, license: &str) -> Option<String> {
+    let problem = match package.get("license") {
+        Some(value) if value.as_str() == Some(license) => return None,
+        None => "has no `package.license`".to_string(),
+        Some(_) => format!("sets `package.license` to something other than \"{license}\""),
+    };
+    Some(format!(
+        "{shown} {problem}: write `license = \"{license}\"` in `[package]`, the license of what \
+         its package holds (ADR-0076)"
+    ))
+}
+
+/// The violations of the `[package]` table `package` of a member that
+/// crates.io gets, in the manifest shown as `shown`: it sets no `publish`,
+/// and has what crates.io shows ([`SHOWN_ON_CRATES_IO`], a description and
+/// its README). No value is quoted.
+fn publishing_rules(shown: &str, package: &Table) -> Vec<String> {
+    let mut violations = Vec::new();
+    if package.contains_key("publish") {
+        let others: Vec<String> = UNPUBLISHED.iter().map(|name| format!("`{name}`")).collect();
+        let others = match others.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => others.concat(),
+        };
+        violations.push(format!(
+            "{shown} sets `package.publish`: remove it, since crates.io gets every member but \
+             {others} (ADR-0076)"
+        ));
+    }
+    match package.get("description") {
+        Some(value) if value.as_str().is_some_and(|text| !text.trim().is_empty()) => {}
+        None => violations.push(format!(
+            "{shown} has no `package.description`, which crates.io requires and shows: write one \
+             plain sentence in `[package]`"
+        )),
+        Some(_) => violations.push(format!(
+            "{shown} sets `package.description` to something other than a sentence: write one \
+             plain sentence, which crates.io shows"
+        )),
+    }
+    let problem = match package.get("readme") {
+        Some(value) if value.as_str() == Some(README) => None,
+        None => Some("has no `package.readme`"),
+        Some(_) => Some("sets `package.readme` to something other than \"README.md\""),
+    };
+    if let Some(problem) = problem {
+        violations.push(format!(
+            "{shown} {problem}: write `readme = \"{README}\"` in `[package]`, the page crates.io \
+             shows"
+        ));
+    }
+    for key in SHOWN_ON_CRATES_IO {
+        violations.extend(inherit_violation(shown, package, key));
+    }
     violations
 }
 

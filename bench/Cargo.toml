@@ -13,15 +13,15 @@ publish = false
 # `workspace` opens the 100 MB file of its suite, and `text` saves the
 # baseline atomically.
 [dependencies]
-cargobay-core = { path = "../crates/core" }
-cargobay-codec = { path = "../crates/codec" }
-cargobay-text = { path = "../crates/text" }
-cargobay-font = { path = "../crates/font" }
-cargobay-gfx = { path = "../crates/gfx" }
-cargobay-ui = { path = "../crates/ui" }
-cargobay-gui = { path = "../crates/gui" }
-cargobay-editor = { path = "../crates/editor" }
-cargobay-workspace = { path = "../crates/workspace" }
+cargobay-core.workspace = true
+cargobay-codec.workspace = true
+cargobay-text.workspace = true
+cargobay-font.workspace = true
+cargobay-gfx.workspace = true
+cargobay-ui.workspace = true
+cargobay-gui.workspace = true
+cargobay-editor.workspace = true
+cargobay-workspace.workspace = true
 
 [lints]
 workspace = true

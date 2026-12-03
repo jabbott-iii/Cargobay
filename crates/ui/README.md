@@ -18,8 +18,8 @@ the dependency matrix in
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
-roadmap needs.
+Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:
 
@@ -73,7 +73,8 @@ Built, with the roadmap task that built it:
   that. A field holding a secret leaves its value `None` — M3.1.
 - `theme`: `Theme`, read from a theme file by `Theme::parse` within
   `codec`'s `Limits`, and `Theme::cargobay_dark`, the bundled
-  `themes/cargobay-dark.toml` compiled in: a value for each color
+  `themes/cargobay-dark.toml` compiled in, from the crate's copy of it
+  (ADR-0076): a value for each color
   `Token` (26; M3.6 adds eight for the controls, M3.7 five for the
   collections, the card's tab and the code block's bar, ADR-0057
   four more of the site's `:root`, `bronze`, `bronze-hi`, `purple` and

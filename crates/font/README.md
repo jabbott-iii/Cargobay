@@ -16,8 +16,8 @@ row of the dependency matrix in
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
-roadmap needs.
+Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:
 
@@ -47,9 +47,11 @@ Built, with the roadmap task that built it:
   the outline; under 100 ms at most, measured). Its arithmetic gives the
   same bytes on every run and OS; a test pins the FNV-1a 64 hash of every
   bundled face's printable ASCII glyphs at 14 px.
-- The bundled font files, in [`assets/fonts/`](../../assets/fonts): Saira
-  Regular, Medium, SemiBold and Bold, and JetBrains Mono Regular, Italic and
-  SemiBold, with their OFL license files — M2.8. Each parses, every glyph
+- The bundled font files, in [`fonts/`](fonts): Saira Regular, Medium,
+  SemiBold and Bold, and JetBrains Mono Regular, Italic and SemiBold, with
+  their OFL license files — M2.8. They are copies of the repository's
+  `assets/fonts/`, kept byte for byte the same by `cargo xtask crates`, so
+  that the crate's package holds them (ADR-0076). Each parses, every glyph
   reads and rasterizes, and every composite is its components moved by the
   offsets its data gives, in `tests/bundled.rs`.
 - The fuzz target `ttf` in `tests/fuzz.rs`, with small `Limits` and seeds
@@ -115,7 +117,7 @@ use cargobay_font::{FontError, Limits, outline};
 fn main() -> Result<(), FontError> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/fonts/saira/Saira-Regular.ttf"
+        "/fonts/saira/Saira-Regular.ttf"
     );
     let bytes = std::fs::read(path).expect("the bundled face");
     let font = Font::parse(bytes, Limits::DEFAULT)?;
@@ -238,3 +240,9 @@ cargo xtask fuzz-smoke --target ttf --secs 60
 ## License
 
 Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+The bundled fonts in `fonts/`, copies of those in the repository's
+`assets/fonts/`, are not the project's: Saira and JetBrains Mono, under
+the SIL Open Font License 1.1, whose text is beside them in
+`fonts/saira/OFL.txt` and `fonts/jetbrains-mono/OFL.txt`. So the crate's
+license, as crates.io shows it, is `Apache-2.0 AND OFL-1.1` (ADR-0076).

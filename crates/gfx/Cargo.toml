@@ -3,12 +3,17 @@ name = "cargobay-gfx"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's CPU rasterizer, with its backdrop cache and damage tracking."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # Geometry and colors come from `cargobay-core`, the only edge the
 # dependency matrix allows for `gfx`; its tests use core's property harness.
 [dependencies]
-cargobay-core = { path = "../core" }
+cargobay-core.workspace = true
 
 [lints]
 workspace = true

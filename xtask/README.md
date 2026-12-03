@@ -55,12 +55,17 @@ Built, with the roadmap task that built it:
   (not after an interrupt, and not a second copy of a saved crash);
   ported in part from Nadir — M1.6.
 - `crates`, which checks that every member inherits `edition`, `version`,
-  `license` and lints from the workspace and sets `publish = false`, that
+  `license` and lints from the workspace, that
   no target sets an edition of its own, that the workspace's edition is
   2024, and that each member's `README.md` starts with its package name
   and names only task IDs the roadmap has — M0.9; and that each README
   has ADR-0028's sections once each and in order, and each member keeps
-  byte-identical copies of the root's `LICENSE` and `NOTICE` — M0.13.
+  byte-identical copies of the root's `LICENSE` and `NOTICE` — M0.13; and
+  that the 23 crates for crates.io can be published as they are: `xtask`,
+  `cargobay-testkit` and `cargobay-bench` set `publish = false` and the
+  rest have crates.io's metadata, `font`'s and `text`'s own licenses,
+  dependencies on published members by the workspace's version, and
+  byte-identical copies of the files they compile in (ADR-0076).
 - `features`, which checks that every ticked task of the roadmap belongs to
   a feature in `docs/features.jsonc`, the list the demo page shows, and
   that each feature's `ticked` is what the roadmap ticks, reading the

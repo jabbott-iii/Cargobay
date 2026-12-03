@@ -204,7 +204,9 @@ their rules, names and limits; in short:
   key going down with exactly its modifiers;
 - a keymap file has `version = 1`, its `start` mode, and `[keymap.<mode>]`
   tables of `"keys" = "command id"`. The default keymap is
-  `keymaps/default.toml`, compiled in: `start = "insert"`, and
+  `keymaps/default.toml`, compiled in from `cargobay-editor`'s copy of it,
+  `crates/editor/keymaps/default.toml`, which `cargo xtask crates` keeps
+  byte for byte the same (ADR-0076): `start = "insert"`, and
   `[keymap.insert]` with the four shortcuts the shell had, and from M4.2
   the editing commands' 41 bindings. The user's
   bindings are `settings.toml`'s `[keymap.<mode>]` tables, a layer over

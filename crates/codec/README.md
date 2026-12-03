@@ -22,8 +22,8 @@ row of the dependency matrix in
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
-roadmap needs.
+Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:
 
@@ -284,4 +284,5 @@ Two sets of test data are not the project's: the RFC 8259 examples in
 `tests/json/` (`rfc8259_image.json` and `rfc8259_locations.json`) are the
 IETF Trust's, under the Revised BSD License, with their notice in
 `tests/json.rs`; and toml-test's cases in `tests/toml-test/` are MIT, with
-their notice in `tests/toml-test/NOTICE.md`. Both are test-only.
+their notice in `tests/toml-test/NOTICE.md`. Both are test-only, and the
+crate's package on crates.io leaves them out (ADR-0076).

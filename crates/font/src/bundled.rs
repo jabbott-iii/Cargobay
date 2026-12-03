@@ -13,15 +13,18 @@
 // limitations under the License.
 
 //! The bundled faces: Saira and JetBrains Mono (ADR-0004), compiled into
-//! the binary from `assets/fonts/` and parsed when [`load`]ed, at
+//! the binary from this crate's `fonts/` and parsed when [`load`]ed, at
 //! startup.
 //!
 //! New in Cargobay; not ported (Nadir draws text with OpenGL).
 //!
 //! The files are the ones `docs/02-dependency-policy.md` → Assets lists,
 //! under the SIL OFL 1.1, whose text is beside them in `assets/fonts/`.
-//! Compiling them in means no file is read and no path is looked for at
-//! run time; the binary grows by their 1.3 MB.
+//! `fonts/` holds copies of them and their licenses, which `cargo xtask
+//! crates` keeps byte for byte the same, because a package on crates.io
+//! holds only its crate's folder (ADR-0076). Compiling them in means no
+//! file is read and no path is looked for at run time; the binary grows by
+//! their 1.3 MB.
 //!
 //! ```
 //! # fn main() -> Result<(), cargobay_font::FontError> {
@@ -120,20 +123,20 @@ impl Face {
     /// The file's bytes, compiled in.
     pub const fn bytes(self) -> &'static [u8] {
         match self {
-            Self::SairaRegular => include_bytes!("../../../assets/fonts/saira/Saira-Regular.ttf"),
-            Self::SairaMedium => include_bytes!("../../../assets/fonts/saira/Saira-Medium.ttf"),
+            Self::SairaRegular => include_bytes!("../fonts/saira/Saira-Regular.ttf"),
+            Self::SairaMedium => include_bytes!("../fonts/saira/Saira-Medium.ttf"),
             Self::SairaSemiBold => {
-                include_bytes!("../../../assets/fonts/saira/Saira-SemiBold.ttf")
+                include_bytes!("../fonts/saira/Saira-SemiBold.ttf")
             }
-            Self::SairaBold => include_bytes!("../../../assets/fonts/saira/Saira-Bold.ttf"),
+            Self::SairaBold => include_bytes!("../fonts/saira/Saira-Bold.ttf"),
             Self::MonoRegular => {
-                include_bytes!("../../../assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
+                include_bytes!("../fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
             }
             Self::MonoItalic => {
-                include_bytes!("../../../assets/fonts/jetbrains-mono/JetBrainsMono-Italic.ttf")
+                include_bytes!("../fonts/jetbrains-mono/JetBrainsMono-Italic.ttf")
             }
             Self::MonoSemiBold => {
-                include_bytes!("../../../assets/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf")
+                include_bytes!("../fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf")
             }
         }
     }

@@ -3,12 +3,24 @@ name = "cargobay-codec"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "File formats for the Cargobay IDE: JSON and JSONC, TOML, XML, plist, a YAML subset, CSV, INI, DEFLATE, ZIP, PNG and QOI."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Test data that is not the project's stays out of the package, which is
+# then Apache-2.0 alone; its tests run from the repository (ADR-0076).
+exclude = [
+    "tests/toml-test/",
+    "tests/json/rfc8259_image.json",
+    "tests/json/rfc8259_locations.json",
+]
 
 # The library has no dependencies. Its tests use `cargobay-core`'s property
 # harness, the only edge the dependency matrix allows for `codec`.
 [dev-dependencies]
-cargobay-core = { path = "../core" }
+cargobay-core.workspace = true
 
 [lints]
 workspace = true

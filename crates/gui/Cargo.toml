@@ -3,18 +3,23 @@ name = "cargobay-gui"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "The Cargobay IDE's native GUI front end."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # Its row of the dependency matrix (docs/01-architecture.md) allows `core`,
 # `platform`, `codec`, `gfx`, `font` and `ui`. The first frame (M2.6) uses
 # `platform`'s window, `gfx` to draw, `font` to set text, and `core`'s
 # geometry and colors.
 [dependencies]
-cargobay-core = { path = "../core" }
-cargobay-platform = { path = "../platform" }
-cargobay-gfx = { path = "../gfx" }
-cargobay-font = { path = "../font" }
-cargobay-ui = { path = "../ui" }
+cargobay-core.workspace = true
+cargobay-platform.workspace = true
+cargobay-gfx.workspace = true
+cargobay-font.workspace = true
+cargobay-ui.workspace = true
 
 [lints]
 workspace = true

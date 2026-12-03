@@ -640,7 +640,7 @@ to its new name.
 
 ## ADR-0022 — CodeQL scans the Rust code and the workflows with pinned actions; Dependabot updates the pins; `cargo xtask workflows` enforces the CI supply-chain rules
 
-- **Status:** Accepted; extended by ADR-0030 (the `pages.yml` row: GitHub's two Pages actions besides checkout and cache, and the deploy job's `pages` and `id-token` writes)
+- **Status:** Accepted; extended by ADR-0030 (the `pages.yml` row: GitHub's two Pages actions besides checkout and cache, and the deploy job's `pages` and `id-token` writes) and ADR-0076 (the `release.yml` row: checkout only, no writes, and `cargo publish` online)
 - **Date:** 2026-11-02
 - **Context:**
   - `docs/04-quality.md` → "CI" says every action is pinned by its full
@@ -713,7 +713,7 @@ to its new name.
 
 ## ADR-0023 — Every workspace member has a README in one shape; `cargo xtask crates` checks the members' manifests and READMEs
 
-- **Status:** Accepted; its README shape and its `## Status` and `## Design` rule are superseded by ADR-0028
+- **Status:** Accepted; its README shape and its `## Status` and `## Design` rule are superseded by ADR-0028, and its `publish = false` rule by ADR-0076
 - **Date:** 2026-11-02
 - **Context:**
   - On 2026-11-01 the user chose per-crate READMEs: a `README.md` in each
@@ -1127,7 +1127,7 @@ to its new name.
 
 ## ADR-0028 — Crate READMEs take Nadir's shape, keeping Tidepool's Rules and Checks, with examples that compile as doc tests; every member keeps copies of `LICENSE` and `NOTICE`; `cargo xtask crates` checks both
 
-- **Status:** Accepted
+- **Status:** Accepted; its "not published" status line is updated by ADR-0076
 - **Date:** 2026-11-08
 - **Context:**
   - On 2026-11-08 the user asked for the crate READMEs and their licensing
@@ -6276,3 +6276,145 @@ to its new name.
   settings, trust grants or sessions from a build named Tidepool, which
   would call for a one-time move to the new names; or the project is
   renamed again.
+
+## ADR-0076 — Every member but `xtask`, `cargobay-testkit` and `cargobay-bench` is published on crates.io when a `v<version>` tag is pushed; crates compile in checked copies of the files they bundle; `make release` tags and pushes
+
+- **Status:** Accepted: on 2026-12-02 the user asked for the crates to be
+  published on crates.io from version 0.1.0, empty ones too, to hold their
+  names, by a workflow that a tag push starts and a `make release
+  VERSION=v0.1.0` like Nadir's; and chose the same day, from the agent's
+  options, the five points marked as theirs below.
+- **Date:** 2026-12-02
+- **Context:**
+  - Every member set `publish = false`, and `cargo xtask crates` required
+    it (ADR-0023); the READMEs said "not published" (ADR-0028). Both
+    records name a crate's publishing as the time to revisit them.
+  - On 2026-12-02 none of the 26 names (`cargobay`, `cargobay-core` to
+    `cargobay-bench`, and `cargobay-script`, which M15.1 is to make) had a
+    version on crates.io: the sparse index answered 404 for each.
+  - Nadir publishes its crates from a tag (its ADR-0036): a gate checks
+    that the tag names the workspace's version, is on `main` and passed
+    CI; `cargo publish --workspace` then publishes every member without
+    `publish = false`, in the order of their dependencies, in a
+    `crates-io` environment holding `CARGO_REGISTRY_TOKEN`; and its root
+    `Makefile` checks the same things before it tags and pushes.
+  - crates.io takes 5 new crates at once, then one each 10 minutes
+    (`PublishNew`'s burst and rate in `src/rate_limiter.rs` of
+    rust-lang/crates.io, read on 2026-12-02). Cargo 1.100.0 reports a
+    refusal as `(status 429 Too Many Requests)`, and a wait for the index
+    that stops the rest as "a timeout while waiting for published
+    dependencies to be available" (`src/ops/registry/cargo_publish.rs` at
+    cargo's commit `3acc79c0c`).
+  - A trial `cargo package` failed on `cargobay-ui`: cargo packages only a
+    crate's folder, and `ui`, `font` and `editor` compile in
+    `themes/cargobay-dark.toml`, the seven fonts in `assets/fonts/`
+    (1.3 MB) and `keymaps/default.toml` from outside theirs. `gui`,
+    `cargobay` and `cargobay-bench` depend on them.
+  - Two more packages held material that is not the project's: `text`
+    compiles in grapheme tables generated from Unicode data and ships that
+    data (Unicode License v3), and `codec`'s tests ship toml-test's cases
+    (MIT) and two RFC 8259 examples (BSD-3-Clause).
+  - Workflows follow ADR-0022: only pinned first-party actions, read-only
+    tokens unless a row says otherwise, workflow commands paused where a
+    step reads the checkout, no checkout value in `$GITHUB_OUTPUT`, and
+    cargo offline (`.claude/rules/ci-workflows.md`). `cargo publish`
+    cannot run offline.
+- **Decision** (the user chose the copies, the crates, the gate and the
+  licenses on 2026-12-02, and accepted this record):
+  - **crates.io gets 23 crates**: every member but `xtask`,
+    `cargobay-testkit` and `cargobay-bench` (the user's choice), which
+    keep `publish = false`. Each published crate has a `description` of
+    its own and `readme = "README.md"`, and inherits `repository`,
+    `homepage`, `keywords` and `categories` from `[workspace.package]`
+    (`development-tools` and `text-editors`). They share the workspace's
+    version, and name one another through `[workspace.dependencies]`, by
+    path and by that version; a published crate may use an unpublished
+    member only as a dev-dependency by path, which cargo leaves out of its
+    package.
+  - **Checked copies** (the user's choice): `cargobay-font` keeps copies of
+    the fonts and their `OFL.txt` in `fonts/`, `cargobay-ui` of the theme
+    in `themes/`, and `cargobay-editor` of the default keymap in
+    `keymaps/`, and each compiles its copy in. The originals stay where the
+    docs, the checks and the fuzz seeds read them.
+  - **Licenses** (the user's choice): `cargobay-font` is
+    `Apache-2.0 AND OFL-1.1` and `cargobay-text` is
+    `Apache-2.0 AND Unicode-3.0`; `cargobay-codec` leaves the third-party
+    test data out of its package (`exclude`), so its tests run only from
+    the repository. Every other crate inherits `Apache-2.0`.
+  - **`cargo xtask crates`** checks it: the three keep `publish = false`
+    and the rest set no `publish`; the published ones have the metadata
+    above; `font` and `text` have exactly their licenses and every other
+    member inherits the workspace's; a published crate depends on another
+    member only if crates.io gets it, by `^` and its own version (but for
+    a dev-dependency by path); and each copy is byte for byte its
+    original. This replaces ADR-0023's `publish = false` rule.
+  - **`.github/workflows/release.yml`**, on a pushed `v*` tag, with
+    Nadir's gate (the user's choice): the tag must be `v` and the
+    workspace's version, on `main`, at a commit CI passed. Then `verify`,
+    a job with no secret, packages every member and builds each from its
+    package (`cargo package --workspace`, offline). Last, in the
+    `crates-io` environment, `cargo publish --workspace --locked
+    --no-verify`, which builds nothing, so no code from the repository or
+    from crates.io runs where the token is; the token is taken out of the
+    step's environment and given to that command alone, run with the
+    pinned toolchain named outright (`RUSTUP_TOOLCHAIN`). It leaves out the
+    crates crates.io has at that version only when crates.io names
+    `jabbott-iii` as the crate's one owner, and stops when anyone else
+    published one; it tries again after 10 minutes on a 429 and after 1
+    minute on an index timeout, up to 30 times in 360 minutes. It uses
+    only `actions/checkout`, grants no write, pauses workflow commands in
+    every step that reads the checkout, names `main` by its full ref, and
+    takes the version from the tag, not from the checkout. Its one
+    exception to ADR-0022's rules: `cargo publish` uses the network.
+  - **`make release VERSION=v<version>`**, in the root `Makefile`, checks
+    what the gate will (the version, and that HEAD is on the remote's
+    `main`) and that the tag is new, then tags HEAD and pushes the tag;
+    `DRY_RUN=1` prints the tag and the push instead. Its values reach the
+    shell only as quoted variables, unexpanded by make, checked before any
+    command runs. Only the user runs it (`AGENTS.md` rule 11).
+  - **The READMEs keep ADR-0028's shape.** Their status line says a
+    release tag publishes the crate; their `## Usage` stays the
+    workspace's path dependency until a crate is meant for use outside
+    Cargobay.
+- **Consequences:**
+  - Good: the 23 names are Cargobay's once the first release runs, and each
+    later release publishes every crate at one version, from a commit CI
+    passed, with no token in the repository and none on a job that does
+    not publish. A crate that would not build from its package stops the
+    release before anything is uploaded.
+  - Bad: Git keeps the fonts, the theme and the keymap twice (1.3 MB more),
+    and an edit to an original needs its copy too, which `crates` fails
+    until it is made. Published versions can be yanked but never deleted,
+    and the crates.io pages say what each crate is before most are built.
+    The first release takes about three hours on crates.io's limit.
+  - Follow-up, for the owner (`docs/05-release.md` → "Setting it up,
+    once"): the `crates-io` environment limited to `v*` tags, a tag
+    ruleset, and a crates.io token with `publish-new` and
+    `publish-update`; trusted publishing can replace the token once every
+    crate exists. `cargobay-script` can be published only once M15.1 makes
+    it. M14.4 adds the packages for each OS to `release.yml`.
+- **Alternatives considered:**
+  - Moving the files into the crates for good: no second copy, but about
+    50 files name the old paths, among them `cargo xtask theme`, the fuzz
+    targets' seeds and the rules' globs.
+  - Publishing 0.1.0 unverified (`--no-verify` with no `verify` job): the
+    names now, but six crates that would not compile from crates.io,
+    which keeps their versions.
+  - `cargo publish` verifying in the job that holds the token, as Nadir's
+    workflow does: the security review of 2026-12-02 found that the build
+    scripts of what that build compiles see the token. No member has one
+    today, but nothing forbids one, and a crate someone else published
+    under a Cargobay name would have been compiled there.
+  - A gate that checks only the version: faster, but could publish a
+    commit CI never passed.
+  - Publishing the two dev-only members too, or `xtask`: `xtask` is a name
+    another project owns on crates.io, and the user left the other two
+    out.
+  - Declaring codec's test data in its license (`Apache-2.0 AND MIT AND
+    BSD-3-Clause`): accurate for the package, but it would make users of a
+    library whose code is all Apache-2.0 allow two more licenses.
+- **Revisit when:** a crate is meant for use outside Cargobay (its README
+  then gets Nadir's crates.io lines, ADR-0028); a bundled file moves or a
+  crate compiles in another one from outside its folder; crates.io changes
+  its limits or offers trusted publishing for a crate's first version; or
+  M14.4 adds jobs to `release.yml`.

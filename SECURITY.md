@@ -107,7 +107,10 @@ part lands on the roadmap:
   action, or a token with more permissions than its job needs; and the
   demo page they publish at https://jabbott.dev/Cargobay/, such as
   repository text reaching it unescaped, or a write token reaching the
-  repository's code.
+  repository's code; and the crates the release workflow publishes on
+  crates.io, such as the crates.io token reaching anything but
+  `cargo publish`, or a crate published from a commit CI did not pass
+  (ADR-0076).
 
 Out of scope:
 

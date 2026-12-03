@@ -3,7 +3,12 @@ name = "cargobay"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+description = "Cargobay, an IDE for Rust and Markdown with a native GUI and managed toolchains, built with no third-party code."
+readme = "README.md"
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # Its row of the dependency matrix (docs/01-architecture.md) allows every
 # crate above it. The main loop (M3.8) uses `core` to read the command line,
@@ -13,20 +18,20 @@ publish = false
 # settings are read with `workspace::settings` (M4.7), the keymap's table
 # being `codec`'s TOML table.
 [dependencies]
-cargobay-core = { path = "../core" }
-cargobay-platform = { path = "../platform" }
-cargobay-codec = { path = "../codec" }
-cargobay-workspace = { path = "../workspace" }
-cargobay-gui = { path = "../gui" }
-cargobay-ui = { path = "../ui" }
-cargobay-editor = { path = "../editor" }
+cargobay-core.workspace = true
+cargobay-platform.workspace = true
+cargobay-codec.workspace = true
+cargobay-workspace.workspace = true
+cargobay-gui.workspace = true
+cargobay-ui.workspace = true
+cargobay-editor.workspace = true
 
 # The shell's golden scenes (`tests/golden.rs`, M3.4) paint over `gfx`'s
 # backdrop into its framebuffers; the editor view's (M4.1) give the view
 # `text`'s ropes and selections.
 [dev-dependencies]
-cargobay-gfx = { path = "../gfx" }
-cargobay-text = { path = "../text" }
+cargobay-gfx.workspace = true
+cargobay-text.workspace = true
 
 [lints]
 workspace = true
