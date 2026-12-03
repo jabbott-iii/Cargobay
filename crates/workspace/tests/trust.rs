@@ -56,6 +56,20 @@ impl Drop for Scratch {
     }
 }
 
+/// The Unix-style absolute `path`, such as `/g/1`, spelled as an absolute
+/// path here and quoted as a TOML string. Where Windows' path rules apply,
+/// `/g/1` has no drive and is not absolute, so a trust file refuses it;
+/// there it is `C:\g\1`. Decided at run time, as `workspace` has no
+/// platform `cfg` (`AGENTS.md` rule 5).
+fn toml_path(path: &str) -> String {
+    let spelled = if Path::new("/").is_absolute() {
+        path.to_string()
+    } else {
+        format!("C:{}", path.replace('/', r"\"))
+    };
+    format!("\"{}\"", spelled.replace('\\', r"\\"))
+}
+
 #[test]
 fn a_folder_is_untrusted_until_it_is_trusted() {
     let scratch = Scratch::new("default");
@@ -187,7 +201,7 @@ fn a_store_past_its_limits_is_refused() {
     let file = scratch.data().join(trust::FILE_NAME);
     let mut text = String::from("version = 1\nfolders = [");
     for n in 0..trust::MAX_GRANTS {
-        text.push_str(&format!("\"/g/{n}\", "));
+        text.push_str(&format!("{}, ", toml_path(&format!("/g/{n}"))));
     }
     text.push_str("]\n");
     fs::write(&file, &text).unwrap();
@@ -227,6 +241,16 @@ fn a_link_out_of_a_trusted_folder_is_not_trusted() {
         let _ = writeln!(
             io::stderr(),
             "SKIPPED: a_link_out_of_a_trusted_folder_is_not_trusted: no link: {reason}"
+        );
+        return;
+    }
+    // On Windows `link` makes a file link, which Windows does not follow
+    // to a directory (`core::path::canonicalize`'s errors).
+    if let Err(error) = fs::read_dir(&at) {
+        let _ = writeln!(
+            io::stderr(),
+            "SKIPPED: a_link_out_of_a_trusted_folder_is_not_trusted: the link to a directory \
+             cannot be followed here: {error}"
         );
         return;
     }

@@ -59,9 +59,34 @@ impl Drop for Scratch {
     }
 }
 
+/// The Unix-style absolute `path`, such as `/w/a`, as an absolute path
+/// here. Where Windows' path rules apply, `/w/a` has no drive and is not
+/// absolute, so a session refuses it; there it is `C:\w\a`. Decided at run
+/// time, as `workspace` has no platform `cfg` (`AGENTS.md` rule 5).
+fn absolute(path: &str) -> PathBuf {
+    if Path::new("/").is_absolute() {
+        PathBuf::from(path)
+    } else {
+        PathBuf::from(format!("C:{}", path.replace('/', r"\")))
+    }
+}
+
+/// [`absolute`]'s path quoted as a TOML string.
+fn toml_path(path: &str) -> String {
+    let path = absolute(path);
+    let text = path.to_str().expect("a UTF-8 path");
+    format!("\"{}\"", text.replace('\\', r"\\"))
+}
+
+/// An editor of the file at `name` in `folder`, `name`'s `/`-separated
+/// parts joined one at a time, so that the path is spelled as its names
+/// join on every OS, as a canonical path is (on Windows a joined `src/a.rs`
+/// would keep its `/`, which a session refuses).
 fn editor(folder: &Folder, name: &str, selection: Selection, scroll: Scroll) -> EditorState {
     EditorState {
-        path: folder.root().join(name),
+        path: name
+            .split('/')
+            .fold(folder.root().to_path_buf(), |path, part| path.join(part)),
         selection,
         scroll,
     }
@@ -204,10 +229,12 @@ fn a_session_that_names_another_folder_is_not_used() {
     assert!(Session::load(&scratch.data(), &first).unwrap().is_some());
 }
 
-/// The module documentation's example, as written there, reads.
+/// The module documentation's example, as written there, reads. Its paths
+/// are Unix's: where Windows' path rules apply they are spelled from a
+/// drive ([`absolute`]), and nothing else changes.
 #[test]
 fn the_documented_example_reads() {
-    let text = r#"# The editors a folder had open (ADR-0068). Cargobay writes this file.
+    let written = r#"# The editors a folder had open (ADR-0068). Cargobay writes this file.
 version = 1
 folder = "/home/me/src/cargobay"
 active_group = 1
@@ -219,20 +246,32 @@ layout = { split = "row", panes = [
     { weight = 1.0, layout = { active = 0, editors = [] } },
 ] }
 "#;
+    let text = written
+        .replace(
+            "\"/home/me/src/cargobay/README.md\"",
+            &toml_path("/home/me/src/cargobay/README.md"),
+        )
+        .replace(
+            "\"/home/me/src/cargobay\"",
+            &toml_path("/home/me/src/cargobay"),
+        );
     let session = session::parse(text.as_bytes(), Path::new("example.toml")).unwrap();
-    assert_eq!(session.folder, Path::new("/home/me/src/cargobay"));
+    assert_eq!(session.folder, absolute("/home/me/src/cargobay"));
     assert_eq!(session.groups().len(), 2);
     assert_eq!(session.active_group, 1);
 }
 
 #[test]
 fn files_that_are_not_sessions_are_refused() {
-    let head = "version = 1\nfolder = \"/w\"\n";
+    let w = toml_path("/w");
+    let a = toml_path("/w/a");
+    let up = toml_path("/w/../x");
+    let head = format!("version = 1\nfolder = {w}\n");
     let group = "layout = { active = 0, editors = [] }\n";
     let cases: &[(String, &str)] = &[
         ("version = 2\n".into(), "Version"),
         (
-            format!("folder = \"/w\"\nactive_group = 0\n{group}"),
+            format!("folder = {w}\nactive_group = 0\n{group}"),
             "Version",
         ),
         (format!("version = 1\nactive_group = 0\n{group}"), "folder"),
@@ -241,7 +280,7 @@ fn files_that_are_not_sessions_are_refused() {
             "folder",
         ),
         (
-            format!("version = 1\nfolder = \"/w/../x\"\nactive_group = 0\n{group}"),
+            format!("version = 1\nfolder = {up}\nactive_group = 0\n{group}"),
             "folder",
         ),
         (format!("{head}active_group = 0\n"), "layout"),
@@ -268,7 +307,7 @@ fn files_that_are_not_sessions_are_refused() {
         ),
         (
             format!(
-                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = \"/w/a\", \
+                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = {a}, \
                  primary = 0, cursors = [], scroll = {{ line = 0, row = 0, y = 0.0, x = 0.0 }} \
                  }}] }}\n"
             ),
@@ -276,7 +315,7 @@ fn files_that_are_not_sessions_are_refused() {
         ),
         (
             format!(
-                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = \"/w/a\", \
+                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = {a}, \
                  primary = 1, cursors = [[0, 0]], scroll = {{ line = 0, row = 0, y = 0.0, x = \
                  0.0 }} }}] }}\n"
             ),
@@ -284,7 +323,7 @@ fn files_that_are_not_sessions_are_refused() {
         ),
         (
             format!(
-                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = \"/w/a\", \
+                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = {a}, \
                  primary = 0, cursors = [[0, -1]], scroll = {{ line = 0, row = 0, y = 0.0, x = \
                  0.0 }} }}] }}\n"
             ),
@@ -292,7 +331,7 @@ fn files_that_are_not_sessions_are_refused() {
         ),
         (
             format!(
-                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = \"/w/a\", \
+                "{head}active_group = 0\nlayout = {{ active = 0, editors = [{{ path = {a}, \
                  primary = 0, cursors = [[0, 0]], scroll = {{ line = 0, row = 0, y = nan, x = \
                  0.0 }} }}] }}\n"
             ),
@@ -300,7 +339,7 @@ fn files_that_are_not_sessions_are_refused() {
         ),
         (
             format!(
-                "{head}active_group = 0\nlayout = {{ active = 1, editors = [{{ path = \"/w/a\", \
+                "{head}active_group = 0\nlayout = {{ active = 1, editors = [{{ path = {a}, \
                  primary = 0, cursors = [[0, 0]], scroll = {{ line = 0, row = 0, y = 0.0, x = \
                  0.0 }} }}] }}\n"
             ),

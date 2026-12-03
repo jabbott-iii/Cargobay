@@ -372,9 +372,20 @@ fn to_text(grants: &[PathBuf]) -> Result<String, WorkspaceError> {
 mod tests {
     use super::*;
 
+    /// Grants are absolute paths, so the root they start from depends on
+    /// the path rules: where Windows' apply, `/` has no drive and is not
+    /// absolute. Decided at run time, as `workspace` has no platform `cfg`
+    /// (`AGENTS.md` rule 5).
     #[test]
     fn the_text_reads_back_as_its_grants() {
-        let grants = vec![PathBuf::from("/a/b"), PathBuf::from("/c \"q\" \\d")];
+        let root = if Path::new("/").is_absolute() {
+            Path::new("/")
+        } else {
+            Path::new(r"C:\")
+        };
+        // On Unix the second is the one name `c "q" \d`; on Windows `\` is
+        // a separator there too. Both need escaping in TOML.
+        let grants = vec![root.join("a").join("b"), root.join("c \"q\" \\d")];
         let text = to_text(&grants).unwrap();
         assert!(text.starts_with(HEADER), "{text}");
         assert!(text.contains("version = 1\n"), "{text}");

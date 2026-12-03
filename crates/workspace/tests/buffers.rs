@@ -155,8 +155,11 @@ fn opening_editing_and_saving_round_trips() {
     assert!(!buffer.is_modified());
     assert_eq!(buffer.version().get(), 0);
 
-    // An unchanged buffer saves byte for byte, BOM and all.
-    let report = save(&mut buffers, id, SaveMode::Check);
+    // An unchanged buffer saves byte for byte, BOM and all. Where
+    // `platform` cannot tell an ordinary file, a checked save asks first
+    // (`atomic`).
+    let mode = atomic(&mut buffers, id, &path);
+    let report = save(&mut buffers, id, mode);
     assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
     assert_eq!(fs::read(&path).expect("read"), bytes);
 
@@ -164,7 +167,8 @@ fn opening_editing_and_saving_round_trips() {
     let buffer = buffers.get(id).expect("open");
     assert!(buffer.is_modified());
     assert_eq!(buffer.version().get(), 1);
-    let report = save(&mut buffers, id, SaveMode::Check);
+    let mode = atomic(&mut buffers, id, &path);
+    let report = save(&mut buffers, id, mode);
     let SaveReport::Saved { version, .. } = report else {
         panic!("saved: {report:?}");
     };
@@ -252,7 +256,8 @@ fn a_large_file_opens_read_only_until_made_editable() {
         .expect("editable");
     assert_eq!(buffers.get(id).expect("open").read_only(), None);
     append(&mut buffers, id, "?");
-    let report = save(&mut buffers, id, SaveMode::Check);
+    let mode = atomic(&mut buffers, id, &path);
+    let report = save(&mut buffers, id, mode);
     assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
     let saved = fs::read(&path).expect("read");
     assert_eq!(saved.len(), bytes.len() + 1);

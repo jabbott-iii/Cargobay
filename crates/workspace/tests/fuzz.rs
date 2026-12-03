@@ -955,11 +955,25 @@ fn check_depth(layout: &Layout, depth: usize) {
     }
 }
 
+/// The seeds name their folder and files by Unix paths (`/w`,
+/// `/w/deep.rs`). Where Windows' path rules apply, those have no drive and
+/// are not absolute, so a session refuses them; there each is read spelled
+/// from a drive (`C:\w`, `C:\w\deep.rs`). The limits are counts, not bytes,
+/// so each seed stays at its limit. Decided at run time, as `workspace` has
+/// no platform `cfg` (`AGENTS.md` rule 5).
 #[test]
 fn the_session_edge_seeds_sit_exactly_at_each_limit() {
     let seed = |name: &str| {
         let path = format!("{ROOT}/fuzz/corpus/session/{name}");
-        std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+        if Path::new("/").is_absolute() {
+            return bytes;
+        }
+        String::from_utf8(bytes)
+            .expect("UTF-8")
+            .replace("\"/w/", r#""C:\\w\\"#)
+            .replace("\"/w\"", r#""C:\\w""#)
+            .into_bytes()
     };
     let parse = |bytes: &[u8]| session::parse(bytes, Path::new("x"));
     let depth = |layout: &Layout| {

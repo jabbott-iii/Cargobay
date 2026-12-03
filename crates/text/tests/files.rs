@@ -958,7 +958,10 @@ fn a_prepared_save_of_a_new_file_replaces_nothing() {
 }
 
 /// A prepared save reports the file its links lead to, so that a caller
-/// looks at the file the rename replaces.
+/// looks at the file the rename replaces. On Unix a relative link's target
+/// is joined onto the link's directory as given; where Windows' path rules
+/// apply, onto the canonical path of that directory, which there is the
+/// verbatim `\\?\…` form (ADR-0034).
 #[test]
 fn a_prepared_save_names_the_target_of_a_link() {
     let dir = scratch_dir("prepare-link");
@@ -972,9 +975,14 @@ fn a_prepared_save_names_the_target_of_a_link() {
         );
         return;
     }
+    let followed_from = if windows_paths() {
+        fs::canonicalize(&*dir).expect("canonicalize")
+    } else {
+        dir.to_path_buf()
+    };
     let prepared = file::prepare(&link, &Rope::from("new"), Format::UTF8).expect("prepare");
-    assert_eq!(prepared.target(), dir.join("target.txt"));
-    assert_eq!(prepared.temp_path().parent(), Some(&*dir));
+    assert_eq!(prepared.target(), followed_from.join("target.txt"));
+    assert_eq!(prepared.temp_path().parent(), Some(&*followed_from));
     prepared.commit().expect("commit");
     assert!(is_link(&link));
     assert_eq!(read(&target), b"new");

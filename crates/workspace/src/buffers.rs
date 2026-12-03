@@ -1601,7 +1601,10 @@ mod tests {
     /// A scratch folder for one test, removed when the test passes. Unit
     /// tests have no `CARGO_TARGET_TMPDIR`, so it is in the system's
     /// temporary folder, made anew under a name no other run has: one that
-    /// exists already, perhaps another user's, fails the test.
+    /// exists already, perhaps another user's, fails the test. It is held
+    /// by its canonical path, the path a buffer opened in it has: the
+    /// temporary folder can be reached through a link (`/var` on macOS) or
+    /// by a short name (`RUNNER~1` on Windows).
     struct Scratch(PathBuf);
 
     impl Scratch {
@@ -1615,7 +1618,7 @@ mod tests {
                 since.as_nanos()
             ));
             std::fs::create_dir(&dir).expect("make a fresh scratch folder");
-            Scratch(dir)
+            Scratch(path::canonicalize(&dir).expect("canonicalize the scratch folder"))
         }
     }
 

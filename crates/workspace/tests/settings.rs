@@ -19,7 +19,7 @@
 
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use cargobay_core::log;
 use cargobay_workspace::WorkspaceError;
@@ -321,7 +321,10 @@ fn a_trusted_workspace_s_values_lie_over_the_user_s() {
             .ends_with("`editor.tab_size` is outside its range, 1 to 16; using the user's setting"),
         "{lines:?}"
     );
-    assert!(lines[1].contains(".cargobay/settings.toml"), "{lines:?}");
+    assert!(
+        lines[1].contains(&format!(".cargobay{MAIN_SEPARATOR}settings.toml")),
+        "{lines:?}"
+    );
     // Tables: the workspace's wins, and each layer's is there to merge.
     let keymap = settings.table("keymap").unwrap();
     assert!(keymap.get("insert").unwrap().get("ctrl+q").is_some());
