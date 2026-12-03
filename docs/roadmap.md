@@ -3138,10 +3138,17 @@ Tidepool, and every bug found is filed.
   - Verify: `cargo test -p tidepool-toolchain`; `cargo xtask tools`
 
 - [ ] **M5.7 — platform: processes (Linux)**
+  - Note (2026-12-02, the user's choice, ADR-0074): `unsafe` only where
+    nothing safe does the job, so children start through
+    `std::process::Command`, and `sys` declares `kill` alone, in place of
+    the `fork`, `execve`, `setsid` and `waitpid` planned before.
   - Depends: M2.1
-  - Do: `platform::process` per `docs/subsystems/sys-and-platform.md`:
-    pipes with `O_CLOEXEC`, a process group per child, kill-tree and
-    reaping; the declarations in `sys` through `/add-ffi-binding`.
+  - Do: `platform::process` per `docs/subsystems/sys-and-platform.md`,
+    over `std::process::Command`: `std`'s pipes, a process group per
+    child (`process_group(0)`), reaping with `Child::wait` and
+    `Child::try_wait`, and a kill-tree that signals the group before it
+    reaps the leader; `kill`, declared `safe`, in `sys` through
+    `/add-ffi-binding`.
   - Accept: a child's own children die with its tree; no zombie is left
     after drop; no file descriptor leaks into a child (tests).
   - Verify: `cargo test -p tidepool-platform`; `cargo xtask unsafe-audit`
@@ -3179,6 +3186,11 @@ Tidepool, and every bug found is filed.
     `cargo xtask fuzz-smoke --target vt --secs 60`
 
 - [ ] **M5.9 — platform: PTY (Linux)**
+  - Note (2026-12-02, the user's choice, ADR-0074): the child starts
+    through `std::process::Command`, with one `unsafe` `pre_exec` closure
+    for `setsid` and `ioctl(TIOCSCTTY)`, in place of a `fork` and an
+    `execve` of Tidepool's own; `CommandExt::setsid` is still unstable in
+    Rust 1.100.
   - Depends: M5.7
   - Do: `platform::pty` per `docs/03-platforms.md` → Linux.
   - Accept: the PTY tests of `docs/subsystems/sys-and-platform.md`: spawn
@@ -3447,9 +3459,21 @@ local prediction still works.
     `TIDEPOOL_IT_ANDROID=1 cargo test -p tidepool-toolchain android`
 
 - [ ] **M10.7 — codec: inflate, deflate and PNG**
+  - Note (2026-12-02, the user's choice, ADR-0074): `inflate` and `png`
+    wrap the owner's `nadir-codec` in place of a port. At 0.4.0 it has no
+    `unsafe` code, depends only on `nadir-core`, and decodes every PNG
+    color type and depth to RGBA8; it has no DEFLATE compressor.
   - Depends: M1.4, M1.6
-  - Do: `inflate` and `png` (port Nadir's) and `deflate`, per
-    `docs/subsystems/text-and-formats.md`; a fuzz target for each decoder.
+  - Do:
+    - `nadir-codec` at an exact version, with its `png` feature, in
+      `tidepool-codec`'s manifest alone, after reading that version for
+      `unsafe` and dependencies; it and `nadir-core` listed in
+      `docs/02-dependency-policy.md` and in `xtask/deps-allowlist.txt` as
+      `name version ADR-0074`.
+    - `inflate` and `png` over it, with Tidepool's `Limits`, errors and
+      image type, and `deflate` written here, per
+      `docs/subsystems/text-and-formats.md`; a fuzz target for each
+      decoder.
   - Accept: hand-made inflate vectors (stored, fixed and dynamic blocks,
     back-references at the window edge); PNG decodes every color type and
     depth; deflate output inflates back to its input.
@@ -3685,6 +3709,8 @@ are not reused. M15.1 now builds the crate over Lunaferra.
     no way for another thread to stop a running call (3), and plans its
     interpreter only on Linux x86-64 (7); its first crates.io release is
     its M12, its last milestone.
+  - Note (2026-12-02, ADR-0074): no Lunaferra crate is on crates.io yet;
+    its crates set no version, so Cargo would not publish them.
   - Depends: M0.2, M1.6, M1.9, and a Lunaferra release on crates.io that
     meets ADR-0073's requirements
   - Decide first: the Lunaferra version to pin, and, if it needs a newer

@@ -23,8 +23,8 @@ crates/sys/src/
 │   ├── libc.rs           # dlopen/dlsym/dlerror (no dlclose), poll, pipe2 (O_CLOEXEC, O_NONBLOCK),
 │   │                     # write (async-signal-safe), setlocale (LC_CTYPE);
 │   │                     # geteuid/getegid (safe), uid_t/gid_t/mode_t, S_ISGID, ALLPERMS (M4.10);
-│   │                     # later inotify_* (M4.5), fork/execve/setsid/waitpid, kill (M5.7),
-│   │                     # posix_openpt/grantpt/unlockpt/ptsname_r, ioctl TIOCSCTTY (M5.9),
+│   │                     # later inotify_* (M4.5), kill (safe, M5.7; ADR-0074),
+│   │                     # posix_openpt/grantpt/unlockpt/ptsname_r, setsid, ioctl TIOCSCTTY (M5.9),
 │   │                     # termios, ioctl TIOCGWINSZ, sigaction (M7.1)
 │   ├── evdev.rs          # the kernel's KEY_* codes that map to a Key; X reports them + 8 (ADR-0039)
 │   └── x11.rs            # Display, Window, XEvent (192-byte union), XImage, the error handler,
@@ -43,6 +43,16 @@ crates/sys/src/
 ### Rules
 
 - Declare **only what is called**, each citing a header or doc URL.
+- Use `unsafe`, and declare an OS item, only where neither `std` nor a
+  first-party crate without `unsafe` code does the job without losing
+  behavior; a function that takes no pointer and no file descriptor is
+  declared `safe` (ADR-0074). So children start through
+  `std::process::Command` (M5.7), the PTY's child too, with one
+  `pre_exec` closure for `setsid` and `TIOCSCTTY` (M5.9), and `sys`
+  declares no `fork`, `execve` or `waitpid`. The review behind ADR-0074
+  found each `unsafe` block then in the two crates needed while Xlib
+  draws the window; an X11 client of Tidepool's own, in safe Rust, is one
+  of its alternatives, not planned.
 - Declare nothing `std` already gives: `errno` is read with
   `io::Error::last_os_error`, each descriptor Tidepool owns is wrapped
   in `OwnedFd` (one a library owns, such as Xlib's connection, is only
@@ -79,8 +89,8 @@ crates/sys/src/
 | `surface` | `present(&Pixels, &[DeviceRect])`: a borrowed BGRA8 view with its size and stride, which `gfx`'s framebuffer hands out, and the damage in device pixels (ADR-0040). X11 `XPutImage`, macOS layer contents, Win32 `SetDIBitsToDevice` |
 | `clipboard` | `Selection` (`Clipboard`, `Primary`); `Window::set_selection(selection, text)`, which the window then answers for inside `wait_events`; `Window::request_selection(selection)`, answered by a later `Event::Pasted { selection, text }` (ADR-0042). X11 `CLIPBOARD` and `PRIMARY` |
 | `terminal` | For the TUI: raw mode guard (restores on drop, panic and signals), size, resize events, stdin reader |
-| `pty` | `Pty::spawn(argv, env, cwd, size)` → master reader/writer, resize, child handle |
-| `process` | Low-level spawn helpers `toolchain` builds on: pipes, process groups, kill-tree |
+| `pty` | `Pty::spawn(argv, env, cwd, size)` → master reader/writer, resize, child handle; the child starts through `std::process::Command` (ADR-0074) |
+| `process` | Low-level spawn helpers `toolchain` builds on, over `std::process::Command` (ADR-0074): pipes, process groups, kill-tree |
 | `watch` | Directory watching (inotify / FSEvents / ReadDirectoryChangesW) |
 | `paths` | `user_dirs()`: `UserDirs`, the config, data, cache and log folders per OS |
 | `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068) |

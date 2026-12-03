@@ -357,9 +357,9 @@ line and column. None of them panic on input.
 | `plist` | XML property lists (read/write) | `Info.plist`, `ExportOptions.plist`, entitlements |
 | `yaml` | A documented YAML 1.2 subset for highlighting and validation (aliases with an expansion limit; no custom tags) | Viewing YAML files |
 | `csv`, `ini` | RFC 4180 CSV; INI | Viewers |
-| `inflate`, `deflate` | RFC 1951 (port Nadir's inflate) | ZIP, PNG |
+| `inflate`, `deflate` | RFC 1951: inflate wraps `nadir-codec`'s (zlib and raw streams), and deflate is written here (ADR-0074, M10.7) | ZIP, PNG |
 | `zip` | Read and write, stored and deflated entries, ZIP64 read, alignment for stored entries, path-traversal rejection | APK/AAB/IPA inspection and assembly |
-| `png` | Decode all color types and depths (port Nadir's decoder) | Image viewer, icons |
+| `png` | Decode all color types and depths to RGBA8, wrapping `nadir-codec`'s decoder (ADR-0074, M10.7) | Image viewer, icons |
 | `qoi` | Encode and decode | Golden frames |
 
 ### `json`

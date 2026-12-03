@@ -22,7 +22,8 @@ yet. Work out that value from the repository itself, and tell the user which val
 so they can fill them in. Until **Allowed publishers** is filled in, treat every package as third
 party, and until **Approved exceptions** is filled in, treat it as "none".
 
-- **Allowed publishers:** `https://github.com/jabbott-iii` (ADR-0071); a crate from it is still
+- **Allowed publishers:** `https://github.com/jabbott-iii` (ADR-0071), which on crates.io is the
+  user `jabbott-iii` (`https://crates.io/users/jabbott-iii`, ADR-0074); a crate from it is still
   added only once `docs/02-dependency-policy.md` lists it and `xtask/deps-allowlist.txt` admits its
   source, which `cargo xtask deps` checks
 - **Platform:** Rust's toolchain from rustup (`rustc`, `cargo`, `rustfmt`, `clippy`, and the

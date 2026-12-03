@@ -72,7 +72,9 @@ up on:
   the dependency matrix in
   [`docs/01-architecture.md`](docs/01-architecture.md) lists.
   `cargo xtask layers` enforces this.
-- **`unsafe` lives in `tidepool-sys` and `tidepool-platform` only.** Each
+- **`unsafe` lives in `tidepool-sys` and `tidepool-platform` only,** and
+  there only where neither `std` nor a first-party crate without `unsafe`
+  code does the job without losing behavior (ADR-0074). Each
   `unsafe` block has a `// SAFETY:` comment saying why it is sound, each
   `pub unsafe fn` a `# Safety` section, and raw OS declarations live only
   in `tidepool-sys`. Every other library's crate root carries

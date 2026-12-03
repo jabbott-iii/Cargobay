@@ -28,7 +28,18 @@ plugins (ADR-0073). Its crates are to come from crates.io at exact
 versions (`=x.y.z`), in `tidepool-script`'s manifest alone, each listed
 in `xtask/deps-allowlist.txt` with ADR-0073 (M15.1). Tidepool links its
 interpreter only: `lunaferra`'s `jit` feature, which brings in the one
-Lunaferra crate with `unsafe` code, stays off.
+Lunaferra crate with `unsafe` code, stays off. No Lunaferra crate is on
+crates.io yet (checked on 2026-12-02).
+
+The second planned is `nadir-codec` (<https://github.com/jabbott-iii/Nadir>,
+Apache-2.0), whose inflate and PNG decoder `tidepool-codec` is to wrap in
+place of a port (ADR-0074, which keeps `unsafe` to where nothing safe does
+the job). It is to come from crates.io at an exact version, with its `png`
+feature, in `tidepool-codec`'s manifest alone, bringing in `nadir-core`;
+M10.7 lists both in `xtask/deps-allowlist.txt` with ADR-0074.
+Neither has `unsafe` code at 0.4.0. Tidepool's checks do not read a
+registry crate's source, so each new version is read for `unsafe` and
+for its dependencies before it is pinned.
 
 Outside programs are a separate category: they are **managed tools**
 (ADR-0002). Tidepool installs, updates, configures and runs them as child
@@ -187,9 +198,9 @@ trigger** fires. It is not approved.
 | 13 | LSP / DAP types and JSON-RPC | Build | `tidepool-rpc` over `codec::json` | `lsp-types`, `lsp-server` | Not expected |
 | 14 | git | Managed | `git` CLI with porcelain v2 output (ADR-0002) | `gix` | Not expected |
 | 15 | Terminal emulation | Build | VT parser and grid in `tidepool-term` | `vte`, `alacritty_terminal` | Not expected |
-| 16 | PTY | Build | `openpty`/`forkpty`, ConPTY in `tidepool-platform` | `portable-pty` | Not expected |
+| 16 | PTY | Build | `posix_openpt` and its family, the child started through `std::process::Command` (ADR-0074); ConPTY; in `tidepool-platform` | `portable-pty` | Not expected |
 | 17 | File watching | Build | inotify, FSEvents, ReadDirectoryChangesW in `tidepool-platform` | `notify` | Not expected |
-| 18 | DEFLATE / ZIP / PNG / QOI | Build | `tidepool-codec` (Nadir has inflate, PNG and QOI to port) | `miniz_oxide`, `zip`, `png` | Not expected |
+| 18 | DEFLATE / ZIP / PNG / QOI | Build; inflate and PNG decoding first party (M10.7) | `tidepool-codec`: QOI (M2.4), DEFLATE compression and ZIP written here; inflate and PNG decoding from `nadir-codec` (ADR-0074) | `miniz_oxide`, `zip`, `png` | Not expected |
 | 19 | SHA-256 (download integrity) | Build | FIPS 180-4, test vectors, in `tidepool-core` (ADR-0016) | `sha2` | Not expected |
 | 20 | HTTP and TLS | Managed | `curl` child process; the core binary has no sockets (ADR-0009) | `ureq` + `rustls` | Not expected |
 | 21 | APK / AAB signing | Managed | `apksigner`, `jarsigner` (ADR-0007) | — | — |

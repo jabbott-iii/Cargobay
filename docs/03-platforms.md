@@ -218,8 +218,13 @@ cannot hold it for longer.
 
 ### Terminal (integrated) and TUI
 
-- PTY: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r`, then
-  `fork`/`execve` with `setsid` and `TIOCSCTTY` in the child.
+- PTY: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r`, then the child
+  through `std::process::Command`, whose `pre_exec` closure calls `setsid`
+  and `ioctl(TIOCSCTTY)`: no `fork` or `execve` of Tidepool's own
+  (ADR-0074, `unsafe` only where nothing safe does the job).
+- Processes: `std::process::Command`, each child in a process group of
+  its own (`process_group(0)`); `kill` of the group for the kill-tree,
+  sent before the group's leader is reaped (ADR-0074).
 - TUI: `tcgetattr`/`tcsetattr` raw mode, `TIOCGWINSZ`, `SIGWINCH` via a
   self-pipe; the terminal state is restored on exit, panic, `SIGINT`,
   `SIGTERM` and `SIGHUP`.

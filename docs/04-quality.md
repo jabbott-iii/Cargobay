@@ -1829,6 +1829,10 @@ Use for every change to `sys` or `platform` (the `security-reviewer` agent
 runs it).
 
 1. Declarations live only in `sys`, each citing a header or doc URL.
+   Each `unsafe` block and declaration is needed: neither `std` nor a
+   first-party crate without `unsafe` code does the job without losing
+   behavior, and a function that takes no pointer and no file descriptor
+   is declared `safe` (ADR-0074).
 2. Every `#[repr(C)]` type has `size_of`/`align_of` asserts per target.
 3. One unsafe operation per `unsafe` block, each with `// SAFETY:`.
 4. Every `pub unsafe fn` has a `# Safety` section.

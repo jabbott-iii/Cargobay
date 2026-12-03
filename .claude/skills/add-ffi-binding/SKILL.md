@@ -14,6 +14,10 @@ whether it already declares what you need and port it with a note.
 
 ## 1. Scope it
 
+- **First check that nothing safe does the job (ADR-0074).** If `std` or a
+  first-party crate without `unsafe` code does it without losing behavior,
+  use that and stop. Otherwise, say why not in the declaration's doc
+  comment, unless `docs/subsystems/sys-and-platform.md` already does.
 - List the exact functions, types, constants or selectors the feature
   calls. **Declare nothing else.**
 - For each item, find the authoritative source:
@@ -30,7 +34,9 @@ whether it already declares what you need and port it with a note.
   or a `// source:` comment naming the header and declaration.
 - Functions: `unsafe extern "system" { ... }` for Win32, `unsafe extern "C"
   { ... }` elsewhere. Libraries we `dlopen` (libX11) use the `dynlib!`
-  macro, which reports every missing symbol by name.
+  macro, which reports every missing symbol by name. A function that takes
+  no pointer and no file descriptor is declared `pub safe fn`, as
+  `geteuid` is, so calling it needs no `unsafe` block (ADR-0074).
 - Types: `#[repr(C)]`, fields in header order with exact widths (`long` is
   `i64` on LP64 Linux and macOS, `i32` on Windows; objc `BOOL` is `bool` on
   arm64, `i8` on x86_64).

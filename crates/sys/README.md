@@ -77,7 +77,9 @@ Built, with the roadmap task that built it:
 Not yet, with the roadmap task that adds it:
 
 - file watching (inotify) — M4.5.
-- the declarations for processes and the PTY — M5.7, M5.9.
+- `kill` for processes, which start through `std::process` (ADR-0074:
+  `unsafe` only where nothing safe does the job), and the PTY's
+  declarations — M5.7, M5.9.
 - the terminal's raw mode and its signals — M7.1.
 - macOS — M11.7, M11.8.
 - Windows — M12.1, M12.2.

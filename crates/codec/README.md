@@ -54,7 +54,8 @@ Built, with the roadmap task that built it:
 
 Not yet, with the roadmap task that adds it:
 
-- `inflate`, `deflate` and `png` — M10.7.
+- `inflate` and `png`, wrapping `nadir-codec`'s (ADR-0074), and
+  `deflate` — M10.7.
 - `zip` and `xml` — M10.2.
 - `plist` — M11.3.
 - the YAML subset, CSV and INI: in the backlog.

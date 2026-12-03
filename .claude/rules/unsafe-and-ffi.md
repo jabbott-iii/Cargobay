@@ -8,6 +8,13 @@ paths:
 
 These two crates are the only ones allowed to contain `unsafe`.
 
+- **Only where nothing safe does the job (ADR-0074).** Use `unsafe`, and
+  declare an OS item, only when neither `std` nor a first-party crate
+  without `unsafe` code does the job without losing behavior. Say why in
+  the declaration's doc comment, unless
+  `docs/subsystems/sys-and-platform.md` already does. Declare a function
+  that takes no pointer and no file descriptor `safe`, as `geteuid` is,
+  so calling it needs no `unsafe` block.
 - **Declarations belong in `tidepool-sys`.** `platform` calls them. Never
   write `extern` blocks in `platform`.
 - **To add bindings, follow `/add-ffi-binding`.** Declare only what you

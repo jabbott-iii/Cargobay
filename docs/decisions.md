@@ -6021,3 +6021,153 @@ decides; the roadmap task that first depends on one asks for the decision.
     handles every keystroke in a 10,000-line file within the 16 ms
     budget (the JIT question);
   - or Ferrolua's license changes.
+
+## ADR-0074 — `unsafe` only where nothing safe does the job: children spawn through `std::process`, inflate and PNG decoding come from `nadir-codec`, `nadir-platform` is not used, and Xlib stays for now
+
+- **Status:** Accepted
+- **Date:** 2026-12-02
+- **Context:**
+  - On 2026-12-02 the user said Tidepool may use "what is available from
+    https://github.com/jabbott-iii and https://crates.io/users/jabbott-iii
+    going forward", and to "not use unsafe unless absolutely necessary",
+    and asked for a review of where the repository could change without
+    losing functionality. `AGENTS.md` rule 4 said where `unsafe` may live
+    (`tidepool-sys` and `tidepool-platform`), not when it may be used;
+    `docs/subsystems/sys-and-platform.md` already said to declare nothing
+    that `std` gives.
+  - The review found no `unsafe` code outside the two crates: the other
+    matches are test fixtures' strings and comments. Inside them it counted
+    about 112 `unsafe` blocks, functions and `extern` blocks outside test
+    code, by line. About 100 of those drive Xlib: its calls through the
+    table `dlopen` fills (ADR-0010), reading `XEvent`'s union (Xlib copies
+    all 192 bytes, some of which it never wrote), the error handler, and
+    `setlocale` with the input method `@im=none`, which gives dead keys and
+    Compose sequences. The rest are the waker's `pipe2` and `write`, and the
+    wait's `poll`, for the reasons that spec gives: `std` does not promise
+    that `File`'s `write` is async-signal-safe (safe to call from a signal
+    handler), `std::io::pipe` cannot make its ends non-blocking, a socket
+    pair would break rule 8, and `std` cannot wait on two descriptors with
+    a timeout. None could go without losing behavior.
+  - The plans asked for more. M5.7 was to declare `fork`, `execve`,
+    `setsid`, `waitpid` and `kill`, and M5.9 started the PTY's child with
+    `fork` and `execve`. In Rust 1.100, `std::process::Command` starts a
+    child, connects its standard streams through pipes, and reaps it;
+    `CommandExt::process_group` (stable since 1.64) puts the child in a
+    process group of its own; `CommandExt::pre_exec` (stable since 1.34) is
+    `unsafe`; and `CommandExt::setsid` is still unstable (the 1.100
+    documentation, read on 2026-12-02).
+  - The owner's crates, read at their crates.io releases on 2026-12-02:
+    - `nadir-codec` 0.4.0 (Apache-2.0, edition 2024) is owned on crates.io
+      by `jabbott-iii` alone, built from
+      <https://github.com/jabbott-iii/Nadir>, and depends only on
+      `nadir-core` 0.4.0, which has no dependencies. Neither has `unsafe`
+      code. It inflates zlib and raw DEFLATE streams (`inflate::zlib`,
+      `inflate::raw`) and decodes PNG to RGBA8 (`png::decode`, behind the
+      feature `png`; the crate has no default features). Each decoder takes
+      a `Limits` and is documented never to panic. It also has QOI, JSON(C)
+      and game formats, but no DEFLATE compressor and no ZIP, and its fuzz
+      targets live in Nadir's repository, not in the crate.
+    - `nadir-platform` 0.4.0 has about 320 `unsafe` blocks. It opens the
+      display with `XOpenDisplay(NULL)`, so a `DISPLAY` that names a host
+      reaches a server over TCP; it tries the input method that
+      `XMODIFIERS` names before `@im=none`; it draws only through OpenGL
+      and EGL; and it has no waker, no wait and no clipboard. `nadir-sys`
+      holds its declarations.
+    - `nadir-core` has no SHA-256, and Tidepool's `core` was ported from it
+      (M0.2).
+    - Lunaferra has no crate on crates.io yet: each of its names returns
+      404 (ADR-0073, M15.1).
+- **Decision** (the user approved updating the documents to these findings
+  on 2026-12-02):
+  - **`unsafe` only where nothing safe does the job.** Inside `sys` and
+    `platform`, code uses `unsafe`, and `sys` declares an OS item, only
+    when neither `std` nor a first-party crate without `unsafe` code does
+    the job without losing behavior. Where `docs/subsystems/sys-and-platform.md`
+    does not already say why the safe way falls short, the declaration's
+    doc comment says it. A function that takes no pointer and no file
+    descriptor is declared `safe`, as `geteuid` is, so that calling it
+    needs no `unsafe` block.
+  - **Children start through `std::process::Command` (M5.7).**
+    `platform::process` uses `Command` with `process_group(0)`, `std`'s
+    pipes, and `Child::wait` and `Child::try_wait`. `sys` declares only
+    `kill`, for the kill-tree, as a `safe` function, since it takes neither
+    a pointer nor a descriptor. The kill-tree signals the group before it
+    reaps the group's leader, whose unreaped entry keeps the group's number
+    from being reused. `fork`, `execve`, `setsid` and `waitpid` are not
+    declared.
+  - **So does the PTY's child (M5.9).** `posix_openpt`, `grantpt`,
+    `unlockpt` and `ptsname_r` stay as planned. The child starts through
+    `Command`, with one `pre_exec` closure that calls `setsid` and then
+    `ioctl(TIOCSCTTY)`, both async-signal-safe, as `pre_exec` requires.
+  - **Inflate and PNG decoding come from `nadir-codec` (M10.7)**, in place
+    of a port. `tidepool-codec` depends on `nadir-codec` at an exact
+    version (`=0.4.0` today) with the feature `png`, read again for
+    `unsafe` and dependencies when M10.7 pins it; the change lists it and
+    `nadir-core` at its exact version in
+    `docs/02-dependency-policy.md` and in `xtask/deps-allowlist.txt` with
+    this ADR. `codec::inflate` and `codec::png` wrap them in Tidepool's
+    `Limits`, errors and image type, each with a fuzz target of Tidepool's
+    own (ADR-0027). Tidepool writes `deflate` itself, and `zip` in M10.2.
+    Tidepool's own QOI and JSON(C) stay.
+  - **`nadir-platform` and `nadir-sys` are not used.**
+  - **The crates.io user `jabbott-iii` is the owner's GitHub account**
+    (crates.io signs its users in through GitHub), so ADR-0071's
+    **Allowed publishers** already cover the crates it publishes;
+    `.claude/rules/dependencies.md` now names both.
+  - **Xlib stays** (ADR-0010, ADR-0039), for the reasons under
+    "Alternatives considered".
+- **Consequences:**
+  - No code changes now. `AGENTS.md` rule 4, `CONTRIBUTING.md`,
+    `SECURITY.md`, `.claude/rules/unsafe-and-ffi.md`, `/add-ffi-binding`
+    and the unsafe and FFI review checklist in `docs/04-quality.md` state
+    the rule, and `.claude/rules/dependencies.md` names the crates.io
+    user; the roadmap's M5.7, M5.9, M10.7 and M15.1,
+    `docs/02-dependency-policy.md`, `docs/03-platforms.md`,
+    `docs/subsystems/sys-and-platform.md`, `text-and-formats.md` and
+    `toolchains.md`, and the READMEs of `sys` and `codec` state the plans.
+  - M5.7's declarations shrink from five functions to one, called without
+    `unsafe`. M5.9's child needs one `unsafe` block, the `pre_exec` call, in
+    place of a `fork` and an `execve` written by hand, between which a
+    process with threads may call only async-signal-safe functions.
+  - `nadir-codec` builds its game formats into `tidepool-codec` too; the
+    linker drops what nothing calls. Tidepool's own checks do not read a
+    registry crate's source: `cargo xtask unsafe-audit` covers the
+    workspace only, and Cargo caps a registry crate's lints, so its
+    `unsafe_code = "deny"` is not enforced here. Each new version is read
+    for `unsafe` and for its dependencies before it is pinned.
+  - Fixes to inflate and PNG decoding come with the owner's releases of
+    Nadir.
+- **Alternatives considered:**
+  - An X11 client of Tidepool's own, in safe Rust over `std`'s
+    `UnixStream` (with `std::os::linux::net::SocketAddrExt` for the
+    abstract socket), in place of Xlib: removes nearly all of the 100 or so
+    sites that drive Xlib, and `poll` and the self-pipe too if the socket
+    is read on a thread of its own and the loop waits on a channel. Not
+    now: several weeks of work, most of it typed text (keyboard layouts
+    through the XKB extension, a table from key symbols to Unicode, and
+    Compose files in place of `@im=none`'s dead keys and Compose
+    sequences), where a mistake hits every layout but US English; and it
+    would supersede ADR-0010 and change ADR-0039, whose exception to
+    rule 8 names Xlib's connection.
+  - `nadir-platform` for the window: more `unsafe`, against ADR-0039, and
+    without the present, waker, wait and clipboard that Tidepool has.
+  - Linking libX11 instead of loading it: removes the loader's `unsafe`,
+    but a missing libX11 would stop the binary before `main`, so the
+    terminal UI (M7.1) could not start without X, and the clear error of
+    ADR-0010 would go.
+  - `std::io::pipe`, with a flag that keeps at most one byte in the pipe so
+    that blocking ends never wait: removes the waker's `pipe2` and `write`,
+    but `std` does not promise that its `write` is async-signal-safe, which
+    M7.1's signal handler needs.
+  - Decoding `XEvent` from its bytes at offsets written by hand: no
+    `unsafe` keyword, but offsets the compiler does not check.
+  - `nadir-codec`'s QOI and JSON(C) in place of Tidepool's: those are
+    already ported, tested and free of `unsafe`, so nothing is gained
+    (`AGENTS.md` rule 10).
+- **Revisit when:**
+  - `CommandExt::setsid` becomes stable, which removes M5.9's `pre_exec`;
+  - `nadir-codec` gains a DEFLATE compressor or ZIP;
+  - a crate of the owner's offers an X11 client in safe Rust, or the owner
+    schedules Tidepool's own;
+  - or a task would make Tidepool load an Xlib function beyond the 50 it
+    loads today.

@@ -294,6 +294,11 @@ below hold them too.
    enforces this, reading the matrix from that document.
 4. **`unsafe` lives in two crates only:** `tidepool-sys` and
    `tidepool-platform`. Every other crate inherits `unsafe_code = "deny"`.
+   - Even there, `unsafe` is used, and an OS item declared, only where
+     neither `std` nor a first-party crate without `unsafe` code does the
+     job without losing behavior. A function that takes no pointer and no
+     file descriptor is declared `safe`, so calling it needs no `unsafe`
+     block (ADR-0074). Review checks this; the audit below does not.
    - Every `unsafe` block carries a `// SAFETY:` comment.
    - Every `pub unsafe fn` has a `# Safety` doc section.
    - Raw OS declarations live only in `tidepool-sys`.

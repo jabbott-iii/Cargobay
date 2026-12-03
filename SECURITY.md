@@ -130,8 +130,9 @@ are no dependency advisories to track beyond Rust's standard library.
 
 ## How the code is kept safe
 
-- `unsafe` is allowed in two crates only, and `cargo xtask unsafe-audit`
-  fails any `unsafe` block in their source without a `// SAFETY:`
+- `unsafe` is allowed in two crates only, and there only where nothing
+  safe does the job (ADR-0074). `cargo xtask unsafe-audit` fails any
+  `unsafe` block in their source without a `// SAFETY:`
   comment. Every other library forbids `unsafe` in its doc tests too
   (ADR-0036), the audit reads their doc-test code for it, no crate may be
   a proc macro (ADR-0037), no macro outside the two crates may carry a

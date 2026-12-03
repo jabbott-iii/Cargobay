@@ -90,7 +90,8 @@ at runtime. `cargo xtask tools` checks every descriptor.
   characters.
 - Grid with scrollback (default 10,000 lines), reflow on resize, selection
   and search.
-- PTY from `platform` (`openpty` family, ConPTY on Windows).
+- PTY from `platform` (`posix_openpt` family, with the child started
+  through `std::process::Command`, ADR-0074; ConPTY on Windows).
 - **Full-screen programs work:** `vim`, `nvim`, `less`, `htop` and `git
   add -p` run correctly. A scripted session with each is a TUI-snapshot
   test.
