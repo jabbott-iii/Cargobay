@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-workspace"
+name = "cargobay-workspace"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,10 +13,10 @@ publish = false
 # links, owner and group through `platform::file` before a save replaces
 # it (ADR-0069); the session file is TOML through `codec`.
 [dependencies]
-tidepool-core = { path = "../core" }
-tidepool-platform = { path = "../platform" }
-tidepool-codec = { path = "../codec" }
-tidepool-text = { path = "../text" }
+cargobay-core = { path = "../core" }
+cargobay-platform = { path = "../platform" }
+cargobay-codec = { path = "../codec" }
+cargobay-text = { path = "../text" }
 
 [lints]
 workspace = true

@@ -15,7 +15,7 @@
 //! The backend of a system that has no window yet: every system but Linux,
 //! until macOS (M11.7, M11.8) and Windows (M12.1, M12.2) get theirs.
 //!
-//! New in Tidepool. Opening a window fails with [`Error::Unsupported`], so
+//! New in Cargobay. Opening a window fails with [`Error::Unsupported`], so
 //! no window, and no waker, ever exists here: both types are empty, and
 //! their methods cannot be called. The user's and the tools' folders, and
 //! the file metadata a save checks, fail the same way.
@@ -24,7 +24,7 @@ use core::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use tidepool_core::geom::{DeviceRect, DeviceSize, Scale};
+use cargobay_core::geom::{DeviceRect, DeviceSize, Scale};
 
 use crate::Error;
 use crate::clipboard::Selection;

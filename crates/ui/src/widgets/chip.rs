@@ -15,8 +15,8 @@
 //! Chips: `.chip` and `.chip.is-active`, fully rounded toggles for
 //! filters and pills.
 
-use tidepool_core::geom::{Point, Size};
-use tidepool_core::input::InputEvent;
+use cargobay_core::geom::{Point, Size};
+use cargobay_core::input::InputEvent;
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -42,8 +42,8 @@ use super::{
 /// checked when selected, and takes focus.
 ///
 /// ```
-/// use tidepool_ui::a11y::Role;
-/// use tidepool_ui::widgets::{Chip, Control};
+/// use cargobay_ui::a11y::Role;
+/// use cargobay_ui::widgets::{Chip, Control};
 ///
 /// let errors = Chip::new("Errors").selected(true);
 /// assert_eq!(errors.semantics().role, Role::ToggleButton);

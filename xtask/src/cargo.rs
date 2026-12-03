@@ -14,7 +14,7 @@
 
 //! Running `cargo`, the one outside program `xtask` starts.
 //!
-//! Ported from nadir xtask `cargo.rs`. Adapted for Tidepool: every child
+//! Ported from nadir xtask `cargo.rs`. Adapted for Cargobay: every child
 //! gets `CARGO_NET_OFFLINE=true`, output is captured as bytes for
 //! `codec::json`, a child whose output is read gets `CARGO_TERM_COLOR=never`
 //! ([`NO_COLOR`]), and the program falls back to `cargo` on the `PATH` also
@@ -692,7 +692,7 @@ mod tests {
     #[test]
     fn skipped_lines_are_found_and_everything_is_passed_on() {
         let input = "running 3 tests\n\
-                     SKIPPED: needs_git: TIDEPOOL_IT_GIT is not set\n\
+                     SKIPPED: needs_git: CARGOBAY_IT_GIT is not set\n\
                      test a ... ok\n\
                      \x20 SKIPPED:   indented, with spaces around   \r\n\
                      note: this is not SKIPPED: it only mentions it\n\
@@ -706,7 +706,7 @@ mod tests {
             skips,
             Skips {
                 reasons: vec![
-                    "needs_git: TIDEPOOL_IT_GIT is not set".to_string(),
+                    "needs_git: CARGOBAY_IT_GIT is not set".to_string(),
                     "indented, with spaces around".to_string(),
                     "(no reason given)".to_string(),
                     "the last line has no newline".to_string(),

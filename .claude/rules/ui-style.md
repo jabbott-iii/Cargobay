@@ -14,7 +14,7 @@ Read `docs/subsystems/ui-and-theme.md` first. The reference is jabbott.dev's
 stylesheet (`jabbott-iii/jabbott-iii.github.io`, `assets/css/style.css`).
 
 - **Tokens only.** Widgets and views take colors, sizes and fonts from the
-  theme (`tidepool_ui::theme`, ADR-0047). No literal colors in code
+  theme (`cargobay_ui::theme`, ADR-0047). No literal colors in code
   outside `themes/` and tests.
 - **Uppercase is for chrome** (labels, buttons, eyebrows, table headers,
   section titles), with the spec's letter-spacing. Never transform user

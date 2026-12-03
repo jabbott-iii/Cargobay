@@ -1,11 +1,11 @@
-# tidepool-vcs
+# cargobay-vcs
 
 git features over the managed `git` command line: status, diff hunks for the
 gutter, blame and history. Writes happen only on an explicit user action.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `editor`'s gutter and git panels use it; it runs `git` through
-`tidepool-toolchain`.
+`cargobay-toolchain`.
 
 Layer 3, language and tool features. It may use `core`, `text` and
 `toolchain`, as its row of the dependency matrix in
@@ -34,10 +34,10 @@ Nothing to use yet: status and diff hunks land in M8.1.
 
 - Design:
   [`docs/subsystems/toolchains.md`](../../docs/subsystems/toolchains.md)
-  ("`tidepool-vcs`")
+  ("`cargobay-vcs`")
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0002 (git
   is a managed tool).
-- API reference: `cargo doc -p tidepool-vcs --open`
+- API reference: `cargo doc -p cargobay-vcs --open`
 
 ## Rules
 
@@ -53,8 +53,8 @@ Nothing to use yet: status and diff hunks land in M8.1.
 ## Checks
 
 ```bash
-cargo test -p tidepool-vcs
-TIDEPOOL_IT_GIT=1 cargo test -p tidepool-vcs    # from M8.1
+cargo test -p cargobay-vcs
+CARGOBAY_IT_GIT=1 cargo test -p cargobay-vcs    # from M8.1
 ```
 
 `cargo xtask ci` runs the whole gate.

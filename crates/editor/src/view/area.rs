@@ -16,7 +16,7 @@
 //! selection and the scroll position, lays out the lines on screen, paints
 //! them, and takes the wheel (M4.1, ADR-0063).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! What the [module documentation](super) promises is kept here. The
 //! position, the layouts and what the wheel asked for live in cells, as
@@ -28,16 +28,16 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use tidepool_core::geom::{Point, Rect};
-use tidepool_core::input::{InputEvent, Modifiers, ScrollDelta};
-use tidepool_text::{Cursor, LineSpan, Rope, Selection, TextError};
-use tidepool_ui::draw::{DrawList, PaintContext};
-use tidepool_ui::input::{EventContext, Handled};
-use tidepool_ui::layout::MAX_EXTENT;
-use tidepool_ui::metrics::TextMetrics;
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::FOCUS_WIDTH;
-use tidepool_ui::{Theme, Widget};
+use cargobay_core::geom::{Point, Rect};
+use cargobay_core::input::{InputEvent, Modifiers, ScrollDelta};
+use cargobay_text::{Cursor, LineSpan, Rope, Selection, TextError};
+use cargobay_ui::draw::{DrawList, PaintContext};
+use cargobay_ui::input::{EventContext, Handled};
+use cargobay_ui::layout::MAX_EXTENT;
+use cargobay_ui::metrics::TextMetrics;
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::FOCUS_WIDTH;
+use cargobay_ui::{Theme, Widget};
 
 use super::layout::{Kind, LineLayout, Measures, Piece};
 use super::{

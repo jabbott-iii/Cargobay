@@ -18,7 +18,7 @@
 //! Each case's input is a [`Plan`]; the generators are shared with
 //! `transaction::tests`.
 
-use tidepool_core::testing::check;
+use cargobay_core::testing::check;
 
 use super::{Cursor, Selection};
 use crate::transaction::tests::{Plan, Tally, applied, change_set, cursors, same_outcome, text};

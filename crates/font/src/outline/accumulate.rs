@@ -13,9 +13,9 @@
 // limitations under the License.
 
 //! Exact-area coverage accumulation: the same algorithm as
-//! `tidepool_gfx::raster`'s polygon fill (`split_at_sides`,
+//! `cargobay_gfx::raster`'s polygon fill (`split_at_sides`,
 //! `accumulate_piece`, `accumulate_row` and the coverage byte), ported
-//! here because `tidepool-font` may depend only on `tidepool-core`. Keep
+//! here because `cargobay-font` may depend only on `cargobay-core`. Keep
 //! the two in step: a change to one is a change to the other.
 //!
 //! Each edge adds, to each cell of each row it crosses, the signed area it

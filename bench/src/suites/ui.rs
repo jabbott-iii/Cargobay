@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The suites of `tidepool-ui`: what M3.3's second security review
+//! The suites of `cargobay-ui`: what M3.3's second security review
 //! measured by hand.
 //!
 //! - `ui/palette/repaint/4kib_64_matches`: the command palette, 800 × 600,
@@ -28,13 +28,13 @@
 //! shows its ten items, and that a frame draws fewer matched runs than
 //! the labels hold, so the rows were cut at their edges.
 
-use tidepool_core::geom::{Scale, Size};
-use tidepool_font::bundled;
-use tidepool_gui::FontMetrics;
-use tidepool_ui::Tree;
-use tidepool_ui::a11y::Role;
-use tidepool_ui::draw::Command;
-use tidepool_ui::widgets::{MAX_MATCHES, PALETTE_ROWS, Palette, Row};
+use cargobay_core::geom::{Scale, Size};
+use cargobay_font::bundled;
+use cargobay_gui::FontMetrics;
+use cargobay_ui::Tree;
+use cargobay_ui::a11y::Role;
+use cargobay_ui::draw::Command;
+use cargobay_ui::widgets::{MAX_MATCHES, PALETTE_ROWS, Palette, Row};
 
 use crate::{BenchError, Bencher, Suite};
 

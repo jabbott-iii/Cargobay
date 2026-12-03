@@ -1,12 +1,12 @@
-# tidepool-workspace
+# cargobay-workspace
 
 The project model under the editor: workspace folders and ignore rules,
 workspace trust, layered settings, the file tree, project search, open
 buffers and session state.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`editor`, `lang` and `agent` use it; its buffers are `tidepool-text`
-documents, and its settings are TOML read with `tidepool-codec`.
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`editor`, `lang` and `agent` use it; its buffers are `cargobay-text`
+documents, and its settings are TOML read with `cargobay-codec`.
 
 Layer 2, services. It may use `core`, `platform`, `codec`, `text` and
 `regex`, as its row of the dependency matrix in
@@ -21,11 +21,11 @@ roadmap needs.
 Built, with the roadmap task that built it:
 
 - `folder`: a workspace root opened by its canonical path, its
-  `.tidepool/` folder, and its ignore files: a `.gitignore` or a
-  `.tidepoolignore` in any folder, and the root's `.git/info/exclude`,
+  `.cargobay/` folder, and its ignore files: a `.gitignore` or a
+  `.cargobayignore` in any folder, and the root's `.git/info/exclude`,
   read as gitignore(5) says Git reads them, on bytes, with case kept.
   `.git` is always ignored, nothing inside an ignored folder can be
-  included again, and a `.tidepoolignore` wins over every `.gitignore`.
+  included again, and a `.cargobayignore` wins over every `.gitignore`.
   Each pattern is matched without backtracking, in time proportional to
   the path's length times the pattern's. An ignore file is untrusted
   input: it must be a regular file, in a folder reached from the root,
@@ -36,10 +36,10 @@ Built, with the roadmap task that built it:
   user data folder; a grant trusts its folder and every folder inside it,
   a folder is untrusted until then, and a trust file that cannot be used
   grants nothing and is never overwritten — M4.7.
-- `settings`: typed settings that each part of Tidepool declares in a
+- `settings`: typed settings that each part of Cargobay declares in a
   `Schema` (a boolean, a whole number in a range, a string from a list of
   choices, or a table), in layers: the defaults, the user's
-  `settings.toml`, and a folder's `.tidepool/settings.toml`, which is not
+  `settings.toml`, and a folder's `.cargobay/settings.toml`, which is not
   even read until the folder is trusted, and never through a symbolic
   link. A value that is not valid falls
   back to the layer below with a warning naming the file and the key; a
@@ -97,10 +97,10 @@ the file asked about.
 
 ```rust
 use std::time::Instant;
-use tidepool_text::{Group, Place, Selection, Transaction};
-use tidepool_workspace::buffers::{Buffers, SaveMode, SaveReport};
+use cargobay_text::{Group, Place, Selection, Transaction};
+use cargobay_workspace::buffers::{Buffers, SaveMode, SaveReport};
 
-let dir = std::env::temp_dir().join(format!("tidepool-readme-{}", std::process::id()));
+let dir = std::env::temp_dir().join(format!("cargobay-readme-{}", std::process::id()));
 std::fs::create_dir_all(&dir)?;
 let path = dir.join("notes.md");
 std::fs::write(&path, "# Notes\n")?;
@@ -137,7 +137,7 @@ in memory with the file's comment kept. `SettingsFile::user` and
 `SettingsFile::write` do the same with the files on disk, on a worker.
 
 ```rust
-use tidepool_workspace::settings::{Kind, Schema, Scope, Settings, SettingsFile, Source, Value};
+use cargobay_workspace::settings::{Kind, Schema, Scope, Settings, SettingsFile, Source, Value};
 
 let mut schema = Schema::new();
 schema.add("ui.side_panel", Kind::Bool { default: true })?;
@@ -154,13 +154,13 @@ let saved = user.document().map(|document| document.as_str());
 assert_eq!(saved, Some("version = 1\n\n# mine\n[editor]\ntab_size = 2\n"));
 let settings = Settings::resolve(&schema, Some(&user), None);
 assert_eq!(settings.source("editor.tab_size"), Some(Source::User));
-# Ok::<(), tidepool_workspace::WorkspaceError>(())
+# Ok::<(), cargobay_workspace::WorkspaceError>(())
 ```
 
 ## Documentation
 
 - Design: [`docs/subsystems/editor.md`](../../docs/subsystems/editor.md)
-  → `tidepool-workspace`
+  → `cargobay-workspace`
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0067
   (M4.7's folders, ignore files, trust and settings); ADR-0068 (sessions
   in the user data folder; a save that would change a file's links, owner
@@ -170,7 +170,7 @@ assert_eq!(settings.source("editor.tab_size"), Some(Source::User));
   (untrusted until trusted); ADR-0013 (settings are TOML); ADR-0031
   (the document model keeps the text it does not change); ADR-0025 (the
   atomic save follows links).
-- API reference: `cargo doc -p tidepool-workspace --open`
+- API reference: `cargo doc -p cargobay-workspace --open`
 
 ## Rules
 
@@ -193,7 +193,7 @@ assert_eq!(settings.source("editor.tab_size"), Some(Source::User));
 ## Checks
 
 ```bash
-cargo test -p tidepool-workspace
+cargo test -p cargobay-workspace
 cargo xtask fuzz-smoke --target ignore
 cargo xtask fuzz-smoke --target settings
 cargo xtask fuzz-smoke --target session

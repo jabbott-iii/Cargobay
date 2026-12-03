@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-ui`.
+//! The error type for `cargobay-ui`.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! Changing the tree can fail: a stale or unknown id, the root where it
 //! cannot go, a focusable node without a role and a name, an index past
@@ -26,13 +26,13 @@
 
 use std::fmt;
 
-use tidepool_codec::CodecError;
+use cargobay_codec::CodecError;
 
 use crate::a11y::Role;
 use crate::theme::ThemeError;
 use crate::tree::NodeId;
 
-/// Errors produced by `tidepool-ui`.
+/// Errors produced by `cargobay-ui`.
 ///
 /// Non-exhaustive: later versions may add variants.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,7 +125,7 @@ pub enum UiError {
         id: NodeId,
     },
     /// A theme file is not TOML, or breaks the
-    /// [`Limits`](tidepool_codec::Limits) it was read with
+    /// [`Limits`](cargobay_codec::Limits) it was read with
     /// ([`Theme::parse`](crate::theme::Theme::parse)).
     ThemeSyntax(CodecError),
     /// A theme file is TOML but not a theme of the format

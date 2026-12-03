@@ -3,171 +3,171 @@
 version = 4
 
 [[package]]
-name = "tidepool"
+name = "cargobay"
 version = "0.1.0"
 dependencies = [
- "tidepool-codec",
- "tidepool-core",
- "tidepool-editor",
- "tidepool-gfx",
- "tidepool-gui",
- "tidepool-platform",
- "tidepool-text",
- "tidepool-ui",
- "tidepool-workspace",
+ "cargobay-codec",
+ "cargobay-core",
+ "cargobay-editor",
+ "cargobay-gfx",
+ "cargobay-gui",
+ "cargobay-platform",
+ "cargobay-text",
+ "cargobay-ui",
+ "cargobay-workspace",
 ]
 
 [[package]]
-name = "tidepool-agent"
+name = "cargobay-agent"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-bench"
+name = "cargobay-bench"
 version = "0.1.0"
 dependencies = [
- "tidepool-codec",
- "tidepool-core",
- "tidepool-editor",
- "tidepool-font",
- "tidepool-gfx",
- "tidepool-gui",
- "tidepool-text",
- "tidepool-ui",
- "tidepool-workspace",
+ "cargobay-codec",
+ "cargobay-core",
+ "cargobay-editor",
+ "cargobay-font",
+ "cargobay-gfx",
+ "cargobay-gui",
+ "cargobay-text",
+ "cargobay-ui",
+ "cargobay-workspace",
 ]
 
 [[package]]
-name = "tidepool-codec"
+name = "cargobay-codec"
 version = "0.1.0"
 dependencies = [
- "tidepool-core",
+ "cargobay-core",
 ]
 
 [[package]]
-name = "tidepool-core"
+name = "cargobay-core"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-editor"
+name = "cargobay-editor"
 version = "0.1.0"
 dependencies = [
- "tidepool-codec",
- "tidepool-core",
- "tidepool-text",
- "tidepool-ui",
+ "cargobay-codec",
+ "cargobay-core",
+ "cargobay-text",
+ "cargobay-ui",
 ]
 
 [[package]]
-name = "tidepool-font"
+name = "cargobay-font"
 version = "0.1.0"
 dependencies = [
- "tidepool-core",
+ "cargobay-core",
 ]
 
 [[package]]
-name = "tidepool-gfx"
+name = "cargobay-gfx"
 version = "0.1.0"
 dependencies = [
- "tidepool-core",
+ "cargobay-core",
 ]
 
 [[package]]
-name = "tidepool-gui"
+name = "cargobay-gui"
 version = "0.1.0"
 dependencies = [
- "tidepool-core",
- "tidepool-font",
- "tidepool-gfx",
- "tidepool-platform",
- "tidepool-ui",
+ "cargobay-core",
+ "cargobay-font",
+ "cargobay-gfx",
+ "cargobay-platform",
+ "cargobay-ui",
 ]
 
 [[package]]
-name = "tidepool-lang"
+name = "cargobay-lang"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-markdown"
+name = "cargobay-markdown"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-mobile"
+name = "cargobay-mobile"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-platform"
+name = "cargobay-platform"
 version = "0.1.0"
 dependencies = [
- "tidepool-core",
- "tidepool-sys",
+ "cargobay-core",
+ "cargobay-sys",
 ]
 
 [[package]]
-name = "tidepool-regex"
+name = "cargobay-regex"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-rpc"
+name = "cargobay-rpc"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-syntax"
+name = "cargobay-syntax"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-sys"
+name = "cargobay-sys"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-term"
+name = "cargobay-term"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-testkit"
+name = "cargobay-testkit"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-text"
+name = "cargobay-text"
 version = "0.1.0"
 dependencies = [
- "tidepool-core",
+ "cargobay-core",
 ]
 
 [[package]]
-name = "tidepool-toolchain"
+name = "cargobay-toolchain"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-tui"
+name = "cargobay-tui"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-ui"
+name = "cargobay-ui"
 version = "0.1.0"
 dependencies = [
- "tidepool-codec",
- "tidepool-core",
- "tidepool-text",
+ "cargobay-codec",
+ "cargobay-core",
+ "cargobay-text",
 ]
 
 [[package]]
-name = "tidepool-vcs"
+name = "cargobay-vcs"
 version = "0.1.0"
 
 [[package]]
-name = "tidepool-workspace"
+name = "cargobay-workspace"
 version = "0.1.0"
 dependencies = [
- "tidepool-codec",
- "tidepool-core",
- "tidepool-platform",
- "tidepool-text",
+ "cargobay-codec",
+ "cargobay-core",
+ "cargobay-platform",
+ "cargobay-text",
 ]
 
 [[package]]
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "tidepool-codec",
- "tidepool-core",
+ "cargobay-codec",
+ "cargobay-core",
 ]

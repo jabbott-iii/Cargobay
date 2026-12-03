@@ -1,7 +1,7 @@
 basic = "tab\tquote\"backslash\\ unicode\u00E9 \U0001F600 escape\e hex\x41"
-literal = 'D:\tidepool\cache\folder'
+literal = 'D:\cargobay\cache\folder'
 multi = """
-A tide pool fills
+A cargo bay fills
 and empties \
     twice a day"""
 multi_literal = '''

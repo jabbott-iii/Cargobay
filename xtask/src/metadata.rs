@@ -13,9 +13,9 @@
 // limitations under the License.
 
 //! The parts of `cargo metadata` that the `deps` and `layers` checks read,
-//! parsed with `tidepool_codec::json`.
+//! parsed with `cargobay_codec::json`.
 //!
-//! Ported from nadir xtask `metadata.rs`. Adapted for Tidepool: cargo runs
+//! Ported from nadir xtask `metadata.rs`. Adapted for Cargobay: cargo runs
 //! offline (and, when it resolves the graph, with `--locked`, so it never
 //! rewrites a lockfile); manifest paths, dependency paths and requirements,
 //! targets and the workspace root are read too, for the rules about path
@@ -26,8 +26,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use tidepool_codec::Limits;
-use tidepool_codec::json::{self, Dialect, Value};
+use cargobay_codec::Limits;
+use cargobay_codec::json::{self, Dialect, Value};
 
 use crate::cargo;
 use crate::error::Error;
@@ -51,7 +51,7 @@ pub(crate) struct Metadata {
 /// One package in the graph.
 #[derive(Debug)]
 pub(crate) struct Package {
-    /// The package name, for example `tidepool-core`.
+    /// The package name, for example `cargobay-core`.
     pub(crate) name: String,
     /// The exact version.
     pub(crate) version: String,
@@ -357,11 +357,11 @@ pub(crate) mod testing {
     use super::*;
 
     /// Where the packages these builders make live.
-    pub(crate) const ROOT: &str = "/work/tidepool";
+    pub(crate) const ROOT: &str = "/work/cargobay";
 
     /// A workspace member with no dependencies, in `crates/<short name>`.
     pub(crate) fn member(name: &str) -> Package {
-        let dir = name.strip_prefix("tidepool-").unwrap_or(name);
+        let dir = name.strip_prefix("cargobay-").unwrap_or(name);
         Package {
             name: name.to_string(),
             version: "0.1.0".to_string(),
@@ -400,7 +400,7 @@ pub(crate) mod testing {
         /// Adds a dependency on the directory of the workspace member
         /// `name` that [`member`] makes.
         pub(crate) fn path_dep(mut self, name: &str, kind: Kind) -> Self {
-            let dir = name.strip_prefix("tidepool-").unwrap_or(name);
+            let dir = name.strip_prefix("cargobay-").unwrap_or(name);
             self.dependencies.push(Dependency {
                 name: name.to_string(),
                 source: None,
@@ -436,34 +436,34 @@ mod tests {
     const SAMPLE: &str = r#"{
         "packages": [
             {
-                "name": "tidepool-core",
+                "name": "cargobay-core",
                 "version": "0.1.0",
-                "id": "path+file:///work/tidepool/crates/core#tidepool-core@0.1.0",
+                "id": "path+file:///work/cargobay/crates/core#cargobay-core@0.1.0",
                 "source": null,
                 "dependencies": [],
                 "targets": [
-                    {"kind": ["lib"], "name": "tidepool_core",
-                     "src_path": "/work/tidepool/crates/core/src/lib.rs"},
+                    {"kind": ["lib"], "name": "cargobay_core",
+                     "src_path": "/work/cargobay/crates/core/src/lib.rs"},
                     {"kind": ["custom-build"], "name": "build-script-build",
-                     "src_path": "/work/tidepool/crates/core/build.rs"}
+                     "src_path": "/work/cargobay/crates/core/build.rs"}
                 ],
-                "manifest_path": "/work/tidepool/crates/core/Cargo.toml"
+                "manifest_path": "/work/cargobay/crates/core/Cargo.toml"
             },
             {
-                "name": "tidepool-codec",
+                "name": "cargobay-codec",
                 "version": "0.1.0",
-                "id": "path+file:///work/tidepool/crates/codec#tidepool-codec@0.1.0",
+                "id": "path+file:///work/cargobay/crates/codec#cargobay-codec@0.1.0",
                 "source": null,
                 "dependencies": [
                     {
-                        "name": "tidepool-core",
+                        "name": "cargobay-core",
                         "source": null,
                         "req": "*",
                         "kind": "dev",
                         "rename": null,
                         "optional": false,
                         "target": null,
-                        "path": "/work/tidepool/crates/core"
+                        "path": "/work/cargobay/crates/core"
                     },
                     {
                         "name": "cc",
@@ -483,7 +483,7 @@ mod tests {
                     }
                 ],
                 "targets": [],
-                "manifest_path": "/work/tidepool/crates/codec/Cargo.toml"
+                "manifest_path": "/work/cargobay/crates/codec/Cargo.toml"
             },
             {
                 "name": "left-pad",
@@ -496,10 +496,10 @@ mod tests {
             }
         ],
         "workspace_members": [
-            "path+file:///work/tidepool/crates/core#tidepool-core@0.1.0",
-            "path+file:///work/tidepool/crates/codec#tidepool-codec@0.1.0"
+            "path+file:///work/cargobay/crates/core#cargobay-core@0.1.0",
+            "path+file:///work/cargobay/crates/codec#cargobay-codec@0.1.0"
         ],
-        "workspace_root": "/work/tidepool",
+        "workspace_root": "/work/cargobay",
         "version": 1
     }"#;
 
@@ -548,7 +548,7 @@ mod tests {
     #[test]
     fn reads_packages_sources_paths_and_membership() {
         let metadata = sample();
-        assert_eq!(metadata.workspace_root, Path::new("/work/tidepool"));
+        assert_eq!(metadata.workspace_root, Path::new("/work/cargobay"));
         let summary: Vec<_> = metadata
             .packages
             .iter()
@@ -564,14 +564,14 @@ mod tests {
         assert_eq!(
             summary,
             [
-                ("tidepool-core", "0.1.0", None, true),
-                ("tidepool-codec", "0.1.0", None, true),
+                ("cargobay-core", "0.1.0", None, true),
+                ("cargobay-codec", "0.1.0", None, true),
                 ("left-pad", "1.0.3", Some(CRATES_IO), false),
             ]
         );
         assert_eq!(
             metadata.packages[1].manifest_path,
-            Path::new("/work/tidepool/crates/codec/Cargo.toml")
+            Path::new("/work/cargobay/crates/codec/Cargo.toml")
         );
     }
 
@@ -596,10 +596,10 @@ mod tests {
             dependencies,
             [
                 (
-                    "tidepool-core",
+                    "cargobay-core",
                     None,
                     "*",
-                    Some(Path::new("/work/tidepool/crates/core")),
+                    Some(Path::new("/work/cargobay/crates/core")),
                     Kind::Dev
                 ),
                 ("cc", Some(CRATES_IO), "^1", None, Kind::Build),
@@ -627,14 +627,14 @@ mod tests {
             targets,
             [
                 (
-                    "tidepool_core",
+                    "cargobay_core",
                     "lib",
-                    Path::new("/work/tidepool/crates/core/src/lib.rs")
+                    Path::new("/work/cargobay/crates/core/src/lib.rs")
                 ),
                 (
                     "build-script-build",
                     "custom-build",
-                    Path::new("/work/tidepool/crates/core/build.rs")
+                    Path::new("/work/cargobay/crates/core/build.rs")
                 ),
             ]
         );
@@ -650,7 +650,7 @@ mod tests {
 
     #[test]
     fn the_real_sample_in_codec_parses() {
-        // The `cargo metadata` sample that `tidepool-codec`'s own tests use.
+        // The `cargo metadata` sample that `cargobay-codec`'s own tests use.
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../crates/codec/tests/json/cargo_metadata.json");
         let text = std::fs::read(&path).expect("the codec sample exists");
@@ -711,7 +711,7 @@ mod tests {
             "`source` is not a string or null"
         );
         assert_eq!(
-            detail(&SAMPLE.replace(r#""path": "/work/tidepool/crates/core""#, r#""path": 7"#)),
+            detail(&SAMPLE.replace(r#""path": "/work/cargobay/crates/core""#, r#""path": 7"#)),
             "`path` is not a string or null"
         );
         assert_eq!(
@@ -724,7 +724,7 @@ mod tests {
         );
         assert_eq!(
             detail(&SAMPLE.replace(
-                r#""manifest_path": "/work/tidepool/crates/core/Cargo.toml""#,
+                r#""manifest_path": "/work/cargobay/crates/core/Cargo.toml""#,
                 r#""manifest_path": null"#
             )),
             "`manifest_path` is not a string"

@@ -15,7 +15,7 @@
 //! `cargo xtask theme`: each theme in `themes/` meets WCAG AA for the pairs
 //! of colors it uses for text (ADR-0004, ADR-0047).
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! A theme file lists, in `[contrast]`, the text colors and the surfaces of
 //! the table this check prints (`text` and `on`), and in each
@@ -26,8 +26,8 @@
 //! is not given. The check fails when a pair is below its minimum,
 //! unrounded, and when the file breaks the rules of that table.
 //!
-//! It reads the file with `tidepool_codec::toml` and its colors with
-//! `tidepool_core::color`, as `tidepool-ui` does; `xtask` may not use `ui`
+//! It reads the file with `cargobay_codec::toml` and its colors with
+//! `cargobay_core::color`, as `cargobay-ui` does; `xtask` may not use `ui`
 //! (`docs/01-architecture.md` → "Dependency matrix"), whose own tests read
 //! every token of the bundled theme. Of the colors it reads `value` and
 //! `solid`; a `solid` value must be opaque, given only for a translucent
@@ -61,9 +61,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{self, Span, Table, Value};
-use tidepool_core::color::Color;
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{self, Span, Table, Value};
+use cargobay_core::color::Color;
 
 use crate::check::Report;
 use crate::crates;
@@ -82,8 +82,8 @@ pub(crate) const LARGE: f64 = 3.0;
 /// The largest theme file read, in bytes.
 const MAX_BYTES: u64 = 1024 * 1024;
 
-/// What a theme file may hold for `tidepool_codec::toml` to read it, as
-/// `tidepool-ui` reads one (its `theme::LIMITS`).
+/// What a theme file may hold for `cargobay_codec::toml` to read it, as
+/// `cargobay-ui` reads one (its `theme::LIMITS`).
 const LIMITS: Limits = Limits {
     max_input_bytes: MAX_BYTES as usize,
     max_depth: 8,
@@ -858,7 +858,7 @@ mod tests {
     use crate::walk::testing::{TempTree, symlink};
 
     /// The repository's theme.
-    const THEME: &str = include_str!("../../themes/tidepool-dark.toml");
+    const THEME: &str = include_str!("../../themes/cargobay-dark.toml");
 
     /// The line of byte `offset` of `text`, from 1, counted afresh.
     fn line_of(text: &str, offset: usize) -> usize {
@@ -911,14 +911,14 @@ mod tests {
         assert_eq!(
             report.notes.first().map(String::as_str),
             Some(
-                "themes/tidepool-dark.toml (tidepool-dark): contrast of each text color on each \
+                "themes/cargobay-dark.toml (cargobay-dark): contrast of each text color on each \
                  surface, a translucent one composited over `bg`:"
             )
         );
         assert_eq!(
             report.notes.last().map(String::as_str),
             Some(
-                "themes/tidepool-dark.toml: 70 pairs used for text, 70 at or above the contrast \
+                "themes/cargobay-dark.toml: 70 pairs used for text, 70 at or above the contrast \
                  their size needs"
             )
         );
@@ -1538,7 +1538,7 @@ mod tests {
             report
                 .notes
                 .iter()
-                .any(|note| note.starts_with("themes/a.toml (tidepool-dark)"))
+                .any(|note| note.starts_with("themes/a.toml (cargobay-dark)"))
         );
         fs::remove_file(tree.path().join("themes/b.toml")).unwrap();
         match symlink(&tree, "themes/c.toml", &tree.path().join("themes/a.toml")) {

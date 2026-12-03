@@ -29,7 +29,7 @@ Read `docs/subsystems/toolchains.md` and, for mobile work,
   - use `SecretArg`/`SecretEnv`; they redact in logs and `Debug`
   - never on argv: stdin, a per-child env var, or a 0600 file in a 0700
     temp dir removed on every path
-  - never stored by Tidepool in v1; never in fixtures or snapshots
+  - never stored by Cargobay in v1; never in fixtures or snapshots
   - never read keystores, `.p12`, `.p8`, `.pem`, `.key` files or
     provisioning profiles directly; pass their paths to the official tool
 - **Signing is delegated** to `apksigner`, `jarsigner`, `codesign`
@@ -39,6 +39,6 @@ Read `docs/subsystems/toolchains.md` and, for mobile work,
 - **git writes** (stage, commit, branch, stash) happen only on an explicit
   user action in the UI; commit messages go on stdin.
 - **Tests** use fake tools and throwaway keys generated at test time;
-  real-tool tests are gated by `TIDEPOOL_IT_*`. Add a test that no
+  real-tool tests are gated by `CARGOBAY_IT_*`. Add a test that no
   constructed argv contains a secret.
 - Ask `security-reviewer` to review every change here before reporting done.

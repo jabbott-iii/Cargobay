@@ -22,11 +22,11 @@ so they can fill them in.
   `docs/features.jsonc`; the demo page in `site/`, with `llms.txt`; doc comments and code comments
   in `**/*.rs`; user-facing text in code (errors, log messages, help text, interface labels); and
   commit messages and pull requests
-- **Project name:** Tidepool
+- **Project name:** Cargobay
 - **Names to spell exactly:** jabbott.dev, Nadir, Doctrina, Lunaferra, rust-analyzer, rustup, Xlib,
   X11, XWayland, Xvfb, AppKit, Win32, ConPTY, Saira, JetBrains Mono, Mermaid, CodeQL, Dependabot,
-  CommonMark, TrueType, QOI, Lua, Xcode, bundletool, Claude Code, and the Tidepool Agent Protocol
-  (TAP)
+  CommonMark, TrueType, QOI, Lua, Xcode, bundletool, Claude Code, and the Cargobay Agent Protocol
+  (CAP)
 - **Specialty:** building an IDE from scratch with no third-party code: OS bindings and windowing,
   CPU rasterizing and font rendering, a UI toolkit, text engines (ropes, undo trees, Unicode
   segmentation), parsers, the Language Server Protocol (LSP), and managed toolchains

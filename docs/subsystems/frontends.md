@@ -1,4 +1,4 @@
-# Subsystem: `tidepool-gui` and `tidepool-tui`
+# Subsystem: `cargobay-gui` and `cargobay-tui`
 
 Two thin frontends over the same `ui` draw lists (ADR-0003). Neither knows
 about editors, languages or tools.
@@ -15,10 +15,10 @@ pub trait Frontend {
 }
 ```
 
-`app` picks the frontend: GUI by default, TUI with `tidepool --tui` (or
+`app` picks the frontend: GUI by default, TUI with `cargobay --tui` (or
 automatically when no display is available, with a message).
 
-## `tidepool-gui`
+## `cargobay-gui`
 
 - Opens a `platform::Window`, keeps a `gfx::Framebuffer` at device
   resolution, and rasterizes the damaged parts of each draw list with `gfx`
@@ -57,7 +57,7 @@ automatically when no display is available, with a message).
   with the window's exposes; a resize or a new base repaints the whole
   window through `Tree::invalidate_all`, and an idle tree presents
   nothing.
-- **Icons** (M3.4, ADR-0060): `icons` is Tidepool's icon set, hand-made
+- **Icons** (M3.4, ADR-0060): `icons` is Cargobay's icon set, hand-made
   outlines until a task builds `assets/icons`. Its first six are the
   shell's activity bar's: `files`, `search`, `branch`, `wrench`,
   `device`, and `spark`, for Explorer, Search, Source Control,
@@ -98,7 +98,7 @@ automatically when no display is available, with a message).
   for and answered by a later `Event::Pasted`, so the GUI's `Clipboard`
   hands the text over when it comes, not when it is asked (ADR-0042).
 
-## `tidepool-tui`
+## `cargobay-tui`
 
 - Uses `platform::terminal`: raw mode, alternate screen, resize events,
   stdin reader. The terminal is restored on exit, panic and signals.
@@ -131,7 +131,7 @@ automatically when no display is available, with a message).
   dialog over a window it makes inert, the tooltip, the toast, and the
   command palette, in each state at scale 1 and 2
   (`crates/gui/tests/overlays/mod.rs`, M3.3, ADR-0052), and of the shell,
-  which `tidepool`'s `crates/app/tests/golden.rs` paints with the
+  which `cargobay`'s `crates/app/tests/golden.rs` paints with the
   painter (M3.4, ADR-0060); unit tests of the icons (each builds in its
   viewbox and inks inside it at 24, 36, and 48 px, is line art and not
   a solid block, has its strokes and holes where it draws them, and
@@ -149,8 +149,8 @@ automatically when no display is available, with a message).
   wait) (M3.8); and an Xvfb smoke test, `crates/gui/tests/window.rs`,
   that opens the window, sees the first frame presented and the backdrop
   arrive from its thread, and an idle window present nothing, gated by
-  `TIDEPOOL_IT_X11` and run by Linux CI's gate (M2.6, M3.8, ADR-0041).
+  `CARGOBAY_IT_X11` and run by Linux CI's gate (M2.6, M3.8, ADR-0041).
 - TUI: cell-grid snapshots (`tests/golden/tui/`) for the shell, vim mode
   chips, popups and resize; input decoder tables for xterm, kitty, tmux and
   the Linux console sequences; a pseudo-terminal integration test runs
-  `tidepool --tui` inside a PTY, types, saves and exits.
+  `cargobay --tui` inside a PTY, types, saves and exits.

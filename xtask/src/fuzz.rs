@@ -18,8 +18,8 @@
 //!
 //! Ported from Nadir's `xtask/src/fuzz.rs` (the table of targets, the
 //! command line, a line for each target and the verdict). Adapted for
-//! Tidepool: the targets are tests in their own crates, driven by
-//! `tidepool_core::testing::fuzz` (ADR-0027), so for each one this runs
+//! Cargobay: the targets are tests in their own crates, driven by
+//! `cargobay_core::testing::fuzz` (ADR-0027), so for each one this runs
 //! `cargo test` of its crate's `tests/fuzz.rs`, filtered to the target, in
 //! the `fuzz` profile, and reads the result line the test prints (wherever
 //! on its line it starts); the table and `fuzz/`, `fuzz/corpus/` and
@@ -50,10 +50,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tidepool_core::CoreError;
-use tidepool_core::cli::Args;
-use tidepool_core::hash::fnv1a64;
-use tidepool_core::testing::fuzz::{
+use cargobay_core::CoreError;
+use cargobay_core::cli::Args;
+use cargobay_core::hash::fnv1a64;
+use cargobay_core::testing::fuzz::{
     DIED_PREFIX, Kept, LAST_INPUT, MAX_SEED_BYTES, REPLAY_VAR, RESULT_PREFIX, Reading, SECS_VAR,
     SEED_VAR, Stop, Summary, keep_died,
 };
@@ -79,43 +79,43 @@ pub(crate) struct Target {
 pub(crate) const TARGETS: &[Target] = &[
     Target {
         name: "json",
-        package: "tidepool-codec",
+        package: "cargobay-codec",
     },
     Target {
         name: "toml",
-        package: "tidepool-codec",
+        package: "cargobay-codec",
     },
     Target {
         name: "qoi",
-        package: "tidepool-codec",
+        package: "cargobay-codec",
     },
     Target {
         name: "encoding",
-        package: "tidepool-text",
+        package: "cargobay-text",
     },
     Target {
         name: "ttf",
-        package: "tidepool-font",
+        package: "cargobay-font",
     },
     Target {
         name: "theme",
-        package: "tidepool-ui",
+        package: "cargobay-ui",
     },
     Target {
         name: "keymap",
-        package: "tidepool-editor",
+        package: "cargobay-editor",
     },
     Target {
         name: "ignore",
-        package: "tidepool-workspace",
+        package: "cargobay-workspace",
     },
     Target {
         name: "settings",
-        package: "tidepool-workspace",
+        package: "cargobay-workspace",
     },
     Target {
         name: "session",
-        package: "tidepool-workspace",
+        package: "cargobay-workspace",
     },
 ];
 
@@ -234,7 +234,7 @@ pub(crate) fn clock_seed() -> u64 {
     fnv1a64(&nanos.to_le_bytes())
 }
 
-/// Reads a seed as `tidepool_core::testing` does: decimal, or hex with a
+/// Reads a seed as `cargobay_core::testing` does: decimal, or hex with a
 /// `0x` prefix.
 fn parse_seed(text: &str) -> Option<u64> {
     let text = text.trim();

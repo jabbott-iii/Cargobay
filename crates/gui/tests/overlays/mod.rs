@@ -35,16 +35,16 @@
 //! [`Painter`] over the theme's `bg` and copied into the scene, which is
 //! written as the other scenes are.
 
-use tidepool_core::geom::{DevicePoint, DeviceSize, Point, Rect, Scale, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::Painter;
-use tidepool_ui::layout::{Insets, Style};
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{
+use cargobay_core::geom::{DevicePoint, DeviceSize, Point, Rect, Scale, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::Painter;
+use cargobay_ui::layout::{Insets, Style};
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{
     Button, ButtonKind, Control, Modal, Palette, Row, SectionTitle, Toast, ToastKind, Tooltip,
 };
-use tidepool_ui::{Node, NodeId, Tree};
+use cargobay_ui::{Node, NodeId, Tree};
 
 use super::{painter, save, token};
 
@@ -206,7 +206,7 @@ fn grid(name: &str, factor: f32, dialogs: &[Dialog], columns: &[Act]) {
         for (column, &act) in columns.iter().enumerate() {
             let painted = cell(dialog, factor, act);
             let at = DevicePoint::new(cell_width * column as i32, cell_height * row as i32);
-            tidepool_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
+            cargobay_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
         }
     }
     save(name, &scene);
@@ -397,7 +397,7 @@ fn shots(name: &str, size: Size, factor: f32, makes: &[Make], puts: &[Put]) {
         for (column, &put) in puts.iter().enumerate() {
             let painted = shot(size, factor, make, put);
             let at = DevicePoint::new(cell_width * column as i32, cell_height * row as i32);
-            tidepool_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
+            cargobay_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
         }
     }
     save(name, &scene);
@@ -417,8 +417,8 @@ fn tooltip_bar(tree: &mut Tree, text: &str, at_bottom: bool) -> Vec<NodeId> {
         tree.set_style(
             root,
             Style::column().padding(Insets::all(8.0)).align(
-                tidepool_ui::layout::Align::Start,
-                tidepool_ui::layout::Align::End,
+                cargobay_ui::layout::Align::Start,
+                cargobay_ui::layout::Align::End,
             ),
         )
         .expect("a style");
@@ -674,7 +674,7 @@ fn palette_row(shot: &Shot, index: usize) -> Option<NodeId> {
         .accessibility()
         .nodes()
         .iter()
-        .filter(|node| node.role == tidepool_ui::a11y::Role::ListItem)
+        .filter(|node| node.role == cargobay_ui::a11y::Role::ListItem)
         .nth(index)
         .map(|node| node.id)
 }

@@ -16,8 +16,8 @@
 //! seeds, catches panics, notices hangs, checks the memory, and saves the
 //! inputs that caused any of these.
 //!
-//! Ported from Nadir's `xtask/src/fuzz/engine.rs`. Adapted for Tidepool:
-//! it is part of `tidepool_core::testing::fuzz` (ADR-0027); the target's
+//! Ported from Nadir's `xtask/src/fuzz/engine.rs`. Adapted for Cargobay:
+//! it is part of `cargobay_core::testing::fuzz` (ADR-0027); the target's
 //! thread has a 2 MiB stack whatever `RUST_MIN_STACK` says; the saved
 //! crashes run first, then the seeds, each unchanged, and only the seeds
 //! are mutated, so a new crash file does not change the inputs that follow;
@@ -249,7 +249,7 @@ fn not_started() -> Skip {
 fn not_asked() -> Skip {
     Skip {
         code: "not-asked",
-        reason: "reserved memory is checked only when TIDEPOOL_FUZZ_SECS is set, even to 0: in \
+        reason: "reserved memory is checked only when CARGOBAY_FUZZ_SECS is set, even to 0: in \
                  the runs fuzz-smoke starts, and in the reproduce command of a saved \
                  reserved-memory crash, each one target to a process"
             .to_string(),

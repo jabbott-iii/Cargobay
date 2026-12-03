@@ -33,10 +33,10 @@
 //! exists on every system, and each says where it behaves differently.
 //! The backends are private modules.
 
-// `tidepool-sys` and `tidepool-platform` are the only two crates allowed to
+// `cargobay-sys` and `cargobay-platform` are the only two crates allowed to
 // contain `unsafe` (AGENTS.md rule 4); every other crate inherits the
 // workspace `unsafe_code = "deny"`. Calling the raw declarations in
-// `tidepool-sys` and wrapping them safely needs `unsafe` blocks, so the lint
+// `cargobay-sys` and wrapping them safely needs `unsafe` blocks, so the lint
 // is wrong here. `cargo xtask unsafe-audit` enforces that this allow
 // appears in no other crate.
 #![allow(unsafe_code)]

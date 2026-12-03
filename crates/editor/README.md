@@ -1,11 +1,11 @@
-# tidepool-editor
+# cargobay-editor
 
-Where Tidepool's features live: the editor view, named commands and the
+Where Cargobay's features live: the editor view, named commands and the
 modal keymap engine (vim mode included), and every panel. It renders through
 `ui` and never knows which frontend draws it.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-the `tidepool` binary connects it to the frontends; it uses the services and
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+the `cargobay` binary connects it to the frontends; it uses the services and
 features below it, and never `gui` or `tui`.
 
 Layer 4, views and frontends. It may use `core`, `codec`, `text`, `regex`,
@@ -109,21 +109,21 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-editor = { path = "../editor" }
+cargobay-editor = { path = "../editor" }
 ```
 
 Build the shell in a tree, lay it out, and give it events; the frontend
-paints the tree's frames (the `tidepool` binary does it with
-`tidepool-gui`):
+paints the tree's frames (the `cargobay` binary does it with
+`cargobay-gui`):
 
 ```rust
 use std::time::Instant;
 
-use tidepool_core::geom::Size;
-use tidepool_core::input::{InputEvent, Key, Modifiers};
-use tidepool_editor::shell::{Command, Flow, Panels, Shell, commands};
-use tidepool_ui::Tree;
-use tidepool_ui::metrics::FixedMetrics;
+use cargobay_core::geom::Size;
+use cargobay_core::input::{InputEvent, Key, Modifiers};
+use cargobay_editor::shell::{Command, Flow, Panels, Shell, commands};
+use cargobay_ui::Tree;
+use cargobay_ui::metrics::FixedMetrics;
 
 let mut tree = Tree::new();
 let mut shell = Shell::new(&mut tree, Panels::default())?;
@@ -137,7 +137,7 @@ assert!(!shell.panels().side);
 
 // The palette ranks the commands: "tsp" finds the side panel's toggle.
 assert_eq!(commands::rank("tsp")[0].command, Command::ToggleSidePanel);
-# Ok::<(), tidepool_ui::UiError>(())
+# Ok::<(), cargobay_ui::UiError>(())
 ```
 
 Build an editor view over a rope, set its selection and soft wrap, and
@@ -145,12 +145,12 @@ keep it in step: give it each event through `handle`, and call `update`
 after each frame, with the metrics the frames are drawn with:
 
 ```rust
-use tidepool_core::geom::{Point, Size};
-use tidepool_core::input::{InputEvent, Modifiers, ScrollDelta};
-use tidepool_editor::view::EditorView;
-use tidepool_text::{Cursor, Rope, Selection};
-use tidepool_ui::Tree;
-use tidepool_ui::metrics::FixedMetrics;
+use cargobay_core::geom::{Point, Size};
+use cargobay_core::input::{InputEvent, Modifiers, ScrollDelta};
+use cargobay_editor::view::EditorView;
+use cargobay_text::{Cursor, Rope, Selection};
+use cargobay_ui::Tree;
+use cargobay_ui::metrics::FixedMetrics;
 
 let text: String = (1..=100).map(|n| format!("let x{n} = {n};\n")).collect();
 let mut tree = Tree::new();
@@ -171,7 +171,7 @@ let notch = InputEvent::Wheel {
 };
 view.handle(&mut tree, &notch, &metrics)?;
 assert_eq!(view.position(&tree)?.line, 3);
-# Ok::<(), tidepool_editor::EditorError>(())
+# Ok::<(), cargobay_editor::EditorError>(())
 ```
 
 Read a keymap against a registry of commands, with a user's layer over
@@ -179,10 +179,10 @@ it, and resolve keys with the engine; its owner runs the commands it
 resolves to by their ids:
 
 ```rust
-use tidepool_codec::toml;
-use tidepool_core::input::{InputEvent, Key, Modifiers};
-use tidepool_editor::command::Registry;
-use tidepool_editor::keymap::{Engine, Keymap, Limits, ProblemKind, Resolution};
+use cargobay_codec::toml;
+use cargobay_core::input::{InputEvent, Key, Modifiers};
+use cargobay_editor::command::Registry;
+use cargobay_editor::keymap::{Engine, Keymap, Limits, ProblemKind, Resolution};
 
 let mut registry = Registry::new();
 registry.register("editor.save", "File: Save")?;
@@ -201,7 +201,7 @@ escape = "mode.leave"
 // The user's layer, as `settings.toml`'s `[keymap.<mode>]` tables give it.
 let settings = toml::parse(
     "[keymap.normal]\n\"ctrl+s\" = \"editor.saveAll\"\n\"ctrl+k ctrl+s\" = \"editor.save\"\n",
-    tidepool_codec::Limits::DEFAULT,
+    cargobay_codec::Limits::DEFAULT,
 )
 .expect("TOML");
 let user = settings.get("keymap").and_then(|keymap| keymap.as_table());
@@ -226,7 +226,7 @@ assert_eq!(
 engine.handle(&down(Key::I, Modifiers::NONE));
 assert_eq!(engine.mode(), "insert");
 assert_eq!(engine.handle(&down(Key::S, Modifiers::CTRL)), Resolution::Unbound);
-# Ok::<(), tidepool_editor::EditorError>(())
+# Ok::<(), cargobay_editor::EditorError>(())
 ```
 
 Run editing commands on an editor, and carry out its clipboard
@@ -236,11 +236,11 @@ command an id names:
 ```rust
 use std::time::Instant;
 
-use tidepool_core::geom::Size;
-use tidepool_editor::edit::{Command, Editor, Motion, Request};
-use tidepool_text::Rope;
-use tidepool_ui::Tree;
-use tidepool_ui::metrics::FixedMetrics;
+use cargobay_core::geom::Size;
+use cargobay_editor::edit::{Command, Editor, Motion, Request};
+use cargobay_text::Rope;
+use cargobay_ui::Tree;
+use cargobay_ui::metrics::FixedMetrics;
 
 let mut tree = Tree::new();
 let root = tree.root();
@@ -261,7 +261,7 @@ assert_eq!(copy.request, Some(Request::Copy(Rope::from("> a\n> b\n"))));
 // The id the keymap names runs the same command.
 let id = Command::Move { motion: Motion::End, select: false }.id();
 assert_eq!(Command::from_id(id).map(|c| c.title()), Some("Cursor: Move to Line End"));
-# Ok::<(), tidepool_editor::EditorError>(())
+# Ok::<(), cargobay_editor::EditorError>(())
 ```
 
 ## Documentation
@@ -279,7 +279,7 @@ assert_eq!(Command::from_id(id).map(|c| c.title()), Some("Cursor: Move to Line E
   hidden characters as markers, and the `current-line` token); ADR-0064
   (the command registry, and keymaps as TOML layers in `ctrl+shift+p`
   notation, the user's in `settings.toml`).
-- API reference: `cargo doc -p tidepool-editor --open`
+- API reference: `cargo doc -p cargobay-editor --open`
 
 ## Rules
 
@@ -294,7 +294,7 @@ assert_eq!(Command::from_id(id).map(|c| c.title()), Some("Cursor: Move to Line E
 ## Checks
 
 ```bash
-cargo test -p tidepool-editor
+cargo test -p cargobay-editor
 cargo xtask golden
 cargo xtask fuzz-smoke --target keymap
 cargo xtask bench editor
@@ -375,10 +375,10 @@ and byte offsets round-trip at grapheme cluster boundaries; bad positions
 and selections refused; the view's accessibility node; and an idle view
 drawing nothing. Unit tests check its layouts: pieces, markers inside a
 cluster, wrapping, and caret places. The goldens of the view and its
-`tidepool-bench` suite are not written yet.
+`cargobay-bench` suite are not written yet.
 
 The shell's golden scenes are drawn by the
-`tidepool` binary's `tests/golden.rs`, which paints it with `gui`;
+`cargobay` binary's `tests/golden.rs`, which paints it with `gui`;
 `cargo xtask golden` compares them, and `cargo xtask ci` runs the whole
 gate.
 

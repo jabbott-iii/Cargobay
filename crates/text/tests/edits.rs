@@ -34,9 +34,9 @@ use std::ops::Range;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{check, check_sized};
-use tidepool_text::{
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{check, check_sized};
+use cargobay_text::{
     Assoc, Change, ChangeSet, Changes, Checkpoint, Cursor, Group, GroupId, History, Place,
     RevisionId, Rope, Selection, Step, TextError, Transaction,
 };

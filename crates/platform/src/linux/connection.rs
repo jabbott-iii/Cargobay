@@ -21,8 +21,8 @@
 //! Ported in part from nadir-platform `linux/x11/connection.rs`: the
 //! methods for the calls both make, the input method and its context, the
 //! lookup of typed text and the taking of the environment's character
-//! locale ([`use_environment_ctype`]), with Tidepool's names and reworded
-//! comments. Adapted for Tidepool: the connection holds the [`Claim`] to
+//! locale ([`use_environment_ctype`]), with Cargobay's names and reworded
+//! comments. Adapted for Cargobay: the connection holds the [`Claim`] to
 //! call Xlib, which it releases once it is closed; it opens the display
 //! that [`display`](super::display) names, never `DISPLAY` itself; it
 //! opens only Xlib's own input method (`@im=none`, ADR-0039), so Nadir's
@@ -56,12 +56,12 @@ use core::marker::PhantomData;
 use core::ptr::{self, NonNull};
 use std::os::fd::BorrowedFd;
 
-use tidepool_core::geom::{DeviceRect, DeviceSize};
-use tidepool_core::log::{debug, warn};
+use cargobay_core::geom::{DeviceRect, DeviceSize};
+use cargobay_core::log::{debug, warn};
 // The lookup statuses are used as `xlib::XLookupChars`, not imported by name:
 // in a pattern, a bare name that is not upper case reads as a new variable.
-use tidepool_sys::linux::libc::{LC_CTYPE, setlocale};
-use tidepool_sys::linux::x11::{
+use cargobay_sys::linux::libc::{LC_CTYPE, setlocale};
+use cargobay_sys::linux::x11::{
     self as xlib, _XGC, AllocNone, AnyPropertyType, Atom, CWBackPixel, CWBorderPixel, CWColormap,
     Colormap, Cursor, Display, False, InputOutput, KeyPress, LSBFirst, NoEventMask,
     PropModeReplace, SelectionNotify, Status, Success, Time, True, TrueColor, Window, XEvent,
@@ -659,7 +659,7 @@ impl Connection {
             }
             32 => {
                 // Xlib holds each item in a C `long`, twice the bytes asked
-                // for: only the short lists Tidepool reads are copied.
+                // for: only the short lists Cargobay reads are copied.
                 if items > units || items > MAX_LONGS {
                     return None;
                 }
@@ -757,7 +757,7 @@ impl Connection {
 }
 
 /// The most items of format 32 that [`Connection::get_property`] copies.
-/// Tidepool reads only short lists of them (`INCR`'s size, and in the
+/// Cargobay reads only short lists of them (`INCR`'s size, and in the
 /// tests `TARGETS` and `TIMESTAMP`).
 pub(super) const MAX_LONGS: usize = 64;
 
@@ -1249,7 +1249,7 @@ fn name_pointer(name: &CStr) -> XPointer {
 /// dereferences.
 fn number_pointer(value: c_ulong) -> XPointer {
     // A `c_ulong` and a pointer are both 64 bits on the targets
-    // `tidepool-sys` declares Linux for, so the cast is exact.
+    // `cargobay-sys` declares Linux for, so the cast is exact.
     ptr::without_provenance_mut(value as usize)
 }
 
@@ -1261,7 +1261,7 @@ fn number_pointer(value: c_ulong) -> XPointer {
 ///
 /// The locale is the whole process's, and so is Xlib's state of it. Only a
 /// connection, on the Xlib thread, calls this. Another thread's C code that
-/// reads the locale would race with it; Tidepool's other threads are Rust
+/// reads the locale would race with it; Cargobay's other threads are Rust
 /// code, which does not, and the window opens before the workers start
 /// (`docs/01-architecture.md`, "The main loop").
 fn use_environment_ctype(xlib: &Xlib) {

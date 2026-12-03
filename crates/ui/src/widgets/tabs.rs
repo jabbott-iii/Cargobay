@@ -20,8 +20,8 @@
 use std::any::Any;
 use std::fmt;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, MouseButton, TextLength};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, MouseButton, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -60,7 +60,7 @@ pub enum TabKind {
 /// be the user's (ADR-0043).
 ///
 /// ```
-/// use tidepool_ui::widgets::Tab;
+/// use cargobay_ui::widgets::Tab;
 ///
 /// let tab = Tab::new("main.rs").closable();
 /// assert_eq!((tab.label(), tab.is_closable()), ("main.rs", true));
@@ -215,12 +215,12 @@ impl Revealed {
 /// [`DISABLED_OPACITY`](super::DISABLED_OPACITY).
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_core::input::{InputEvent, Key, Modifiers};
-/// use tidepool_ui::input::ActionKind;
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::{Control, Tab, TabKind, TabStrip};
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::Size;
+/// use cargobay_core::input::{InputEvent, Key, Modifiers};
+/// use cargobay_ui::input::ActionKind;
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::{Control, Tab, TabKind, TabStrip};
+/// use cargobay_ui::Tree;
 ///
 /// let tabs = [Tab::new("Problems"), Tab::new("Output"), Tab::new("Terminal")];
 /// let mut tree = Tree::new();
@@ -240,7 +240,7 @@ impl Revealed {
 ///     "tab list \"Panel\" = \"tab 3 of 3\" focusable focused\n  tab \"Problems\"\n  \
 ///      tab \"Output\"\n  tab \"Terminal\" selected\n"
 /// );
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 pub struct TabStrip {
     kind: TabKind,

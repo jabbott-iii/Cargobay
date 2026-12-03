@@ -17,7 +17,7 @@
 //! [`Window::request_selection`], whose answer comes as an
 //! [`Event::Pasted`](crate::events::Event::Pasted).
 //!
-//! New in Tidepool; not ported (Nadir has no clipboard). ADR-0042 records
+//! New in Cargobay; not ported (Nadir has no clipboard). ADR-0042 records
 //! the design, and `docs/03-platforms.md` → Clipboard what it does on X11.
 //!
 //! # Asked, not waited for
@@ -32,10 +32,10 @@
 //! until another program sets the selection or the window is dropped.
 //!
 //! ```no_run
-//! use tidepool_platform::Error;
-//! use tidepool_platform::clipboard::Selection;
-//! use tidepool_platform::events::Event;
-//! use tidepool_platform::window::{Window, WindowConfig};
+//! use cargobay_platform::Error;
+//! use cargobay_platform::clipboard::Selection;
+//! use cargobay_platform::events::Event;
+//! use cargobay_platform::window::{Window, WindowConfig};
 //!
 //! fn main() -> Result<(), Error> {
 //!     let mut window = Window::open(&WindowConfig::default())?;
@@ -58,7 +58,7 @@ use crate::window::Window;
 
 /// The most bytes of text a paste takes, 64 MiB, counted once bytes that
 /// are not UTF-8 are replaced: a larger text pastes as nothing, so that
-/// another program cannot make Tidepool hold as much as it likes
+/// another program cannot make Cargobay hold as much as it likes
 /// (ADR-0042).
 pub const MAX_PASTE_BYTES: usize = 64 * 1024 * 1024;
 

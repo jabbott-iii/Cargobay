@@ -15,7 +15,7 @@
 //! The memory checks (ADR-0027): whether the process's written memory
 //! (`VmHWM`, the peak resident set) has risen more than the target's cap
 //! above where it was when the run started; and, when
-//! `TIDEPOOL_FUZZ_SECS` is set, even to 0 (in the runs `fuzz-smoke`
+//! `CARGOBAY_FUZZ_SECS` is set, even to 0 (in the runs `fuzz-smoke`
 //! starts, and in the reproduce command of a saved reserved-memory crash,
 //! each one target to a process), whether its reserved memory (`VmPeak`,
 //! the peak address space) has risen more than its own cap above the
@@ -24,7 +24,7 @@
 //! written peak past its cap, and after every unchanged input and every
 //! input of a replay.
 //!
-//! New for Tidepool; Nadir's fuzzer has no memory check.
+//! New for Cargobay; Nadir's fuzzer has no memory check.
 //!
 //! Linux keeps both peaks for the whole process. Where the file cannot be
 //! opened or read (macOS, Windows, a Linux without `/proc`), the checks
@@ -93,7 +93,7 @@
 //! one.
 //!
 //! Every new thread moves `VmPeak` by tens of MiB (an arena and a stack),
-//! so it is checked only when `TIDEPOOL_FUZZ_SECS` is set, even to 0: in
+//! so it is checked only when `CARGOBAY_FUZZ_SECS` is set, even to 0: in
 //! the runs `fuzz-smoke` starts, and in the reproduce command of a saved
 //! reserved-memory crash, each one target to a process. A plain `cargo
 //! test` says it was not checked, and why.

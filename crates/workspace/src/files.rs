@@ -15,7 +15,7 @@
 //! The file tree model: a [`Folder`]'s folders and files, read one folder
 //! at a time when the explorer opens it, on workers (M4.11).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Reading a folder at a time
 //!

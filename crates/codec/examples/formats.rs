@@ -12,25 +12,25 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Prints what `tidepool-codec` does with a few small documents: JSONC
+//! Prints what `cargobay-codec` does with a few small documents: JSONC
 //! written back as strict JSON, a TOML 1.1 document's values and their
 //! types beside the text each came from, errors that say where the input
 //! went wrong, and `Limits` refusing input nested deeper than they allow.
 //!
-//! Tidepool's demo page shows what it prints (ADR-0030). The inputs are
+//! Cargobay's demo page shows what it prints (ADR-0030). The inputs are
 //! fixed, so the output is the same bytes on every run and every OS:
 //!
 //! ```text
-//! cargo run -p tidepool-codec --example formats
+//! cargo run -p cargobay-codec --example formats
 //! ```
 
 use std::error::Error;
 use std::fmt;
 use std::io::{self, Write};
 
-use tidepool_codec::json::{self, Dialect};
-use tidepool_codec::toml::{self, Datetime, TableKind, ValueKind};
-use tidepool_codec::{CodecError, Limits};
+use cargobay_codec::json::{self, Dialect};
+use cargobay_codec::toml::{self, Datetime, TableKind, ValueKind};
+use cargobay_codec::{CodecError, Limits};
 
 /// Settings as a person writes them: comments, trailing commas, escapes.
 const SETTINGS: &str = r#"{
@@ -47,14 +47,14 @@ born = 1979-05-27 07:32-08:00
 lints = { unsafe = "deny",
   unwrap = "deny", }
 [package]
-name = "tidepool"
+name = "cargobay"
 version = '0.1.0'
 edition = 2024
 [[bin]]
-name = "tp"
+name = "cb"
 test = false
 [[bin]]
-name = "tp-bench"
+name = "cb-bench"
 nightly = 07:30
 ratio = 1_500.5e-3
 "#;
@@ -243,7 +243,7 @@ fn errors(out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
     show_error(out, "json", text, error)?;
     let text = r#"path = "C:\Program Files""#;
     show_error(out, "toml", text, toml::parse(text, Limits::DEFAULT).err())?;
-    let text = "name = \"tidepool\"\nname = \"tidewater\"";
+    let text = "name = \"cargobay\"\nname = \"tidewater\"";
     show_error(out, "toml", text, toml::parse(text, Limits::DEFAULT).err())
 }
 

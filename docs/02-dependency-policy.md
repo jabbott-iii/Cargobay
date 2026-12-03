@@ -25,24 +25,24 @@ and the user approves that change.
 The first planned is Lunaferra (<https://github.com/jabbott-iii/Lunaferra>,
 MIT), the owner's own scripting language and interpreter, which runs
 plugins (ADR-0073). Its crates are to come from crates.io at exact
-versions (`=x.y.z`), in `tidepool-script`'s manifest alone, each listed
-in `xtask/deps-allowlist.txt` with ADR-0073 (M15.1). Tidepool links its
+versions (`=x.y.z`), in `cargobay-script`'s manifest alone, each listed
+in `xtask/deps-allowlist.txt` with ADR-0073 (M15.1). Cargobay links its
 interpreter only: `lunaferra`'s `jit` feature, which brings in the one
 Lunaferra crate with `unsafe` code, stays off. No Lunaferra crate is on
 crates.io yet (checked on 2026-12-02).
 
 The second planned is `nadir-codec` (<https://github.com/jabbott-iii/Nadir>,
-Apache-2.0), whose inflate and PNG decoder `tidepool-codec` is to wrap in
+Apache-2.0), whose inflate and PNG decoder `cargobay-codec` is to wrap in
 place of a port (ADR-0074, which keeps `unsafe` to where nothing safe does
 the job). It is to come from crates.io at an exact version, with its `png`
-feature, in `tidepool-codec`'s manifest alone, bringing in `nadir-core`;
+feature, in `cargobay-codec`'s manifest alone, bringing in `nadir-core`;
 M10.7 lists both in `xtask/deps-allowlist.txt` with ADR-0074.
-Neither has `unsafe` code at 0.4.0. Tidepool's checks do not read a
+Neither has `unsafe` code at 0.4.0. Cargobay's checks do not read a
 registry crate's source, so each new version is read for `unsafe` and
 for its dependencies before it is pinned.
 
 Outside programs are a separate category: they are **managed tools**
-(ADR-0002). Tidepool installs, updates, configures and runs them as child
+(ADR-0002). Cargobay installs, updates, configures and runs them as child
 processes. They are never linked, bundled or reimplemented.
 
 ## What counts as a dependency
@@ -54,7 +54,7 @@ processes. They are never linked, bundled or reimplemented.
 | A build script that downloads anything or runs third-party code | Managed tools run as child processes (listed below) |
 | A git submodule containing code | Fonts and other assets with a compatible license (listed below) |
 | A `cargo install`-ed tool that CI depends on | GitHub Actions used by CI, pinned by commit SHA (`docs/04-quality.md`; checked by `cargo xtask workflows`, ADR-0022) |
-| Bundling an outside program's binary in Tidepool's download (ADR-0002) | Code the owner wrote in another repository (such as Nadir), ported in with a note in the change |
+| Bundling an outside program's binary in Cargobay's download (ADR-0002) | Code the owner wrote in another repository (such as Nadir), ported in with a note in the change |
 
 The demo page (ADR-0030) loads jabbott.dev's stylesheet and script and
 Google Fonts in its visitors' browsers. None of them is in the repository,
@@ -73,13 +73,13 @@ third party, and its code is ported instead.
 
 | OS | Libraries / frameworks | How |
 | :- | :- | :- |
-| Linux | `libc` (glibc), `libX11.so.6` (ADR-0010); later `libXi.so.6`. `libXcursor.so.1`, with `libXrender.so.1` and `libXfixes.so.3`, when installed | glibc linked; Tidepool loads libX11 (and later libXi) with `dlopen`, so a missing library gives a clear error. libX11 itself `dlopen`s libXcursor and the two it needs, when present, on the first `XCreateFontCursor`; Tidepool does not (`docs/03-platforms.md` → Input) |
-| macOS | `libobjc`, `Foundation`, `AppKit`, `CoreFoundation`, `CoreGraphics`, `QuartzCore`, `CoreServices` (FSEvents) | `#[link(name = "...", kind = "framework")]` in `tidepool-sys` |
+| Linux | `libc` (glibc), `libX11.so.6` (ADR-0010); later `libXi.so.6`. `libXcursor.so.1`, with `libXrender.so.1` and `libXfixes.so.3`, when installed | glibc linked; Cargobay loads libX11 (and later libXi) with `dlopen`, so a missing library gives a clear error. libX11 itself `dlopen`s libXcursor and the two it needs, when present, on the first `XCreateFontCursor`; Cargobay does not (`docs/03-platforms.md` → Input) |
+| macOS | `libobjc`, `Foundation`, `AppKit`, `CoreFoundation`, `CoreGraphics`, `QuartzCore`, `CoreServices` (FSEvents) | `#[link(name = "...", kind = "framework")]` in `cargobay-sys` |
 | Windows | `kernel32`, `user32`, `gdi32`, `shell32`, `ole32`, `imm32` (later) | Linked import libraries from the MSVC toolchain |
 
 ### Managed tools (ADR-0002)
 
-Tidepool finds, installs, updates and drives these through their official
+Cargobay finds, installs, updates and drives these through their official
 channels. Each has a descriptor in `toolchains/` (version, source, checksum,
 license) and a row in the Toolchains panel. Details:
 `docs/subsystems/toolchains.md`.
@@ -100,7 +100,7 @@ license) and a row in the Toolchains panel. Details:
 | `rcodesign` | Optional Apple re-signing on non-macOS hosts | Official release, pinned version and SHA-256 | M11 (optional) |
 | Debug adapters (`lldb-dap` or CodeLLDB) | Debugging | rustup/LLVM or the adapter's official release | M13 |
 | Other LSP servers (per language pack) | Semantic features for other languages | Each server's official channel | M13 |
-| Language agents | AI features | Installed by the user; Tidepool runs them per their manifest | M9 |
+| Language agents | AI features | Installed by the user; Cargobay runs them per their manifest | M9 |
 
 ### Assets
 
@@ -112,7 +112,7 @@ license) and a row in the Toolchains panel. Details:
 | toml-test v2.2.0's TOML 1.1 cases: the `files-toml-1.1.0` list and the 895 files it names (`crates/codec/tests/toml-test/`, unchanged) | MIT, Copyright (c) 2018 TOML authors; the notice is beside them, in `crates/codec/tests/toml-test/NOTICE.md` (ADR-0026) | github.com/toml-lang/toml-test, commit `ce08da1` | Test-only fixtures for `codec::toml` (M1.7), never in release binaries |
 | RFC 8259 examples (`crates/codec/tests/json/rfc8259_image.json`, `rfc8259_locations.json`, ported from Nadir) | Revised BSD License, as IETF Code Components; the IETF Trust's legend is beside them, in `crates/codec/tests/json.rs` (ADR-0021) | IETF RFC 8259, section 13 | Test-only fixtures, never in release binaries |
 | GitHub's "CodeQL Advanced" starter workflow, as committed in `ed8edf4` (`xtask/tests/data/codeql-template.yml.txt`) | MIT, Copyright (c) 2020 GitHub; the notice is beside it, in `xtask/tests/data/NOTICE.md` | actions/starter-workflows, `code-scanning/codeql.yml`, as filled in by GitHub | Test-only fixture for `cargo xtask workflows` (M0.8), never in release binaries |
-| Unicode Character Database 18.0.0: `GraphemeBreakProperty.txt`, `emoji-data.txt`, `DerivedCoreProperties.txt`, `GraphemeBreakTest.txt` (unchanged, in `crates/text/ucd/18.0.0/` with `license.txt`; downloaded 2026-11-24, in place of 17.0.0's) | Unicode License v3 | unicode.org/Public/18.0.0 | Input to `cargo xtask ucd`, which generates `tidepool-text`'s segmentation tables; the tables ship, the files do not; the test file is test-only (ADR-0018) |
+| Unicode Character Database 18.0.0: `GraphemeBreakProperty.txt`, `emoji-data.txt`, `DerivedCoreProperties.txt`, `GraphemeBreakTest.txt` (unchanged, in `crates/text/ucd/18.0.0/` with `license.txt`; downloaded 2026-11-24, in place of 17.0.0's) | Unicode License v3 | unicode.org/Public/18.0.0 | Input to `cargo xtask ucd`, which generates `cargobay-text`'s segmentation tables; the tables ship, the files do not; the test file is test-only (ADR-0018) |
 
 The SHA-256 of each font file and license as downloaded, which
 `.gitattributes` keeps byte for byte (`assets/fonts/** -text`):
@@ -147,10 +147,10 @@ is true:
    change or managed tool avoids it.
 2. **Specialist correctness with severe failure modes.** The domain demands
    expert knowledge, bugs are hard to detect by testing, and the
-   consequences are severe. Examples: TLS, signing cryptography. Tidepool's
+   consequences are severe. Examples: TLS, signing cryptography. Cargobay's
    current design avoids both (ADR-0007, ADR-0009, ADR-0016).
 3. **Dev-only tooling with no reasonable equivalent.** It never ships in the
-   Tidepool binary, and our own version would be far weaker. Example:
+   Cargobay binary, and our own version would be far weaker. Example:
    coverage-guided fuzzing.
 
 "It's popular" and "it would be faster to start" are not reasons.
@@ -183,38 +183,38 @@ trigger** fires. It is not approved.
 
 | # | Capability | Status | Our approach | Fallback (not approved) | Switch trigger |
 | :- | :- | :- | :- | :- | :- |
-| 1 | Win32 bindings | Build | Hand-written in `tidepool-sys::windows`, only what we call, with layout tests | `windows-sys` | More than about 1,500 declarations, or more than 2 layout bugs reach `main` in one milestone |
+| 1 | Win32 bindings | Build | Hand-written in `cargobay-sys::windows`, only what we call, with layout tests | `windows-sys` | More than about 1,500 declarations, or more than 2 layout bugs reach `main` in one milestone |
 | 2 | Objective-C runtime glue | Build | Own `msg_send!` with exact fn-pointer casts (the pattern Nadir uses) | `objc2` | More than 2 ABI bugs in one milestone |
 | 3 | X11 bindings | Build | Hand-written, `dlopen`-loaded symbol table (ADR-0010) | `x11-dl` | Same as #1 |
-| 4 | Windowing and event loop | Build | `tidepool-platform`, one module per OS | `winit` | Not expected |
-| 5 | 2D rasterization | Build | CPU rasterizer in `tidepool-gfx` (ADR-0011) | `tiny-skia` | Frame budget missed at 1440p after profiling |
-| 6 | Font parsing and rasterization | Build | TrueType `glyf` outlines, grayscale coverage, glyph atlas in `tidepool-font` | `ttf-parser` + `fontdue` | Rendering defects on the bundled fonts not fixed in 2 weeks |
+| 4 | Windowing and event loop | Build | `cargobay-platform`, one module per OS | `winit` | Not expected |
+| 5 | 2D rasterization | Build | CPU rasterizer in `cargobay-gfx` (ADR-0011) | `tiny-skia` | Frame budget missed at 1440p after profiling |
+| 6 | Font parsing and rasterization | Build | TrueType `glyf` outlines, grayscale coverage, glyph atlas in `cargobay-font` | `ttf-parser` + `fontdue` | Rendering defects on the bundled fonts not fixed in 2 weeks |
 | 7 | Text shaping (complex scripts) | Build (deferred) | Kerning and simple ligature-free layout in v1 | `rustybuzz` | A user need for Arabic, Indic or other shaped scripts |
-| 8 | Rope / text buffer | Build | B-tree rope in `tidepool-text` | `ropey` | Not expected |
-| 9 | Regex | Build | Linear-time Pike VM in `tidepool-regex` | `regex` | Missing features block language packs for 3+ languages |
+| 8 | Rope / text buffer | Build | B-tree rope in `cargobay-text` | `ropey` | Not expected |
+| 9 | Regex | Build | Linear-time Pike VM in `cargobay-regex` | `regex` | Missing features block language packs for 3+ languages |
 | 10 | Syntax highlighting | Build | Hand-written Rust and Markdown lexers; TOML language packs | `tree-sitter` | Not expected (also a C dependency) |
-| 11 | Markdown | Build | CommonMark + GFM parser in `tidepool-markdown` | `pulldown-cmark` | Not expected |
-| 12 | JSON / TOML / XML / plist / YAML / CSV | Build | `tidepool-codec`, with limits and fuzzing | `serde` family | Not expected |
-| 13 | LSP / DAP types and JSON-RPC | Build | `tidepool-rpc` over `codec::json` | `lsp-types`, `lsp-server` | Not expected |
+| 11 | Markdown | Build | CommonMark + GFM parser in `cargobay-markdown` | `pulldown-cmark` | Not expected |
+| 12 | JSON / TOML / XML / plist / YAML / CSV | Build | `cargobay-codec`, with limits and fuzzing | `serde` family | Not expected |
+| 13 | LSP / DAP types and JSON-RPC | Build | `cargobay-rpc` over `codec::json` | `lsp-types`, `lsp-server` | Not expected |
 | 14 | git | Managed | `git` CLI with porcelain v2 output (ADR-0002) | `gix` | Not expected |
-| 15 | Terminal emulation | Build | VT parser and grid in `tidepool-term` | `vte`, `alacritty_terminal` | Not expected |
-| 16 | PTY | Build | `posix_openpt` and its family, the child started through `std::process::Command` (ADR-0074); ConPTY; in `tidepool-platform` | `portable-pty` | Not expected |
-| 17 | File watching | Build | inotify, FSEvents, ReadDirectoryChangesW in `tidepool-platform` | `notify` | Not expected |
-| 18 | DEFLATE / ZIP / PNG / QOI | Build; inflate and PNG decoding first party (M10.7) | `tidepool-codec`: QOI (M2.4), DEFLATE compression and ZIP written here; inflate and PNG decoding from `nadir-codec` (ADR-0074) | `miniz_oxide`, `zip`, `png` | Not expected |
-| 19 | SHA-256 (download integrity) | Build | FIPS 180-4, test vectors, in `tidepool-core` (ADR-0016) | `sha2` | Not expected |
+| 15 | Terminal emulation | Build | VT parser and grid in `cargobay-term` | `vte`, `alacritty_terminal` | Not expected |
+| 16 | PTY | Build | `posix_openpt` and its family, the child started through `std::process::Command` (ADR-0074); ConPTY; in `cargobay-platform` | `portable-pty` | Not expected |
+| 17 | File watching | Build | inotify, FSEvents, ReadDirectoryChangesW in `cargobay-platform` | `notify` | Not expected |
+| 18 | DEFLATE / ZIP / PNG / QOI | Build; inflate and PNG decoding first party (M10.7) | `cargobay-codec`: QOI (M2.4), DEFLATE compression and ZIP written here; inflate and PNG decoding from `nadir-codec` (ADR-0074) | `miniz_oxide`, `zip`, `png` | Not expected |
+| 19 | SHA-256 (download integrity) | Build | FIPS 180-4, test vectors, in `cargobay-core` (ADR-0016) | `sha2` | Not expected |
 | 20 | HTTP and TLS | Managed | `curl` child process; the core binary has no sockets (ADR-0009) | `ureq` + `rustls` | Not expected |
 | 21 | APK / AAB signing | Managed | `apksigner`, `jarsigner` (ADR-0007) | — | — |
 | 22 | Apple code signing | Managed | `codesign` on macOS; optional `rcodesign` (ADR-0007, ADR-0008) | — | — |
-| 23 | Vim emulation | Build | Modal keymap engine in `tidepool-editor` (ADR-0006) | — | — |
+| 23 | Vim emulation | Build | Modal keymap engine in `cargobay-editor` (ADR-0006) | — | — |
 | 24 | Clipboard | Build | X11 selections, `NSPasteboard`, Win32 clipboard; OSC 52 in the TUI | `arboard` | Not expected |
 | 25 | Accessibility bridges | Build (M14) | AT-SPI, NSAccessibility, UI Automation from the `ui` accessibility tree | `accesskit` | The M14 estimate exceeds 6 engineer-weeks |
 | 26 | Async runtime | Not needed | `std` threads and channels (ADR-0012) | `tokio` | Not expected |
-| 27 | Property testing | Build | `tidepool-core::testing` (`check`, `check_sized`) | `proptest` | Not expected |
-| 28 | Benchmarking | Build | `tidepool-bench`: warm-up, N samples, median/p95, JSON baseline | `criterion` | Not expected |
+| 27 | Property testing | Build | `cargobay-core::testing` (`check`, `check_sized`) | `proptest` | Not expected |
+| 28 | Benchmarking | Build | `cargobay-bench`: warm-up, N samples, median/p95, JSON baseline | `criterion` | Not expected |
 | 29 | Fuzzing (stable, CI) | Build | Mutation fuzz smoke in `xtask` | — | — |
 | 30 | Coverage-guided fuzzing (optional, nightly) | **Proposed** | `cargo fuzz` with `libfuzzer-sys` in an excluded `fuzz/` workspace, dev-only | — | User decision in M14 (criterion 3) |
-| 31 | CLI parsing, logging, errors, time | Build | `tidepool-core::{cli, log, error, civil}` | `clap`, `tracing`, `thiserror`, `chrono` | Not expected |
-| 32 | Scripting language and interpreter (plugins) | First party (M15.1) | Lunaferra, the owner's own language derived from Lua 5.5 and its interpreter in safe Rust, from crates.io at exact versions behind `tidepool-script`, without its JIT, with no way to reach the OS but the plugin API (ADR-0061, ADR-0073) | `mlua` (binds the C interpreter) | Not expected |
+| 31 | CLI parsing, logging, errors, time | Build | `cargobay-core::{cli, log, error, civil}` | `clap`, `tracing`, `thiserror`, `chrono` | Not expected |
+| 32 | Scripting language and interpreter (plugins) | First party (M15.1) | Lunaferra, the owner's own language derived from Lua 5.5 and its interpreter in safe Rust, from crates.io at exact versions behind `cargobay-script`, without its JIT, with no way to reach the OS but the plugin API (ADR-0061, ADR-0073) | `mlua` (binds the C interpreter) | Not expected |
 
 ## Enforcement
 
@@ -242,7 +242,7 @@ trigger** fires. It is not approved.
   more than its row allows (ADR-0022; `docs/04-quality.md` →
   "`workflows`").
 - **Rules for agents:** `.claude/rules/dependencies.md`, a copy of
-  Doctrina's portable rule with Tidepool's values (ADR-0071), loads in
+  Doctrina's portable rule with Cargobay's values (ADR-0071), loads in
   every Claude Code session, and `.claude/rules/rust.md` when an agent
   opens Rust code or a Cargo manifest.
 - **Claude Code permissions** ask before `cargo add`, `cargo remove`,

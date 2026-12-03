@@ -16,7 +16,7 @@
 //! units, and [`face`], the bundled face a [`TextStyle`] is set in (M3.5,
 //! ADR-0048).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! Text is measured as the [painter](crate::paint) draws it: laid out in
 //! device pixels at the scale the metrics are made for, then divided by
@@ -34,12 +34,12 @@
 //! italic Saira style is upright: no slant is synthesized. The fallback
 //! chain of the bundled faces (`font::fallback`) draws what a face lacks.
 
-use tidepool_core::geom::Scale;
-use tidepool_font::bundled::Face;
-use tidepool_font::fallback::Faces;
-use tidepool_font::layout::{self, Line, PxSize, Style};
-use tidepool_ui::layout::MAX_EXTENT;
-use tidepool_ui::metrics::{Family, LineMetrics, TextMetrics, TextStyle, Weight};
+use cargobay_core::geom::Scale;
+use cargobay_font::bundled::Face;
+use cargobay_font::fallback::Faces;
+use cargobay_font::layout::{self, Line, PxSize, Style};
+use cargobay_ui::layout::MAX_EXTENT;
+use cargobay_ui::metrics::{Family, LineMetrics, TextMetrics, TextStyle, Weight};
 
 /// The bundled face `style` is set in (the [module documentation](self#faces)).
 pub const fn face(style: &TextStyle) -> Face {
@@ -80,10 +80,10 @@ pub(crate) fn font_style(style: &TextStyle, scale: Scale) -> Option<Style> {
 /// (see its "Cost"), so a widget measures what it shows.
 ///
 /// ```
-/// use tidepool_core::geom::Scale;
-/// use tidepool_font::bundled;
-/// use tidepool_gui::metrics::FontMetrics;
-/// use tidepool_ui::metrics::{Family, TextMetrics, TextStyle};
+/// use cargobay_core::geom::Scale;
+/// use cargobay_font::bundled;
+/// use cargobay_gui::metrics::FontMetrics;
+/// use cargobay_ui::metrics::{Family, TextMetrics, TextStyle};
 ///
 /// let faces = bundled::load().expect("the bundled faces load");
 /// let metrics = FontMetrics::new(&faces, Scale::ONE);
@@ -93,7 +93,7 @@ pub(crate) fn font_style(style: &TextStyle, scale: Scale) -> Option<Style> {
 /// assert_eq!(metrics.line(&style).height, 15.0);
 /// ```
 ///
-/// [`font::layout`]: tidepool_font::layout
+/// [`font::layout`]: cargobay_font::layout
 #[derive(Clone, Copy, Debug)]
 pub struct FontMetrics<'a> {
     faces: &'a Faces,
@@ -182,7 +182,7 @@ fn extent(value: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_font::bundled;
+    use cargobay_font::bundled;
 
     use super::*;
 

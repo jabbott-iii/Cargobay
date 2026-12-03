@@ -16,7 +16,7 @@
 //! it to the widgets it concerns, and applies the tree's defaults to what
 //! none of them handled; [`Tree::hit_test`] finds the node under a point.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! # Routing
 //!
@@ -87,8 +87,8 @@
 //!
 //! [`NodeState::pressed`]: crate::tree::NodeState::pressed
 
-use tidepool_core::geom::{Point, Rect};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
+use cargobay_core::geom::{Point, Rect};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
 
 use crate::a11y::Semantics;
 use crate::layout::{MAX_EXTENT, intersect};

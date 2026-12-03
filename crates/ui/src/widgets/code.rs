@@ -18,8 +18,8 @@
 
 use std::fmt;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, TextLength};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -50,8 +50,8 @@ const COPY: &str = "COPY";
 /// painted in. Its `Debug` shows the text's length only (ADR-0043).
 ///
 /// ```
-/// use tidepool_ui::theme::Token;
-/// use tidepool_ui::widgets::CodeSpan;
+/// use cargobay_ui::theme::Token;
+/// use cargobay_ui::widgets::CodeSpan;
 ///
 /// let keyword = CodeSpan::new("fn", Token::Teal);
 /// assert_eq!((keyword.text(), keyword.token()), ("fn", Token::Teal));
@@ -138,9 +138,9 @@ impl fmt::Debug for CodeSpan {
 /// [`DISABLED_OPACITY`](super::DISABLED_OPACITY).
 ///
 /// ```
-/// use tidepool_ui::theme::Token;
-/// use tidepool_ui::widgets::{CodeBlock, CodeSpan};
-/// use tidepool_ui::Tree;
+/// use cargobay_ui::theme::Token;
+/// use cargobay_ui::widgets::{CodeBlock, CodeSpan};
+/// use cargobay_ui::Tree;
 ///
 /// let line = [
 ///     CodeSpan::new("fn", Token::Teal),
@@ -154,18 +154,18 @@ impl fmt::Debug for CodeSpan {
 ///     "group \"rust\" = \"fn main() {}\"\n  button \"Copy\" focusable\n"
 /// );
 /// assert!(CodeBlock::copy_button(&tree, block).is_some());
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 ///
 /// COPY's owner copies the source it made the block from:
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_core::input::{InputEvent, Modifiers, MouseButton};
-/// use tidepool_ui::input::ActionKind;
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::CodeBlock;
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::Size;
+/// use cargobay_core::input::{InputEvent, Modifiers, MouseButton};
+/// use cargobay_ui::input::ActionKind;
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::CodeBlock;
+/// use cargobay_ui::Tree;
 ///
 /// let source = "fn main() {\r\n\tprintln!(\"hi\");\r\n}\r\n";
 /// let mut tree = Tree::new();
@@ -180,7 +180,7 @@ impl fmt::Debug for CodeSpan {
 /// // A click on COPY: the owner puts its source on the clipboard.
 /// let copy = CodeBlock::copy_button(&tree, block).expect("COPY");
 /// let at = tree.bounds(copy).expect("bounds");
-/// let position = tidepool_core::geom::Point::new(at.x + 2.0, at.y + 2.0);
+/// let position = cargobay_core::geom::Point::new(at.x + 2.0, at.y + 2.0);
 /// let modifiers = Modifiers::NONE;
 /// tree.handle(&InputEvent::MouseDown { button: MouseButton::Left, position, modifiers });
 /// let response = tree.handle(&InputEvent::MouseUp { button: MouseButton::Left, position, modifiers });
@@ -190,7 +190,7 @@ impl fmt::Debug for CodeSpan {
 ///     .find(|action| action.node == copy && action.kind == ActionKind::Activate)
 ///     .map(|_| source);
 /// assert_eq!(copied, Some(source));
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 #[derive(Clone, PartialEq, Eq)]
 pub struct CodeBlock {
@@ -666,8 +666,8 @@ impl Control for CopyButton {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::testing::check_sized;
-    use tidepool_text::pos::grapheme;
+    use cargobay_core::testing::check_sized;
+    use cargobay_text::pos::grapheme;
 
     use super::*;
 

@@ -14,7 +14,7 @@
 
 //! The binary's main loop under an X server (M3.8, ADR-0012): it reaches
 //! its first frame, then waits without using the processor. Like
-//! `tidepool-gui`'s window tests, this runs only with `TIDEPOOL_IT_X11=1`,
+//! `cargobay-gui`'s window tests, this runs only with `CARGOBAY_IT_X11=1`,
 //! under `xvfb-run` (ADR-0039, ADR-0041), and prints `SKIPPED:` otherwise.
 //!
 //! It runs only the binary under test, which Cargo builds for this test,
@@ -29,14 +29,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// Says whether the window tests may run, as `TIDEPOOL_IT_X11=1` allows;
+/// Says whether the window tests may run, as `CARGOBAY_IT_X11=1` allows;
 /// if not, says on standard error, as the gate counts it, that `test`
 /// skipped.
 fn x11(test: &str) -> bool {
-    let reason = match std::env::var_os("TIDEPOOL_IT_X11") {
+    let reason = match std::env::var_os("CARGOBAY_IT_X11") {
         Some(value) if value == "1" => return true,
-        Some(value) => format!("TIDEPOOL_IT_X11 is {value:?}, not 1"),
-        None => "TIDEPOOL_IT_X11 is not set".to_string(),
+        Some(value) => format!("CARGOBAY_IT_X11 is {value:?}, not 1"),
+        None => "CARGOBAY_IT_X11 is not set".to_string(),
     };
     // One write, so that the line reaches the stream whole.
     let _ = io::stderr().write_all(format!("SKIPPED: {test}: {reason}\n").as_bytes());
@@ -75,7 +75,7 @@ impl Drop for Running {
 }
 
 /// How long the binary has to reach its first frame. A dev build under
-/// Xvfb on a busy machine is far slower than the budget, which `cargo tp
+/// Xvfb on a busy machine is far slower than the budget, which `cargo cb
 /// -- --print-startup-time` checks on the reference machine.
 const FIRST_FRAME: Duration = Duration::from_secs(20);
 
@@ -86,7 +86,7 @@ const FIRST_FRAME: Duration = Duration::from_secs(20);
 fn start() -> (Running, String) {
     let mut last = String::new();
     for _ in 0..20 {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_tidepool"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_cargobay"))
             .arg("--print-startup-time")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

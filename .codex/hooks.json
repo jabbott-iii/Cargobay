@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh '/home/jabbott-iii/1projects/Tidepool/.codex/hooks/deps-guard.sh'"
+            "command": "sh '/home/jabbott-iii/1projects/Cargobay/.codex/hooks/deps-guard.sh'"
           }
         ]
       }

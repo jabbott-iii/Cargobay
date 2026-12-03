@@ -25,16 +25,16 @@
 //! `bg` and copied into the scene, which is written as the other scenes
 //! are.
 
-use tidepool_core::geom::{DevicePoint, DeviceSize, Point, Scale, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_ui::layout::{Align, Axis, Insets, Length, Style};
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{
+use cargobay_core::geom::{DevicePoint, DeviceSize, Point, Scale, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_ui::layout::{Align, Axis, Insets, Length, Style};
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{
     Breadcrumbs, Button, ButtonKind, ButtonSize, Chip, Control, Eyebrow, Kicker, ScrollBar,
     SectionTitle, Status, StatusDot, TextInput,
 };
-use tidepool_ui::{Node, NodeId, Tree};
+use cargobay_ui::{Node, NodeId, Tree};
 
 use super::{painter, save, token};
 
@@ -156,7 +156,7 @@ fn grid(name: &str, size: Size, factor: f32, rows: &[Make]) {
         for (column, &state) in STATES.iter().enumerate() {
             let painted = cell(size, factor, make, state);
             let at = DevicePoint::new(cell_width * column as i32, cell_height * row as i32);
-            tidepool_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
+            cargobay_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
         }
     }
     save(name, &scene);

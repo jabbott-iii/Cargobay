@@ -28,8 +28,8 @@ party, and until **Approved exceptions** is filled in, treat it as "none".
   source, which `cargo xtask deps` checks
 - **Platform:** Rust's toolchain from rustup (`rustc`, `cargo`, `rustfmt`, `clippy`, and the
   standard library, at the version `rust-toolchain.toml` pins); the operating systems' own libraries
-  that `tidepool-sys` declares by hand, listed in "OS libraries we rely on" in
-  `docs/02-dependency-policy.md`; the outside programs that `tidepool-toolchain` installs and drives
+  that `cargobay-sys` declares by hand, listed in "OS libraries we rely on" in
+  `docs/02-dependency-policy.md`; the outside programs that `cargobay-toolchain` installs and drives
   for the user through their official channels, never bundled (ADR-0002, "Managed tools" there); and
   GitHub Actions, with the actions of the `actions` and `github` organizations, pinned by commit
   (ADR-0022)

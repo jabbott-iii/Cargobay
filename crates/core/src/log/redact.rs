@@ -14,7 +14,7 @@
 
 //! The secret registry behind [`register_secret`](super::register_secret).
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! Every registered secret becomes one or more literal patterns, one for
 //! each form the secret can take in a line (duplicates are dropped):
@@ -454,10 +454,10 @@ mod tests {
         assert_eq!(redacted(&s, "a token, a tok"), "a [REDACTED], a [REDACTED]");
         // A shorter secret that ends before the longer one does: the marker
         // must cover the longer one to its end.
-        let s = secrets(&["tp-token-ABCDEF", "token"]);
-        assert_eq!(redacted(&s, "auth tp-token-ABCDEF"), "auth [REDACTED]");
-        let s = secrets(&["token", "tp-token-ABCDEF"]);
-        assert_eq!(redacted(&s, "auth tp-token-ABCDEF!"), "auth [REDACTED]!");
+        let s = secrets(&["cb-token-ABCDEF", "token"]);
+        assert_eq!(redacted(&s, "auth cb-token-ABCDEF"), "auth [REDACTED]");
+        let s = secrets(&["token", "cb-token-ABCDEF"]);
+        assert_eq!(redacted(&s, "auth cb-token-ABCDEF!"), "auth [REDACTED]!");
     }
 
     #[test]
@@ -535,13 +535,13 @@ mod tests {
         // A password `{:?}`-formatted into an error message, and the error
         // `{:?}`-formatted again when it is logged: each level escapes the
         // backslashes and quotes of the one before.
-        let pw = "pa\"ss\\word-tp";
+        let pw = "pa\"ss\\word-cb";
         let s = secrets(&[pw]);
         let err: Result<(), String> = Err(format!("bad password {pw:?}"));
         let line = format!("login: {err:?}");
         assert_eq!(
             line,
-            r#"login: Err("bad password \"pa\\\"ss\\\\word-tp\"")"#
+            r#"login: Err("bad password \"pa\\\"ss\\\\word-cb\"")"#
         );
         assert_eq!(
             redacted(&s, &line),
@@ -553,7 +553,7 @@ mod tests {
         // `escape_debug` of a `{:?}` form, and the other way round.
         let mixed = format!("{:?}", format!("{pw:?}").escape_debug().to_string());
         assert!(
-            !redacted(&s, &mixed).contains("word-tp"),
+            !redacted(&s, &mixed).contains("word-cb"),
             "the password is left in its mixed escaped form"
         );
     }

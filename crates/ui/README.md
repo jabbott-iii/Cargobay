@@ -1,15 +1,15 @@
-# tidepool-ui
+# cargobay-ui
 
 The UI toolkit: a retained widget tree, layout in logical units, focus and
-input routing, the `tidepool-dark` theme in jabbott.dev's design language,
+input routing, the `cargobay-dark` theme in jabbott.dev's design language,
 draw lists that both frontends render, and the accessibility tree. It knows
 nothing about pixels, fonts or terminals.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`editor` builds its views with it, and `tidepool-gui` and `tidepool-tui`
-render its draw lists; it needs `tidepool-core`, whose geometry, colors and
-input types it uses, `tidepool-codec`, whose TOML parser reads theme
-files (ADR-0047), and `tidepool-text`, whose grapheme cluster boundaries
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`editor` builds its views with it, and `cargobay-gui` and `cargobay-tui`
+render its draw lists; it needs `cargobay-core`, whose geometry, colors and
+input types it uses, `cargobay-codec`, whose TOML parser reads theme
+files (ADR-0047), and `cargobay-text`, whose grapheme cluster boundaries
 its fields edit by (ADR-0049).
 
 Layer 2, services. It may use `core`, `codec` and `text`, as its row of
@@ -72,8 +72,8 @@ Built, with the roadmap task that built it:
   node has a role and a name: the tree refuses a change that would break
   that. A field holding a secret leaves its value `None` — M3.1.
 - `theme`: `Theme`, read from a theme file by `Theme::parse` within
-  `codec`'s `Limits`, and `Theme::tidepool_dark`, the bundled
-  `themes/tidepool-dark.toml` compiled in: a value for each color
+  `codec`'s `Limits`, and `Theme::cargobay_dark`, the bundled
+  `themes/cargobay-dark.toml` compiled in: a value for each color
   `Token` (26; M3.6 adds eight for the controls, M3.7 five for the
   collections, the card's tab and the code block's bar, ADR-0057
   four more of the site's `:root`, `bronze`, `bronze-hi`, `purple` and
@@ -396,7 +396,7 @@ measures), rows' hidden characters, fields' cleaning, and short windows
 place; it checks that a theme it reads keeps the format's rules and that
 a refusal names a key on a line of the input (ADR-0027, ADR-0047).
 
-`tidepool-gui` paints these draw lists into pixels with `gfx` and `font`,
+`cargobay-gui` paints these draw lists into pixels with `gfx` and `font`,
 measures text for them with `font` (its `FontMetrics`), and draws golden
 frames of `ui`'s scenes (M3.5, ADR-0048), of each control in each state
 (M3.6, ADR-0049), of each of M3.7's components in each state
@@ -416,7 +416,7 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-ui = { path = "../ui" }
+cargobay-ui = { path = "../ui" }
 ```
 
 Build a side panel, an editor area and a button in the bundled theme's
@@ -424,15 +424,15 @@ colors, lay them out, move focus with Tab, take a frame and read the
 accessibility tree:
 
 ```rust
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers};
-use tidepool_ui::a11y::{Role, Semantics};
-use tidepool_ui::draw::{Command, DrawList, PaintContext};
-use tidepool_ui::layout::{Length, Style};
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::theme::{Theme, Token};
-use tidepool_ui::{Node, Tree, UiError, Widget};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers};
+use cargobay_ui::a11y::{Role, Semantics};
+use cargobay_ui::draw::{Command, DrawList, PaintContext};
+use cargobay_ui::layout::{Length, Style};
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::theme::{Theme, Token};
+use cargobay_ui::{Node, Tree, UiError, Widget};
 
 /// Fills its node with one color.
 struct Fill(Color);
@@ -448,14 +448,14 @@ fn main() -> Result<(), UiError> {
     let metrics = FixedMetrics::DEFAULT;
     let window = Size::new(800.0, 600.0);
     // The bundled theme's `editor-bg` and `amber`.
-    let theme = Theme::tidepool_dark();
+    let theme = Theme::cargobay_dark();
     let (editor_bg, amber) = (theme.color(Token::EditorBg), theme.color(Token::Amber));
     assert_eq!(amber, Color::rgb(0xf2, 0xc2, 0x00));
 
     let mut tree = Tree::new();
     let root = tree.root();
     tree.set_style(root, Style::row())?;
-    tree.set_semantics(root, Semantics::new(Role::Window, "Tidepool"))?;
+    tree.set_semantics(root, Semantics::new(Role::Window, "Cargobay"))?;
     // A side panel 240 wide, and an editor area that fills the rest.
     let side = Style::column().width(Length::Fixed(240.0)).height(Length::Fill(1.0));
     let side = tree.insert(root, Node::new(side))?;
@@ -490,7 +490,7 @@ fn main() -> Result<(), UiError> {
 
     assert_eq!(
         tree.accessibility().to_string(),
-        "window \"Tidepool\"\n  button \"Save\" focusable focused\n"
+        "window \"Cargobay\"\n  button \"Save\" focusable focused\n"
     );
     Ok(())
 }
@@ -501,12 +501,12 @@ focus lands on the dialog itself (ADR-0053), Escape asks its owner to
 close it, and closing it gives focus back:
 
 ```rust
-use tidepool_core::geom::Size;
-use tidepool_core::input::{InputEvent, Key, Modifiers};
-use tidepool_ui::input::{Action, ActionKind};
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::widgets::{Button, ButtonKind, Control, Modal};
-use tidepool_ui::{Tree, UiError};
+use cargobay_core::geom::Size;
+use cargobay_core::input::{InputEvent, Key, Modifiers};
+use cargobay_ui::input::{Action, ActionKind};
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::widgets::{Button, ButtonKind, Control, Modal};
+use cargobay_ui::{Tree, UiError};
 
 fn main() -> Result<(), UiError> {
     let mut tree = Tree::new();
@@ -570,7 +570,7 @@ fn main() -> Result<(), UiError> {
   four kinds and sizes); ADR-0063 (the editor view is `editor`'s, over a
   rope, and takes a `current-line` token and the public `is_hidden` and
   `flag_at` from `ui`).
-- API reference: `cargo doc -p tidepool-ui --open`
+- API reference: `cargo doc -p cargobay-ui --open`
 
 ## Rules
 
@@ -585,10 +585,10 @@ fn main() -> Result<(), UiError> {
 ## Checks
 
 ```bash
-cargo test -p tidepool-ui
+cargo test -p cargobay-ui
 cargo xtask theme
 cargo xtask fuzz-smoke --target theme
-cargo xtask golden    # ui's scenes, controls, components and overlays, which tidepool-gui paints (M3.5, M3.6, M3.7, M3.3)
+cargo xtask golden    # ui's scenes, controls, components and overlays, which cargobay-gui paints (M3.5, M3.6, M3.7, M3.3)
 ```
 
 `cargo xtask ci` runs the whole gate.

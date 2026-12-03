@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-editor`.
+//! The error type for `cargobay-editor`.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! The [`shell`](crate::shell) returns `ui`'s [`UiError`] alone, as it did
 //! before this type existed (M3.4). The [editor view](crate::view) can
@@ -26,13 +26,13 @@
 use std::error::Error;
 use std::fmt::{self, Write as _};
 
-use tidepool_codec::CodecError;
-use tidepool_text::TextError;
-use tidepool_ui::UiError;
+use cargobay_codec::CodecError;
+use cargobay_text::TextError;
+use cargobay_ui::UiError;
 
 use crate::keymap::FileError;
 
-/// Errors produced by `tidepool-editor`'s [editor view](crate::view),
+/// Errors produced by `cargobay-editor`'s [editor view](crate::view),
 /// [command registry](crate::command) and [keymap](crate::keymap) reader.
 ///
 /// A call that returns one changes nothing. Messages hold numbers, node

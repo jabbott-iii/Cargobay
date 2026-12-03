@@ -16,7 +16,7 @@
 //! supply-chain rules of ADR-0022.
 //!
 //! Ported from nadir xtask `workflows.rs` (Nadir's ADR-0032). Adapted for
-//! Tidepool: its table ([`WORKFLOWS`]); the directory and each workflow
+//! Cargobay: its table ([`WORKFLOWS`]); the directory and each workflow
 //! found without following or resolving a symbolic link, and read within a
 //! size bound ([`walk::read_bounded`]), as M0.10 has every check do; paths
 //! shown escaped ([`walk::relative`]); a missing directory, or one with no

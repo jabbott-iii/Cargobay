@@ -15,7 +15,7 @@
 //! The geometry of jabbott.dev's two backdrop drawings, from the site's
 //! `_includes/backdrop.html` at commit 849b36e of
 //! `jabbott-iii/jabbott-iii.github.io` ("feat(layout): replace the
-//! backdrop planet with circuits and synapses"; the site is Tidepool's
+//! backdrop planet with circuits and synapses"; the site is Cargobay's
 //! owner's), with the paint of each group from its `assets/css/style.css`
 //! at that commit (the comments give its line numbers).
 //!
@@ -25,7 +25,7 @@
 //! `<g class="space__pulses">` of each drawing, its sparks, flashes and
 //! bursts, is motion and is left out (ADR-0057).
 
-use tidepool_core::color::Color;
+use cargobay_core::color::Color;
 
 use super::drawing::{Cap, Drawing, Fill, Geometry, PathCommand, Shape, Side, Stroke, ViewBox};
 

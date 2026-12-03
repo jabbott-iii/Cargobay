@@ -26,9 +26,9 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Instant;
 
-use tidepool_text::{Group, Place, Selection, Transaction};
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::buffers::{
+use cargobay_text::{Group, Place, Selection, Transaction};
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::buffers::{
     BufferId, Buffers, LARGE_FILE_BYTES, ReadOnly, SaveMode, SaveQuestion, SaveReport,
 };
 
@@ -38,7 +38,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("tidepool-workspace-buffers")
+            .join("cargobay-workspace-buffers")
             .join(format!("{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("make the scratch folder");
@@ -106,7 +106,7 @@ fn append(buffers: &mut Buffers, id: BufferId, typed: &str) {
 /// system (Linux now; macOS from M11.8, Windows from M12.2), without which
 /// every save over a file asks.
 fn checks_here(path: &Path) -> bool {
-    tidepool_platform::file::metadata(path).is_ok()
+    cargobay_platform::file::metadata(path).is_ok()
 }
 
 /// A mode that saves `id` atomically without a question: a checked save
@@ -172,7 +172,7 @@ fn opening_editing_and_saving_round_trips() {
     assert!(!buffers.get(id).expect("open").is_modified());
     assert_eq!(scratch.names(), ["main.rs"], "no temporary file is left");
 
-    // A second Tidepool reads the same text back.
+    // A second Cargobay reads the same text back.
     let mut again = Buffers::new();
     let reopened = open(&mut again, &path).expect("open");
     let text = again.get(reopened).expect("open").text().to_string();
@@ -182,7 +182,7 @@ fn opening_editing_and_saving_round_trips() {
 
 /// The canonical path a buffer is keyed by.
 fn canonical(path: &Path) -> PathBuf {
-    tidepool_core::path::canonicalize(path).expect("canonical")
+    cargobay_core::path::canonicalize(path).expect("canonical")
 }
 
 #[test]
@@ -447,7 +447,7 @@ fn an_answer_for_a_file_deleted_and_made_again_saves_as_a_checked_save() {
     fs::remove_file(&path).expect("delete");
     fs::remove_file(scratch.0.join("two.txt")).expect("delete its other name");
     fs::write(&path, b"theirs").expect("made again");
-    let made = tidepool_platform::file::metadata(&path).expect("read").id;
+    let made = cargobay_platform::file::metadata(&path).expect("read").id;
     if Some(made) == question.file() {
         skipped(
             test,

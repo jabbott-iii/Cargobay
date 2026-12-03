@@ -21,7 +21,7 @@
 //! - [`evdev`]: the kernel's key codes, which an X server reports shifted
 //!   by 8.
 //! - [`x11`]: the Xlib types, constants and events that
-//!   `tidepool-platform`'s window, its events and its presentation use
+//!   `cargobay-platform`'s window, its events and its presentation use
 //!   (M2.2), and [`x11::Xlib`], the table of its functions in
 //!   `libX11.so.6`.
 //!
@@ -37,14 +37,14 @@ use core::ffi::c_long;
 
 const _: () = assert!(
     cfg!(any(target_arch = "x86_64", target_arch = "aarch64")),
-    "tidepool-sys declares Linux for x86_64 and aarch64 only: its layouts \
+    "cargobay-sys declares Linux for x86_64 and aarch64 only: its layouts \
      and constants were checked there, and other architectures differ \
      (sparc gives O_NONBLOCK and O_CLOEXEC other values, and mips O_NONBLOCK)"
 );
 
 const _: () = assert!(
     size_of::<c_long>() == 8 && size_of::<*const u8>() == 8,
-    "tidepool-sys's Linux layouts are for the LP64 ABIs of x86_64 and \
+    "cargobay-sys's Linux layouts are for the LP64 ABIs of x86_64 and \
      aarch64, where `long` and pointers are 8 bytes, not for x32 or ILP32"
 );
 

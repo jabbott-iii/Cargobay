@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! A minimal command-line argument parser for `tidepool`, `xtask` and the
+//! A minimal command-line argument parser for `cargobay`, `xtask` and the
 //! reference agents in `agents/`.
 //!
-//! Ported from nadir-core `cli.rs`. Adapted for Tidepool: input is bounded
+//! Ported from nadir-core `cli.rs`. Adapted for Cargobay: input is bounded
 //! by [`Limits`], every error carries the argument's position, and an
 //! option's value must be the argument right after it on the original
 //! command line.
@@ -27,7 +27,7 @@
 //! [`Args::finish`], which rejects whatever options are left:
 //!
 //! ```
-//! use tidepool_core::cli::Args;
+//! use cargobay_core::cli::Args;
 //!
 //! let mut args = Args::new(["fuzz-smoke", "--secs", "60", "--verbose", "json"])?;
 //! assert_eq!(args.subcommand().as_deref(), Some("fuzz-smoke"));
@@ -35,7 +35,7 @@
 //! let verbose = args.flag("--verbose");
 //! let targets = args.finish()?;
 //! assert_eq!((secs, verbose, targets), (60, true, vec!["json".to_string()]));
-//! # Ok::<(), tidepool_core::CoreError>(())
+//! # Ok::<(), cargobay_core::CoreError>(())
 //! ```
 //!
 //! Because there is no schema, take every option before calling `finish`: an
@@ -60,7 +60,7 @@ impl Limits {
     ///
     /// A deliberate bound, not an OS maximum: Linux can pass more arguments
     /// than this (its own cap is 128 KiB per argument and ARG_MAX in
-    /// total), and macOS a longer single argument. No Tidepool tool needs
+    /// total), and macOS a longer single argument. No Cargobay tool needs
     /// more; a caller that does can pass its own limits to
     /// [`Args::with_limits`].
     pub const DEFAULT: Self = Self {
@@ -422,8 +422,8 @@ mod tests {
 
     #[test]
     fn negative_numbers_are_values_and_positionals() {
-        let mut args = args(&["tp", "--offset", "-5", "-12.5", "-", "-3"]);
-        assert_eq!(args.subcommand().as_deref(), Some("tp"));
+        let mut args = args(&["cb", "--offset", "-5", "-12.5", "-", "-3"]);
+        assert_eq!(args.subcommand().as_deref(), Some("cb"));
         assert_eq!(args.parsed::<i32>("--offset"), Ok(Some(-5)));
         assert_eq!(args.finish(), Ok(strings(&["-12.5", "-", "-3"])));
     }

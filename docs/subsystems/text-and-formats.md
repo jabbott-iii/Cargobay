@@ -1,6 +1,6 @@
-# Subsystem: `tidepool-text`, `tidepool-codec` and `tidepool-regex`
+# Subsystem: `cargobay-text`, `cargobay-codec` and `cargobay-regex`
 
-## `tidepool-text`
+## `cargobay-text`
 
 | Module | Provides |
 | :- | :- |
@@ -292,7 +292,7 @@ Saving follows ADR-0025.
      tested by opening it for writing without creating or truncating it.
      Otherwise `NotRegularFile` or `NotWritable`, and nothing changes;
   3. creates a temp file in the target's directory with `create_new`,
-     retrying another name: `.tidepool-save-<pid>-<count>-<time>.tmp`
+     retrying another name: `.cargobay-save-<pid>-<count>-<time>.tmp`
      (`TEMP_PREFIX`), of fixed length. For an existing target it starts
      with mode 0600 on Unix, through the one `cfg(unix)` in `text`'s
      library; for a new file, `std`'s default mode;
@@ -343,7 +343,7 @@ Saving follows ADR-0025.
 - **Callers** load and save on workers, and serialize the saves of one
   file (`History::checkpoint` and `mark_saved`).
 
-## `tidepool-codec`
+## `cargobay-codec`
 
 All parsers take a `Limits` struct (depth, string bytes, entries,
 decompressed size, expansion ratio) and return errors with an offset or a
@@ -351,7 +351,7 @@ line and column. None of them panic on input.
 
 | Module | Supports | Used by |
 | :- | :- | :- |
-| `json` | RFC 8259, strict by default; JSONC (comments, one trailing comma) as an option; writer (compact, pretty). Subset: see `json` below | LSP/DAP/TAP, cargo diagnostics, `cargo metadata`, `xtask` |
+| `json` | RFC 8259, strict by default; JSONC (comments, one trailing comma) as an option; writer (compact, pretty). Subset: see `json` below | LSP/DAP/CAP, cargo diagnostics, `cargo metadata`, `xtask` |
 | `toml` | TOML 1.1 (ADR-0026), read into a value tree with spans; `Document`, which changes and adds values and keeps the rest of the text byte for byte, comments and order included, writing TOML 1.0 (ADR-0013, ADR-0031). Subset: see `toml` below | Settings, keymaps, themes, packs, descriptors, `Cargo.toml` |
 | `xml` | Well-formed XML 1.0 without DTDs or external entities (none are fetched or expanded) | `AndroidManifest.xml`, plist |
 | `plist` | XML property lists (read/write) | `Info.plist`, `ExportOptions.plist`, entitlements |
@@ -871,17 +871,17 @@ in memory briefly. A settings file of a few KB takes microseconds.
 Example (also the crate README's doc test, and the module documentation's):
 
 ```rust
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{Document, ValueKind};
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{Document, ValueKind};
 
 let limits = Limits { max_input_bytes: 1024 * 1024, ..Limits::DEFAULT };
 let mut doc = Document::parse("# Mine\n[editor]\nfont-size = 14 # big\n", limits)?;
 doc.set(&["editor".into(), "tab-size".into()], &ValueKind::Integer(4))?;
 doc.set(&["editor".into(), "font-size".into()], &ValueKind::Integer(16))?;
-doc.set(&["theme".into(), "name".into()], &ValueKind::String("tidepool-dark".into()))?;
+doc.set(&["theme".into(), "name".into()], &ValueKind::String("cargobay-dark".into()))?;
 assert_eq!(
     doc.as_str(),
-    "# Mine\n[editor]\nfont-size = 16 # big\ntab-size = 4\n\n[theme]\nname = \"tidepool-dark\"\n"
+    "# Mine\n[editor]\nfont-size = 16 # big\ntab-size = 4\n\n[theme]\nname = \"cargobay-dark\"\n"
 );
 ```
 
@@ -935,7 +935,7 @@ it, and for `UnexpectedEnd`, the length of the input.
 
 | Field | Default | Bounds |
 | :- | :- | :- |
-| `max_image_dimension` | 16,384 | The width and the height, each (`DimensionTooLarge`). `tidepool-gfx`'s `framebuffer::MAX_DIMENSION`, its largest framebuffer, kept equal by hand: `codec` does not depend on `gfx` |
+| `max_image_dimension` | 16,384 | The width and the height, each (`DimensionTooLarge`). `cargobay-gfx`'s `framebuffer::MAX_DIMENSION`, its largest framebuffer, kept equal by hand: `codec` does not depend on `gfx` |
 | `max_decoded_bytes` | 1 GiB | Width × height × 4 (`TooManyBytes`): exactly the largest image the default dimensions allow |
 
 Before it allocates, the decoder also checks that the file has room for
@@ -946,14 +946,14 @@ allocation. `max_input_bytes` is not used: the decoder reads the file in
 place.
 
 Not supported: decoding part of an image or a stream of chunks, converting
-to or from another pixel layout (such as `tidepool-gfx`'s premultiplied
+to or from another pixel layout (such as `cargobay-gfx`'s premultiplied
 BGRA), and color management (the color space is a label only).
 
 Tests: the hand-made vectors and the property tests are in
 `crates/codec/tests/qoi.rs`; the fuzz target `qoi` is in
 `crates/codec/tests/fuzz.rs`, with seeds in `fuzz/corpus/qoi/`.
 
-## `tidepool-regex`
+## `cargobay-regex`
 
 - Parser → NFA → Pike VM simulation; linear time in input length for every
   pattern. No backreferences or lookaround (documented; vim mode reports

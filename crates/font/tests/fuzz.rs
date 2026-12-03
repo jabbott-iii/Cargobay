@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The fuzz target of `tidepool-font`: `ttf`, one test named after it
+//! The fuzz target of `cargobay-font`: `ttf`, one test named after it
 //! (ADR-0027, `docs/04-quality.md` → "Fuzz smoke").
 //!
 //! A plain `cargo test` runs its saved crashes (`fuzz/crashes/ttf/`) and
@@ -53,14 +53,14 @@
 
 use std::sync::OnceLock;
 
-use tidepool_core::testing::fuzz::{Outcome, Target};
-use tidepool_font::atlas::{self, Atlas, GlyphKey, Subpixel};
-use tidepool_font::bundled::Face;
-use tidepool_font::fallback::Faces;
-use tidepool_font::layout::{self, Line, PxSize, Style};
-use tidepool_font::outline::{self, Outline};
-use tidepool_font::ttf::{ErrorKind, Font, GlyphId, NameId, Tag};
-use tidepool_font::{FontError, Limits};
+use cargobay_core::testing::fuzz::{Outcome, Target};
+use cargobay_font::atlas::{self, Atlas, GlyphKey, Subpixel};
+use cargobay_font::bundled::Face;
+use cargobay_font::fallback::Faces;
+use cargobay_font::layout::{self, Line, PxSize, Style};
+use cargobay_font::outline::{self, Outline};
+use cargobay_font::ttf::{ErrorKind, Font, GlyphId, NameId, Tag};
+use cargobay_font::{FontError, Limits};
 
 /// The repository root, where `fuzz/` is.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");

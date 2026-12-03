@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Tidepool foundations: errors, logging, the test harness, RNG, hashing
+//! Cargobay foundations: errors, logging, the test harness, RNG, hashing
 //! (including SHA-256 for downloads), CLI parsing, time, geometry, color and
 //! input types, and path helpers.
 //!
 //! Specification: `docs/subsystems/core.md`.
 //!
 //! Several modules are ported from Nadir's `nadir-core` (same owner); each
-//! says so in its header. Tidepool does not depend on Nadir. This crate has
+//! says so in its header. Cargobay does not depend on Nadir. This crate has
 //! no dependencies, no `unsafe` and no OS-specific code.
 
 // rustdoc does not apply the workspace `unsafe_code = "deny"` to doc tests,

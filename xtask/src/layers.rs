@@ -15,7 +15,7 @@
 //! `cargo xtask layers`: workspace crates depend only on what the
 //! dependency matrix in `docs/01-architecture.md` allows.
 //!
-//! Ported from nadir xtask `layers.rs`. Adapted for Tidepool: the matrix is
+//! Ported from nadir xtask `layers.rs`. Adapted for Cargobay: the matrix is
 //! parsed from the document on every run ([`crate::matrix`]) instead of
 //! being kept in code, rows for crates that are not workspace members are
 //! errors, and the "used only as a dev-dependency" note is enforced.
@@ -28,7 +28,7 @@
 //! - a workspace member has no row, or a row names a crate that is not a
 //!   workspace member;
 //! - a member declares a dependency on a workspace crate its row does not
-//!   list (`tidepool-core -> tidepool-text not allowed`), or on a path
+//!   list (`cargobay-core -> cargobay-text not allowed`), or on a path
 //!   crate that is not a workspace member at all;
 //! - a member uses a crate whose row says it is "used only as a
 //!   dev-dependency" from `[dependencies]` or `[build-dependencies]`.
@@ -36,7 +36,7 @@
 //! A path dependency is matched to a member by its directory, not by its
 //! name, so a vendored crate that takes a member's name is not mistaken for
 //! that member. A message names that directory as resolved, relative to the
-//! resolved workspace root (`vendor/tidepool-core`), so that it reads the
+//! resolved workspace root (`vendor/cargobay-core`), so that it reads the
 //! same whatever links or OS path forms lead there. A registry or git dependency whose name is a member's is
 //! checked as an edge to that member, since a `[patch]` can serve the
 //! member under it; other registry and git dependencies are the `deps`
@@ -210,23 +210,23 @@ mod tests {
     const DOC: &str = "## Dependency matrix\n\n\
         | Crate | Allowed workspace dependencies |\n\
         | :- | :- |\n\
-        | `tidepool-core` | — |\n\
-        | `tidepool-sys` | — |\n\
-        | `tidepool-platform` | `core`, `sys` |\n\
-        | `tidepool-text` | `core` |\n\
-        | `tidepool` (app) | all crates above |\n\
-        | `tidepool-bench` | any workspace crate |\n\
-        | `tidepool-testkit` | `core` (used only as a dev-dependency) |\n";
+        | `cargobay-core` | — |\n\
+        | `cargobay-sys` | — |\n\
+        | `cargobay-platform` | `core`, `sys` |\n\
+        | `cargobay-text` | `core` |\n\
+        | `cargobay` (app) | all crates above |\n\
+        | `cargobay-bench` | any workspace crate |\n\
+        | `cargobay-testkit` | `core` (used only as a dev-dependency) |\n";
 
     fn all_members() -> Vec<Package> {
         [
-            "tidepool-core",
-            "tidepool-sys",
-            "tidepool-platform",
-            "tidepool-text",
-            "tidepool",
-            "tidepool-bench",
-            "tidepool-testkit",
+            "cargobay-core",
+            "cargobay-sys",
+            "cargobay-platform",
+            "cargobay-text",
+            "cargobay",
+            "cargobay-bench",
+            "cargobay-testkit",
         ]
         .into_iter()
         .map(member)
@@ -259,29 +259,29 @@ mod tests {
         let mut packages = all_members();
         add(
             &mut packages,
-            "tidepool-platform",
-            "tidepool-core",
+            "cargobay-platform",
+            "cargobay-core",
             Kind::Normal,
         );
         add(
             &mut packages,
-            "tidepool-platform",
-            "tidepool-sys",
+            "cargobay-platform",
+            "cargobay-sys",
             Kind::Build,
         );
-        add(&mut packages, "tidepool-text", "tidepool-core", Kind::Dev);
-        add(&mut packages, "tidepool", "tidepool-platform", Kind::Normal);
-        add(&mut packages, "tidepool-bench", "tidepool", Kind::Normal);
+        add(&mut packages, "cargobay-text", "cargobay-core", Kind::Dev);
+        add(&mut packages, "cargobay", "cargobay-platform", Kind::Normal);
+        add(&mut packages, "cargobay-bench", "cargobay", Kind::Normal);
         add(
             &mut packages,
-            "tidepool-bench",
-            "tidepool-testkit",
+            "cargobay-bench",
+            "cargobay-testkit",
             Kind::Dev,
         );
         add(
             &mut packages,
-            "tidepool-testkit",
-            "tidepool-core",
+            "cargobay-testkit",
+            "cargobay-core",
             Kind::Normal,
         );
         let report = check(&graph(packages), &matrix, as_given);
@@ -295,17 +295,17 @@ mod tests {
     #[test]
     fn an_edge_outside_the_row_names_the_exact_edge() {
         assert_eq!(
-            violations(|packages| add(packages, "tidepool-core", "tidepool-text", Kind::Normal)),
+            violations(|packages| add(packages, "cargobay-core", "cargobay-text", Kind::Normal)),
             [
-                "tidepool-core -> tidepool-text not allowed (normal dependency): the matrix row \
-              for `tidepool-core` (docs/01-architecture.md:5) allows no workspace crate"
+                "cargobay-core -> cargobay-text not allowed (normal dependency): the matrix row \
+              for `cargobay-core` (docs/01-architecture.md:5) allows no workspace crate"
             ]
         );
         assert_eq!(
-            violations(|packages| add(packages, "tidepool-text", "tidepool-sys", Kind::Normal)),
+            violations(|packages| add(packages, "cargobay-text", "cargobay-sys", Kind::Normal)),
             [
-                "tidepool-text -> tidepool-sys not allowed (normal dependency): the matrix row \
-              for `tidepool-text` (docs/01-architecture.md:8) allows `core`"
+                "cargobay-text -> cargobay-sys not allowed (normal dependency): the matrix row \
+              for `cargobay-text` (docs/01-architecture.md:8) allows `core`"
             ]
         );
     }
@@ -314,14 +314,14 @@ mod tests {
     fn dev_and_build_dependencies_count() {
         assert_eq!(
             violations(|packages| {
-                add(packages, "tidepool-core", "tidepool-text", Kind::Dev);
-                add(packages, "tidepool-sys", "tidepool-core", Kind::Build);
+                add(packages, "cargobay-core", "cargobay-text", Kind::Dev);
+                add(packages, "cargobay-sys", "cargobay-core", Kind::Build);
             }),
             [
-                "tidepool-core -> tidepool-text not allowed (dev-dependency): the matrix row \
-                 for `tidepool-core` (docs/01-architecture.md:5) allows no workspace crate",
-                "tidepool-sys -> tidepool-core not allowed (build-dependency): the matrix row \
-                 for `tidepool-sys` (docs/01-architecture.md:6) allows no workspace crate",
+                "cargobay-core -> cargobay-text not allowed (dev-dependency): the matrix row \
+                 for `cargobay-core` (docs/01-architecture.md:5) allows no workspace crate",
+                "cargobay-sys -> cargobay-core not allowed (build-dependency): the matrix row \
+                 for `cargobay-sys` (docs/01-architecture.md:6) allows no workspace crate",
             ]
         );
     }
@@ -331,10 +331,10 @@ mod tests {
         // No row but bench's lists testkit, so nothing else may use it,
         // even as a dev-dependency: the document makes no such exception.
         assert_eq!(
-            violations(|packages| add(packages, "tidepool-text", "tidepool-testkit", Kind::Dev)),
+            violations(|packages| add(packages, "cargobay-text", "cargobay-testkit", Kind::Dev)),
             [
-                "tidepool-text -> tidepool-testkit not allowed (dev-dependency): the matrix row \
-              for `tidepool-text` (docs/01-architecture.md:8) allows `core`"
+                "cargobay-text -> cargobay-testkit not allowed (dev-dependency): the matrix row \
+              for `cargobay-text` (docs/01-architecture.md:8) allows `core`"
             ]
         );
     }
@@ -343,14 +343,14 @@ mod tests {
     fn a_dev_only_crate_may_not_be_a_normal_or_build_dependency() {
         assert_eq!(
             violations(|packages| {
-                add(packages, "tidepool-bench", "tidepool-testkit", Kind::Normal);
-                add(packages, "tidepool-bench", "tidepool-testkit", Kind::Build);
+                add(packages, "cargobay-bench", "cargobay-testkit", Kind::Normal);
+                add(packages, "cargobay-bench", "cargobay-testkit", Kind::Build);
             }),
             [
-                "tidepool-bench -> tidepool-testkit not allowed (build-dependency): the matrix \
-                 says `tidepool-testkit` is used only as a dev-dependency",
-                "tidepool-bench -> tidepool-testkit not allowed (normal dependency): the matrix \
-                 says `tidepool-testkit` is used only as a dev-dependency",
+                "cargobay-bench -> cargobay-testkit not allowed (build-dependency): the matrix \
+                 says `cargobay-testkit` is used only as a dev-dependency",
+                "cargobay-bench -> cargobay-testkit not allowed (normal dependency): the matrix \
+                 says `cargobay-testkit` is used only as a dev-dependency",
             ]
         );
     }
@@ -359,12 +359,12 @@ mod tests {
     fn all_crates_above_means_the_rows_above() {
         assert_eq!(
             violations(|packages| {
-                add(packages, "tidepool", "tidepool-text", Kind::Normal);
-                add(packages, "tidepool", "tidepool-bench", Kind::Normal);
+                add(packages, "cargobay", "cargobay-text", Kind::Normal);
+                add(packages, "cargobay", "cargobay-bench", Kind::Normal);
             }),
             [
-                "tidepool -> tidepool-bench not allowed (normal dependency): the matrix row for \
-              `tidepool` (docs/01-architecture.md:9) allows all crates above"
+                "cargobay -> cargobay-bench not allowed (normal dependency): the matrix row for \
+              `cargobay` (docs/01-architecture.md:9) allows all crates above"
             ]
         );
     }
@@ -373,13 +373,13 @@ mod tests {
     fn members_and_rows_must_match() {
         assert_eq!(
             violations(|packages| {
-                packages.retain(|package| package.name != "tidepool-sys");
-                packages.push(member("tidepool-net"));
+                packages.retain(|package| package.name != "cargobay-sys");
+                packages.push(member("cargobay-net"));
             }),
             [
-                "docs/01-architecture.md:6: the matrix has a row for `tidepool-sys`, which is not \
+                "docs/01-architecture.md:6: the matrix has a row for `cargobay-sys`, which is not \
                  a workspace member",
-                "workspace member `tidepool-net` has no row in the dependency matrix \
+                "workspace member `cargobay-net` has no row in the dependency matrix \
                  (docs/01-architecture.md)",
             ]
         );
@@ -391,11 +391,11 @@ mod tests {
         vendored.source = None;
         assert_eq!(
             violations(|packages| {
-                add(packages, "tidepool-bench", "left-pad", Kind::Normal);
+                add(packages, "cargobay-bench", "left-pad", Kind::Normal);
                 packages.push(vendored);
             }),
             [
-                "tidepool-bench -> left-pad not allowed (normal dependency): `left-pad` is a path \
+                "cargobay-bench -> left-pad not allowed (normal dependency): `left-pad` is a path \
               crate that is not a workspace member (crates/left-pad)"
             ]
         );
@@ -406,9 +406,9 @@ mod tests {
         // A vendored crate named like a member, in another directory.
         assert_eq!(
             violations(|packages| {
-                if let Some(text) = packages.iter_mut().find(|p| p.name == "tidepool-text") {
+                if let Some(text) = packages.iter_mut().find(|p| p.name == "cargobay-text") {
                     let mut dependency = member("x")
-                        .path_dep("tidepool-core", Kind::Normal)
+                        .path_dep("cargobay-core", Kind::Normal)
                         .dependencies
                         .remove(0);
                     dependency.path = Some(PathBuf::from(format!("{ROOT}/vendor/core")));
@@ -416,88 +416,88 @@ mod tests {
                 }
             }),
             [
-                "tidepool-text -> tidepool-core not allowed (normal dependency): `tidepool-core` \
+                "cargobay-text -> cargobay-core not allowed (normal dependency): `cargobay-core` \
                  is a path crate that is not a workspace member (vendor/core)"
             ]
         );
         // A path dependency cargo gives no directory for cannot be checked.
         assert_eq!(
             violations(|packages| {
-                add(packages, "tidepool-text", "tidepool-core", Kind::Normal);
-                if let Some(text) = packages.iter_mut().find(|p| p.name == "tidepool-text") {
+                add(packages, "cargobay-text", "cargobay-core", Kind::Normal);
+                if let Some(text) = packages.iter_mut().find(|p| p.name == "cargobay-text") {
                     text.dependencies[0].path = None;
                 }
             }),
             [
-                "tidepool-text -> tidepool-core not allowed (normal dependency): cargo reports no \
-                 directory for the path dependency `tidepool-core`, so it cannot be checked"
+                "cargobay-text -> cargobay-core not allowed (normal dependency): cargo reports no \
+                 directory for the path dependency `cargobay-core`, so it cannot be checked"
             ]
         );
     }
 
     #[test]
     fn a_path_crate_is_named_by_its_resolved_directory() {
-        // Cargo reports the directory through a link (`/link/tidepool` to
-        // `/work/tidepool`), or, on Windows, without the `\\?\` prefix
+        // Cargo reports the directory through a link (`/link/cargobay` to
+        // `/work/cargobay`), or, on Windows, without the `\\?\` prefix
         // that resolving adds: the message names the resolved directory,
         // relative to the resolved workspace root, either way.
         fn through_link(path: &Path) -> PathBuf {
-            match path.strip_prefix("/link/tidepool") {
+            match path.strip_prefix("/link/cargobay") {
                 Ok(rest) => Path::new(ROOT).join(rest),
                 Err(_) => path.to_path_buf(),
             }
         }
         let mut packages = all_members();
-        if let Some(text) = packages.iter_mut().find(|p| p.name == "tidepool-text") {
+        if let Some(text) = packages.iter_mut().find(|p| p.name == "cargobay-text") {
             let mut dependency = member("x")
-                .path_dep("tidepool-core", Kind::Normal)
+                .path_dep("cargobay-core", Kind::Normal)
                 .dependencies
                 .remove(0);
-            dependency.path = Some(PathBuf::from("/link/tidepool/vendor/tidepool-core"));
+            dependency.path = Some(PathBuf::from("/link/cargobay/vendor/cargobay-core"));
             text.dependencies.push(dependency);
         }
         let mut metadata = graph(packages);
-        metadata.workspace_root = PathBuf::from("/link/tidepool");
+        metadata.workspace_root = PathBuf::from("/link/cargobay");
         let matrix = matrix::parse(DOC).unwrap();
         assert_eq!(
             check(&metadata, &matrix, through_link).violations,
             [
-                "tidepool-text -> tidepool-core not allowed (normal dependency): `tidepool-core` \
-                 is a path crate that is not a workspace member (vendor/tidepool-core)"
+                "cargobay-text -> cargobay-core not allowed (normal dependency): `cargobay-core` \
+                 is a path crate that is not a workspace member (vendor/cargobay-core)"
             ]
         );
         // One outside the workspace root is shown whole.
         if let Some(text) = metadata
             .packages
             .iter_mut()
-            .find(|p| p.name == "tidepool-text")
+            .find(|p| p.name == "cargobay-text")
         {
-            text.dependencies[0].path = Some(PathBuf::from("/elsewhere/tidepool-core"));
+            text.dependencies[0].path = Some(PathBuf::from("/elsewhere/cargobay-core"));
         }
         assert_eq!(
             check(&metadata, &matrix, through_link).violations,
             [
-                "tidepool-text -> tidepool-core not allowed (normal dependency): `tidepool-core` \
-                 is a path crate that is not a workspace member (/elsewhere/tidepool-core)"
+                "cargobay-text -> cargobay-core not allowed (normal dependency): `cargobay-core` \
+                 is a path crate that is not a workspace member (/elsewhere/cargobay-core)"
             ]
         );
     }
 
     #[test]
     fn a_member_declared_as_a_registry_dependency_is_still_an_edge() {
-        // `tidepool-text = "0.1"` with `[patch.crates-io] tidepool-text =
+        // `cargobay-text = "0.1"` with `[patch.crates-io] cargobay-text =
         // { path = "crates/text" }`.
         assert_eq!(
             violations(|packages| {
                 if let Some(core) = packages.first_mut() {
                     core.dependencies = member("x")
-                        .registry_dep("tidepool-text", "^0.1")
+                        .registry_dep("cargobay-text", "^0.1")
                         .dependencies;
                 }
             }),
             [
-                "tidepool-core -> tidepool-text not allowed (normal dependency): the matrix row \
-                 for `tidepool-core` (docs/01-architecture.md:5) allows no workspace crate"
+                "cargobay-core -> cargobay-text not allowed (normal dependency): the matrix row \
+                 for `cargobay-core` (docs/01-architecture.md:5) allows no workspace crate"
             ]
         );
     }
@@ -512,7 +512,7 @@ mod tests {
                 // A package outside the workspace may depend on whatever
                 // it likes, and needs no row.
                 packages
-                    .push(third_party("left-pad", "1.0.3").path_dep("tidepool-text", Kind::Normal));
+                    .push(third_party("left-pad", "1.0.3").path_dep("cargobay-text", Kind::Normal));
             }),
             Vec::<String>::new()
         );
@@ -522,8 +522,8 @@ mod tests {
     fn the_same_edge_for_two_targets_is_reported_once() {
         assert_eq!(
             violations(|packages| {
-                add(packages, "tidepool-core", "tidepool-text", Kind::Normal);
-                add(packages, "tidepool-core", "tidepool-text", Kind::Normal);
+                add(packages, "cargobay-core", "cargobay-text", Kind::Normal);
+                add(packages, "cargobay-core", "cargobay-text", Kind::Normal);
             })
             .len(),
             1

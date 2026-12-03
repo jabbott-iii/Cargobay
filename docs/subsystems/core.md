@@ -1,4 +1,4 @@
-# Subsystem: `tidepool-core`
+# Subsystem: `cargobay-core`
 
 Foundation types used by every other crate. No `unsafe`, no OS calls, no
 dependencies. Much of it can be ported from Nadir's `nadir-core` (same
@@ -13,7 +13,7 @@ owner); port the code, don't depend on the crate.
 | `testing` | Property-test harness (`check`, `check_sized`), `assert_approx!`; `testing::fuzz`, the fuzzer behind each parser crate's fuzz targets (ADR-0027) |
 | `rng` | `Pcg32` (seedable), for tests and jitter in restart backoff |
 | `hash` | `fnv1a64`, a deterministic non-cryptographic hasher with `FastHashMap`/`FastHashSet`, `crc32` (IEEE), and `sha256` for download integrity only (ADR-0016) |
-| `cli` | Minimal argument parser (`--flag`, `--key value`, positional) for `tidepool`, `xtask` and `agents/` |
+| `cli` | Minimal argument parser (`--flag`, `--key value`, positional) for `cargobay`, `xtask` and `agents/` |
 | `civil` | UTC date/time from `SystemTime` for log, crash and session file names |
 | `input` | `Key` (physical keys), `Modifiers`, `MouseButton`, `InputEvent`, shared by `platform`, `ui`, `editor` and both frontends |
 | `geom` | `Point`, `Size`, `Rect` in logical units (`f32`) and device pixels (`i32`), scale conversion |
@@ -40,7 +40,7 @@ is the reference.
     as `\u{1b}`, trailing line breaks are dropped, and continuation lines
     are indented two spaces, so no message can drive a terminal or forge a
     record.
-  - Threading: stderr and the file are written by one `tidepool-log`
+  - Threading: stderr and the file are written by one `cargobay-log`
     thread through a bounded queue (`QUEUE_CAPACITY` lines,
     `QUEUE_MAX_BYTES`), each line to the file first. When it is full, lines
     are dropped and counted (`dropped_lines`), never waited for; the ring
@@ -58,10 +58,10 @@ is the reference.
     marker (`"E"`, `"ACT"`) withholds every line in which anything is
     redacted. The registry's `Debug` never shows values. Redacting command
     lines (`SecretArg`, `SecretEnv`) belongs to `toolchain`, not here.
-- `testing`: `check`, `check_sized`, `SEED_VAR` (`TIDEPOOL_SEED`),
-  `DEFAULT_SEED` (ASCII `"TIDEPOOL"`), `MAX_SIZE` (100), `assert_approx!`
+- `testing`: `check`, `check_sized`, `SEED_VAR` (`CARGOBAY_SEED`),
+  `DEFAULT_SEED` (ASCII `"CARGOBAY"`), `MAX_SIZE` (100), `assert_approx!`
   with the `Approx` trait. A failure report ends with
-  `to reproduce: TIDEPOOL_SEED=0x… cargo test -p <package> <test path>`.
+  `to reproduce: CARGOBAY_SEED=0x… cargo test -p <package> <test path>`.
 - `testing::fuzz` (M1.6, ADR-0027): `Target::{new, seeds_in, dictionary,
   memory_cap, reserved_cap, name, corpus, crashes, run, run_with}`;
   `Config::from_env`; `Outcome::{is_clean, hung, summary, assert_clean}`
@@ -71,8 +71,8 @@ is the reference.
   `Range`) and `earlier`; `Kind::file_prefix`, `Slowest`, `Memory`, `Skip`,
   `Stop::{code, describe}`; `FuzzError`; `keep_died`, returning
   `Option<Kept>` (`New` or `Existing`, `Kept::path`). Constants: `SECS_VAR`
-  (`TIDEPOOL_FUZZ_SECS`), `SEED_VAR` (`TIDEPOOL_FUZZ_SEED`), `REPLAY_VAR`
-  (`TIDEPOOL_FUZZ_REPLAY`), `LAST_INPUT`, `DIED_PREFIX`, `RESULT_PREFIX`,
+  (`CARGOBAY_FUZZ_SECS`), `SEED_VAR` (`CARGOBAY_FUZZ_SEED`), `REPLAY_VAR`
+  (`CARGOBAY_FUZZ_REPLAY`), `LAST_INPUT`, `DIED_PREFIX`, `RESULT_PREFIX`,
   `HANG_LIMIT` (5 s), `STACK_SIZE` (2 MiB), `MAX_LEN` (64 KiB),
   `MAX_SEED_BYTES` (1 MiB), `DEFAULT_MEMORY_CAP` (64 MiB),
   `DEFAULT_RESERVED_CAP` (256 MiB). Its rustdoc is the reference, and

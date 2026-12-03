@@ -22,13 +22,13 @@
 //! 2. The snapshot's text, with nodes of `Role::None` transparent and
 //!    hidden ones left out.
 
-use tidepool_core::geom::Size;
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_ui::a11y::{Role, Semantics};
-use tidepool_ui::layout::Style;
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::{Node, NodeId, Tree, UiError};
+use cargobay_core::geom::Size;
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_ui::a11y::{Role, Semantics};
+use cargobay_ui::layout::Style;
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::{Node, NodeId, Tree, UiError};
 
 const ROLES: [Role; 6] = [
     Role::None,
@@ -304,7 +304,7 @@ fn refused_operations_change_nothing() {
 fn the_snapshot_reads_as_text() {
     let mut tree = Tree::new();
     let root = tree.root();
-    tree.set_semantics(root, Semantics::new(Role::Window, "Tidepool"))
+    tree.set_semantics(root, Semantics::new(Role::Window, "Cargobay"))
         .expect("the root");
     let explorer = tree
         .insert(
@@ -358,7 +358,7 @@ fn the_snapshot_reads_as_text() {
     let snapshot = tree.accessibility();
     assert_eq!(
         snapshot.to_string(),
-        "window \"Tidepool\"\n\
+        "window \"Cargobay\"\n\
          \x20 pane \"Explorer\"\n\
          \x20   tree item \"src\" focusable focused selected expanded\n\
          \x20     tree item \"lib\" collapsed\n\

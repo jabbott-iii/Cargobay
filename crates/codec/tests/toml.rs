@@ -61,7 +61,7 @@
 //! what differed.
 //!
 //! The property tests print their seed and a command to rerun them if they
-//! fail; set `TIDEPOOL_SEED` to run them with another seed. Real fuzzing
+//! fail; set `CARGOBAY_SEED` to run them with another seed. Real fuzzing
 //! arrives with `xtask fuzz-smoke` (roadmap M1.6).
 //!
 //! The document model ([`toml::Document`], M1.5) is checked on the same
@@ -79,14 +79,14 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
-use tidepool_codec::json::{self, Dialect};
-use tidepool_codec::toml::{
+use cargobay_codec::json::{self, Dialect};
+use cargobay_codec::toml::{
     self, Array, Datetime, Document, EditErrorKind, ErrorKind, Offset, Step, Table, TableKind,
     Value, ValueKind,
 };
-use tidepool_codec::{CodecError, Limits};
-use tidepool_core::Pcg32;
-use tidepool_core::testing::{check, check_sized};
+use cargobay_codec::{CodecError, Limits};
+use cargobay_core::Pcg32;
+use cargobay_core::testing::{check, check_sized};
 
 /// Where the vendored cases are.
 fn suite() -> PathBuf {
@@ -895,8 +895,8 @@ fn seed_documents() -> Vec<Vec<u8>> {
         .map(|name| read(name, "toml"))
         .collect();
     seeds.push(
-        b"[package]\nname = \"tidepool\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
-          [dependencies]\ntidepool-core = { path = \"../core\" }\n\n[lints]\nworkspace = true\n"
+        b"[package]\nname = \"cargobay\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+          [dependencies]\ncargobay-core = { path = \"../core\" }\n\n[lints]\nworkspace = true\n"
             .to_vec(),
     );
     seeds.push(

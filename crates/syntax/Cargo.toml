@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-syntax"
+name = "cargobay-syntax"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

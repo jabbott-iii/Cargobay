@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The golden scenes of `ui`'s draw lists, painted by `tidepool-gui`
+//! The golden scenes of `ui`'s draw lists, painted by `cargobay-gui`
 //! (ADR-0044, ADR-0048, `docs/04-quality.md` → "Golden frames"): one test
 //! per scene, named after it, for each draw command, clips and layers
 //! included, at scale 1 and 2, and a mix of them at 1.5; in
@@ -42,16 +42,16 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{DeviceSize, Point, Rect, Scale, Size};
-use tidepool_font::outline::OutlinePoint;
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::{Icon, Painter};
-use tidepool_ui::draw::{Command, Corners, DrawList, IconId, ImageId, PaintContext};
-use tidepool_ui::layout::Style;
-use tidepool_ui::metrics::{Family, TextStyle, Weight};
-use tidepool_ui::theme::{Theme, Token};
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{DeviceSize, Point, Rect, Scale, Size};
+use cargobay_font::outline::OutlinePoint;
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::{Icon, Painter};
+use cargobay_ui::draw::{Command, Corners, DrawList, IconId, ImageId, PaintContext};
+use cargobay_ui::layout::Style;
+use cargobay_ui::metrics::{Family, TextStyle, Weight};
+use cargobay_ui::theme::{Theme, Token};
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 // The controls' scenes (M3.6), the components' (M3.7) and the overlays'
 // (M3.3), in modules of this target, so that `cargo xtask golden` runs
@@ -61,7 +61,7 @@ mod controls;
 mod overlays;
 
 /// Names the directory the scenes write to.
-const DIR_VAR: &str = "TIDEPOOL_GOLDEN_DIR";
+const DIR_VAR: &str = "CARGOBAY_GOLDEN_DIR";
 
 /// The size of every scene but the text's, in logical units.
 const SIZE: Size = Size::new(160.0, 96.0);
@@ -79,7 +79,7 @@ impl Widget for Raw {
 
 /// A token's color in the bundled theme.
 fn token(token: Token) -> Color {
-    Theme::tidepool_dark().color(token)
+    Theme::cargobay_dark().color(token)
 }
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
@@ -205,10 +205,10 @@ fn painter() -> Painter {
 
 fn fill_pixel(image: &mut Framebuffer, x: i32, y: i32, color: Color) {
     let clip = image.bounds();
-    tidepool_gfx::raster::fill_rect(
+    cargobay_gfx::raster::fill_rect(
         image,
         clip,
-        tidepool_core::geom::DeviceRect::new(x, y, 1, 1),
+        cargobay_core::geom::DeviceRect::new(x, y, 1, 1),
         color.premultiply(),
     );
 }
@@ -569,7 +569,7 @@ fn texts() -> Vec<Command> {
         ),
         text(
             (200.0, 60.0),
-            "TIDEPOOL",
+            "CARGOBAY",
             ui(15.0).weight(Weight::SemiBold).letter_spacing(0.28),
             Token::TealHi,
         ),

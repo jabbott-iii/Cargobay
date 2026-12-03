@@ -38,8 +38,8 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
 
-use tidepool_core::CoreError;
-use tidepool_core::cli::Args;
+use cargobay_core::CoreError;
+use cargobay_core::cli::Args;
 
 use crate::BenchError;
 use crate::baseline::{Baseline, Entry, Facts, Machine};

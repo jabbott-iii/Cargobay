@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-toolchain"
+name = "cargobay-toolchain"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

@@ -15,7 +15,7 @@
 //! The golden scenes of the shell (M3.4, ADR-0060) and of the editor view
 //! (M4.1, ADR-0063), as ADR-0044 and `docs/04-quality.md` → "Golden
 //! frames" describe them: `editor`'s widgets in a `ui` tree, painted by
-//! `tidepool-gui`'s [`Painter`]. One test per scene, named after it.
+//! `cargobay-gui`'s [`Painter`]. One test per scene, named after it.
 //!
 //! - **The shell** (`shell_*`), over jabbott.dev's backdrop, as the window
 //!   shows it, with the activity bar's icons registered as the binary
@@ -40,30 +40,30 @@
 //! file with `tests/golden/<scene>.qoi`, exactly. Unset, as in `cargo
 //! test`, the scenes paint and write nothing. The PAM file holds the
 //! framebuffer's premultiplied bytes in RGBA order, rows from the top, as
-//! `tidepool-gui`'s scenes write it.
+//! `cargobay-gui`'s scenes write it.
 
 use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use tidepool_core::geom::{DevicePoint, DeviceSize, Point, Scale, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, ScrollDelta};
-use tidepool_editor::shell::{Panels, Shell, View};
-use tidepool_editor::view::{CUT_MARKER, EditorView, MAX_LINE_BYTES};
-use tidepool_gfx::backdrop::{Backdrop, BackdropStyle};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::{Icon, Painter, icons};
-use tidepool_text::{Cursor, Rope, Selection};
-use tidepool_ui::Tree;
-use tidepool_ui::draw::Command;
-use tidepool_ui::layout::Axis;
-use tidepool_ui::metrics::TextMetrics;
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::ScrollBar;
+use cargobay_core::geom::{DevicePoint, DeviceSize, Point, Scale, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, ScrollDelta};
+use cargobay_editor::shell::{Panels, Shell, View};
+use cargobay_editor::view::{CUT_MARKER, EditorView, MAX_LINE_BYTES};
+use cargobay_gfx::backdrop::{Backdrop, BackdropStyle};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::{Icon, Painter, icons};
+use cargobay_text::{Cursor, Rope, Selection};
+use cargobay_ui::Tree;
+use cargobay_ui::draw::Command;
+use cargobay_ui::layout::Axis;
+use cargobay_ui::metrics::TextMetrics;
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::ScrollBar;
 
 /// Names the directory the scenes write to; `cargo xtask golden` sets it.
-const DIR_VAR: &str = "TIDEPOOL_GOLDEN_DIR";
+const DIR_VAR: &str = "CARGOBAY_GOLDEN_DIR";
 
 /// The outline `view`'s button shows, as the binary registers it.
 fn icon(view: View) -> Icon {

@@ -15,8 +15,8 @@
 //! A small property-test harness: [`check`], [`check_sized`] and
 //! [`assert_approx!`](crate::assert_approx).
 //!
-//! Ported from nadir-core `testing.rs`. Adapted for Tidepool: the seed
-//! variable is `TIDEPOOL_SEED`, the failure report ends with the exact
+//! Ported from nadir-core `testing.rs`. Adapted for Cargobay: the seed
+//! variable is `CARGOBAY_SEED`, the failure report ends with the exact
 //! command that reproduces it, the explicit-seed runners are exposed for
 //! the harness's own tests, and `assert_approx!` is new.
 //!
@@ -24,7 +24,7 @@
 //! checks that a property holds for each one:
 //!
 //! ```
-//! use tidepool_core::testing::check;
+//! use cargobay_core::testing::check;
 //!
 //! check(
 //!     "addition commutes",
@@ -35,7 +35,7 @@
 //! ```
 //!
 //! Runs are reproducible. The seed is [`DEFAULT_SEED`] unless the
-//! [`SEED_VAR`] environment variable (`TIDEPOOL_SEED`) is set. A failure
+//! [`SEED_VAR`] environment variable (`CARGOBAY_SEED`) is set. A failure
 //! panics with the seed, the case number, the (smallest) failing input and
 //! the property's message, and ends with the command to run it again:
 //!
@@ -43,7 +43,7 @@
 //! property `rope matches model` failed at case 17 of 500 (seed 0x544944455…)
 //!   error: …
 //!   input: …
-//!   to reproduce: TIDEPOOL_SEED=0x5449444550… cargo test -p tidepool-text rope::tests::matches_model
+//!   to reproduce: CARGOBAY_SEED=0x5449444550… cargo test -p cargobay-text rope::tests::matches_model
 //! ```
 //!
 //! The package comes from `CARGO_PKG_NAME`, which `cargo test` sets for the
@@ -62,11 +62,11 @@ pub mod fuzz;
 
 /// The environment variable that overrides the seed: a `u64`, in decimal or
 /// in hex with a `0x` prefix.
-pub const SEED_VAR: &str = "TIDEPOOL_SEED";
+pub const SEED_VAR: &str = "CARGOBAY_SEED";
 
 /// The seed used when [`SEED_VAR`] is not set, so that ordinary test runs
-/// are reproducible. It is `"TIDEPOOL"` in ASCII.
-pub const DEFAULT_SEED: u64 = 0x5449_4445_504f_4f4c;
+/// are reproducible. It is `"CARGOBAY"` in ASCII.
+pub const DEFAULT_SEED: u64 = 0x4341_5247_4f42_4159;
 
 /// The largest size [`check_sized`] passes to a generator.
 pub const MAX_SIZE: u32 = 100;
@@ -80,7 +80,7 @@ pub const MAX_SIZE: u32 = 100;
 /// # Panics
 ///
 /// Panics on the first failing case, with the seed, case number, input and
-/// the command that reproduces it. Also panics if `TIDEPOOL_SEED` is set but
+/// the command that reproduces it. Also panics if `CARGOBAY_SEED` is set but
 /// is not a `u64`.
 #[track_caller]
 pub fn check<T: Debug>(
@@ -209,7 +209,7 @@ impl Approx for f64 {
 /// message in `format!` syntax may follow the tolerance.
 ///
 /// ```
-/// use tidepool_core::assert_approx;
+/// use cargobay_core::assert_approx;
 ///
 /// assert_approx!(0.1f32 + 0.2, 0.3);
 /// assert_approx!(1.0f64, 1.05, 0.1);
@@ -528,7 +528,7 @@ mod tests {
             seed: SEED,
             cases,
             reproduce: Reproduce {
-                package: "tidepool-example".to_string(),
+                package: "cargobay-example".to_string(),
                 filter: "example::tests::it_works".to_string(),
             },
         }
@@ -580,8 +580,8 @@ mod tests {
     }
 
     #[test]
-    fn the_default_seed_spells_tidepool() {
-        assert_eq!(DEFAULT_SEED.to_be_bytes(), *b"TIDEPOOL");
+    fn the_default_seed_spells_cargobay() {
+        assert_eq!(DEFAULT_SEED.to_be_bytes(), *b"CARGOBAY");
     }
 
     #[test]
@@ -628,16 +628,16 @@ mod tests {
     }
 
     /// Acceptance: a failing `check` prints a reproducible seed. The panic
-    /// message, which libtest prints, carries the `TIDEPOOL_SEED=0x…`
+    /// message, which libtest prints, carries the `CARGOBAY_SEED=0x…`
     /// command.
     #[test]
-    #[should_panic(expected = "TIDEPOOL_SEED=0x")]
+    #[should_panic(expected = "CARGOBAY_SEED=0x")]
     fn a_failing_check_prints_the_seed() {
         check("below 900", 500, up_to_1000, below_900);
     }
 
     #[test]
-    #[should_panic(expected = "TIDEPOOL_SEED=0x")]
+    #[should_panic(expected = "CARGOBAY_SEED=0x")]
     fn a_failing_check_sized_prints_the_seed() {
         check_sized("short lists", 50, numbers, shorter_than_5());
     }
@@ -680,19 +680,19 @@ mod tests {
         }));
         // Worked out here rather than with the harness's own functions, so
         // that a fault in how `check` picks its seed shows up. Run the
-        // tests with `TIDEPOOL_SEED` set as well to exercise that path.
-        let seed = match std::env::var("TIDEPOOL_SEED") {
+        // tests with `CARGOBAY_SEED` set as well to exercise that path.
+        let seed = match std::env::var("CARGOBAY_SEED") {
             Ok(text) => {
                 let text = text.trim();
                 match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
                     Some(hex) => u64::from_str_radix(hex, 16),
                     None => text.parse(),
                 }
-                .expect("TIDEPOOL_SEED is a u64")
+                .expect("CARGOBAY_SEED is a u64")
             }
-            Err(_) => 0x5449_4445_504f_4f4c,
+            Err(_) => 0x4341_5247_4f42_4159,
         };
-        let tail = format!("  to reproduce: TIDEPOOL_SEED=0x{seed:016x} cargo test -p ");
+        let tail = format!("  to reproduce: CARGOBAY_SEED=0x{seed:016x} cargo test -p ");
         assert!(text.contains(&tail), "{text}");
         // libtest names the thread after the test, so the filter is this
         // test's path.
@@ -736,7 +736,7 @@ mod tests {
                 "property `below 900` failed at case {case} of 500 (seed 0x123456789abcdef0)\n  \
                  error: {input} is not below 900\n  \
                  input: {input}\n  \
-                 to reproduce: TIDEPOOL_SEED=0x123456789abcdef0 cargo test -p tidepool-example \
+                 to reproduce: CARGOBAY_SEED=0x123456789abcdef0 cargo test -p cargobay-example \
                  example::tests::it_works"
             )
         );
@@ -956,20 +956,20 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "TIDEPOOL_SEED must be a u64")]
+    #[should_panic(expected = "CARGOBAY_SEED must be a u64")]
     fn a_malformed_seed_variable_is_an_error() {
         seed_from(Ok("0xnope".to_string()));
     }
 
     #[test]
-    #[should_panic(expected = "TIDEPOOL_SEED is not valid Unicode")]
+    #[should_panic(expected = "CARGOBAY_SEED is not valid Unicode")]
     fn a_seed_variable_that_is_not_unicode_is_an_error() {
         seed_from(Err(std::env::VarError::NotUnicode(
             std::ffi::OsString::from("seed"),
         )));
     }
 
-    /// Acceptance, the other half: setting `TIDEPOOL_SEED` to the text a
+    /// Acceptance, the other half: setting `CARGOBAY_SEED` to the text a
     /// failure prints selects the seed of that failure, and so reproduces
     /// it. The seed here is not the default, so a harness that ignored the
     /// printed value would fail.
@@ -980,7 +980,7 @@ mod tests {
                 __check_with_seed(seed, "below 900", 500, up_to_1000, below_900)
             }));
             let printed = first
-                .rsplit_once("TIDEPOOL_SEED=")
+                .rsplit_once("CARGOBAY_SEED=")
                 .and_then(|(_, after)| after.split(' ').next())
                 .expect("the report prints the seed");
             let chosen = seed_from(Ok(printed.to_string()));
@@ -999,7 +999,7 @@ mod tests {
         assert_eq!(parse_seed(" 42\n"), Some(42));
         assert_eq!(parse_seed("0xff"), Some(255));
         assert_eq!(parse_seed("0XFF"), Some(255));
-        assert_eq!(parse_seed("0x54494445504f4f4c"), Some(DEFAULT_SEED));
+        assert_eq!(parse_seed("0x434152474f424159"), Some(DEFAULT_SEED));
         assert_eq!(parse_seed("18446744073709551615"), Some(u64::MAX));
         assert_eq!(parse_seed("0xffffffffffffffff"), Some(u64::MAX));
         for bad in [
@@ -1025,7 +1025,7 @@ mod tests {
         .unsized_cases(&up_to_1000, &below_900)
         .expect_err("fails");
         let text = failure.to_string();
-        assert!(text.contains("TIDEPOOL_SEED=0x00000000000000ab "), "{text}");
+        assert!(text.contains("CARGOBAY_SEED=0x00000000000000ab "), "{text}");
         assert_eq!(printed_seed(&text), 0xab);
     }
 

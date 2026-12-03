@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! JSON-RPC transport, and LSP, DAP and TAP messages.
+//! JSON-RPC transport, and LSP, DAP and CAP messages.
 //!
 //! Specification: `docs/subsystems/languages.md`.
 

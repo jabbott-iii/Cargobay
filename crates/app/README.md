@@ -1,9 +1,9 @@
-# tidepool
+# cargobay
 
-The Tidepool binary: the event-driven main loop, the wiring between `editor`
+The Cargobay binary: the event-driven main loop, the wiring between `editor`
 and the frontends, startup, settings loading and crash handling.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool) as the
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay) as the
 program itself: it may use every crate above it, and no crate uses it.
 
 Layer 5, the application. It may use all crates above, as its row of the
@@ -26,18 +26,18 @@ Built, with the roadmap task that built it:
 - the event-driven main loop: it waits on the window until something
   happens or the earliest deadline passes, hands each input event to the
   `ui` tree first, stops at a close request, and presents only what
-  changed, so an idle Tidepool uses no processor; the first frame's lines
-  are a `ui` tree that `tidepool-gui` paints, and the backdrop is built
+  changed, so an idle Cargobay uses no processor; the first frame's lines
+  are a `ui` tree that `cargobay-gui` paints, and the backdrop is built
   off the main thread — M3.8 (ADR-0012, ADR-0059).
-- the shell: the window shows `tidepool-editor`'s shell, its activity
-  bar's six icons registered from `tidepool-gui`'s, with the shell's
+- the shell: the window shows `cargobay-editor`'s shell, its activity
+  bar's six icons registered from `cargobay-gui`'s, with the shell's
   tooltip timer among the loop's deadlines; and the settings, read once at
   startup, read-only: `[ui] side_panel` and `bottom_panel` in
   `settings.toml` in the user's config folder say which panels show, a
   bad value falling back to its default with a warning in the log; and
   the shell's golden scenes, `tests/golden.rs` — M3.4 (ADR-0060).
 - the editor view's golden scenes, in the same `tests/golden.rs`:
-  `tidepool-editor`'s view alone, painted by `tidepool-gui`'s painter
+  `cargobay-editor`'s view alone, painted by `cargobay-gui`'s painter
   and checked to paint the same pixels over any base. They show a
   Rust-like text with tab-indented lines, hidden characters' markers, a
   selection over two lines and a second caret at 800 × 480, with soft
@@ -47,11 +47,11 @@ Built, with the roadmap task that built it:
   M4.1 (ADR-0063).
 - the user's keymap: `[keymap.<mode>]` in `settings.toml`, read once at
   startup, read-only, with the file's 1 MiB limit, is the user's layer
-  over `tidepool-editor`'s default keymap, which the shell's keys go
+  over `cargobay-editor`'s default keymap, which the shell's keys go
   through; each conflict or error the reading finds is logged as a
   warning, and each override at info, naming the file, the first 64 of
   them and then how many more there were — M4.6 (ADR-0064).
-- the settings read through `tidepool-workspace`'s `settings`: the
+- the settings read through `cargobay-workspace`'s `settings`: the
   binary declares its two panel settings and the keymap's table, and
   reads the user's `settings.toml` as that crate reads it, still once at
   startup and writing nothing back; a file with a `version` other than 1
@@ -72,15 +72,15 @@ Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 ## Usage
 
 ```bash
-cargo tp
-cargo tp -- --print-startup-time
+cargo cb
+cargo cb -- --print-startup-time
 ```
 
-`cargo tp` builds and runs the binary, which opens a window on Linux and
+`cargo cb` builds and runs the binary, which opens a window on Linux and
 shows the shell until you close it: Ctrl+Shift+P or F1 opens the command
 palette, and Ctrl+B and Ctrl+J toggle the side and bottom panels. Two
-settings, in `~/.config/tidepool/settings.toml` on Linux (or
-`$XDG_CONFIG_HOME/tidepool/settings.toml`), say which panels show at
+settings, in `~/.config/cargobay/settings.toml` on Linux (or
+`$XDG_CONFIG_HOME/cargobay/settings.toml`), say which panels show at
 start:
 
 ```toml
@@ -91,7 +91,7 @@ bottom_panel = false
 
 The same file's `[keymap.<mode>]` tables bind keys to commands over the
 default keymap, whose one mode is `insert`, in `ctrl+shift+p` notation;
-an empty string unbinds a default's keys (`tidepool-editor`'s
+an empty string unbinds a default's keys (`cargobay-editor`'s
 `keymap` rustdoc gives the rules):
 
 ```toml
@@ -104,9 +104,9 @@ an empty string unbinds a default's keys (`tidepool-editor`'s
  With `--print-startup-time` it
 also prints a line such as `first frame: 131.5 ms`, the time from the
 start of `main` to the return of the first present; the budget is
-300 ms on the reference machine (`docs/00-overview.md`). `cargo tp` is a
+300 ms on the reference machine (`docs/00-overview.md`). `cargo cb` is a
 dev build, with `gfx` and `font` optimized (ADR-0045). Elsewhere than
-Linux it fails, as there is no window there yet. `cargo tp -- --tui`
+Linux it fails, as there is no window there yet. `cargo cb -- --tui`
 starts the terminal UI from M7.1.
 
 ## Documentation
@@ -123,7 +123,7 @@ starts the terminal UI from M7.1.
   ADR-0064 (keymaps as TOML layers, the user's in `settings.toml`, whose
   problems it logs); ADR-0067 (settings read through
   `workspace::settings`).
-- API reference: `cargo doc -p tidepool --open`
+- API reference: `cargo doc -p cargobay --open`
 
 ## Rules
 
@@ -136,10 +136,10 @@ starts the terminal UI from M7.1.
 ## Checks
 
 ```bash
-cargo test -p tidepool
-TIDEPOOL_IT_X11=1 xvfb-run -a cargo test -p tidepool
+cargo test -p cargobay
+CARGOBAY_IT_X11=1 xvfb-run -a cargo test -p cargobay
 cargo xtask golden
-cargo tp -- --print-startup-time
+cargo cb -- --print-startup-time
 ```
 
 The tests check the command line, the startup line, that the loop hands
@@ -155,7 +155,7 @@ arguments it refuses, which opens no window. Its `golden` target paints
 the shell's and the editor view's scenes, which `cargo xtask golden`
 compares. The second command also runs the window test, under Xvfb
 (ADR-0041): the binary reaches its first frame, then uses no processor
-time over an idle second, read from `/proc`; without `TIDEPOOL_IT_X11=1`
+time over an idle second, read from `/proc`; without `CARGOBAY_IT_X11=1`
 it prints `SKIPPED:`. The third draws and compares the golden scenes,
 the shell's and the editor view's among them. The fourth opens the
 window on your display: its line must stay within the budget, a resize

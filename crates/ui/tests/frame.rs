@@ -18,13 +18,13 @@
 //! enablement changes, balancing a fragment's pushes, dropping commands
 //! with NaN geometry, and merging damage.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Modifiers, ScrollDelta};
-use tidepool_ui::draw::{Command, DrawList, MAX_DAMAGE_RECTS, PaintContext};
-use tidepool_ui::layout::{Length, Style};
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Modifiers, ScrollDelta};
+use cargobay_ui::draw::{Command, DrawList, MAX_DAMAGE_RECTS, PaintContext};
+use cargobay_ui::layout::{Length, Style};
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const WINDOW: Size = Size::new(200.0, 200.0);

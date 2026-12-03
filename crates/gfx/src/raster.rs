@@ -16,7 +16,7 @@
 //! hairlines, borders, bracket corners, anti-aliased polygons and lines,
 //! cut-corner rects and pills.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! Every function composites its color source-over and touches only the
 //! pixels inside `clip` and the framebuffer's bounds. The ones that take
@@ -82,8 +82,8 @@
 //! exact in IEEE 754, in a fixed order, so the coverage is the same on
 //! every CPU. It becomes a byte as `floor(coverage × 255 + 0.5)`.
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DevicePoint, DeviceRect};
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DevicePoint, DeviceRect};
 
 use crate::blend::{blend_pixel, fill_span, scale};
 use crate::clip::Edges;

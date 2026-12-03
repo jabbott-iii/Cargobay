@@ -22,8 +22,8 @@
 #   using the peeled `^{}` SHA when the tag is annotated.
 # - No toolchain action: the hosted runners ship rustup, and
 #   `rust-toolchain.toml` selects the pinned toolchain and its components.
-# - On Linux the gate runs under `xvfb-run -a` with `TIDEPOOL_IT_X11=1`, so
-#   tidepool-platform's window tests run, on the runner image's own xvfb,
+# - On Linux the gate runs under `xvfb-run -a` with `CARGOBAY_IT_X11=1`, so
+#   cargobay-platform's window tests run, on the runner image's own xvfb,
 #   which brings xauth and libX11; nothing is installed (ADR-0041).
 # - On Linux, after the gate, `cargo xtask fuzz-smoke --secs 30` fuzzes each
 #   target for 30 s (docs/04-quality.md -> "Fuzz smoke", ADR-0027).
@@ -131,7 +131,7 @@ jobs:
           exec 2>&1
           echo "::stop-commands::${token}"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci
+            CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci
           else
             cargo xtask ci
           fi

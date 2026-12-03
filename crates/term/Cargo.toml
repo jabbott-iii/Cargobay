@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-term"
+name = "cargobay-term"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

@@ -1,12 +1,12 @@
-# tidepool-mobile
+# cargobay-mobile
 
 Building, signing, verifying and installing Android and iOS apps, always
 through the platforms' official tools, and an inspector for APK, AAB and IPA
 files.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `editor`'s mobile panels use it; it drives the official tools through
-`tidepool-toolchain`.
+`cargobay-toolchain`.
 
 Layer 3, language and tool features. It may use `core`, `codec` and
 `toolchain`, as its row of the dependency matrix in
@@ -40,7 +40,7 @@ Nothing to use yet: `inspect` lands in M10.2.
 - Design: [`docs/subsystems/mobile.md`](../../docs/subsystems/mobile.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0007
   (signing is delegated, Proposed); ADR-0008 (iOS on macOS, Proposed).
-- API reference: `cargo doc -p tidepool-mobile --open`
+- API reference: `cargo doc -p cargobay-mobile --open`
 
 ## Rules
 
@@ -56,7 +56,7 @@ Nothing to use yet: `inspect` lands in M10.2.
 ## Checks
 
 ```bash
-cargo test -p tidepool-mobile
+cargo test -p cargobay-mobile
 ```
 
 `cargo xtask ci` runs the whole gate.

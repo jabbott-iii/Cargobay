@@ -1,13 +1,13 @@
-# tidepool-toolchain
+# cargobay-toolchain
 
 The one crate that finds, installs, updates and starts outside programs:
 tool descriptors, detection, consented install plans, SHA-256-checked
 downloads through `curl`, process supervision and secrets that never reach a
 command line or a log.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `lang`, `vcs`, `agent` and `mobile` start every outside program through it
-(`AGENTS.md` rule 2); it reaches the OS through `tidepool-platform`.
+(`AGENTS.md` rule 2); it reaches the OS through `cargobay-platform`.
 
 Layer 2, services. It may use `core`, `platform` and `codec`, as its row of
 the dependency matrix in
@@ -48,7 +48,7 @@ Nothing to use yet: `descriptor`, `detect` and `registry` land in M5.1.
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0002
   (managed tools); ADR-0016 (download checksums); ADR-0017 (only `xtask`
   runs `cargo` outside this crate).
-- API reference: `cargo doc -p tidepool-toolchain --open`
+- API reference: `cargo doc -p cargobay-toolchain --open`
 
 ## Rules
 
@@ -65,7 +65,7 @@ Nothing to use yet: `descriptor`, `detect` and `registry` land in M5.1.
 ## Checks
 
 ```bash
-cargo test -p tidepool-toolchain
+cargo test -p cargobay-toolchain
 cargo xtask tools    # from M5.1
 ```
 

@@ -28,18 +28,18 @@
 //! fixed text. Each cell is painted by [`Painter`] over the theme's `bg`
 //! and copied into the scene, which is written as the other scenes are.
 
-use tidepool_core::geom::{DevicePoint, DeviceSize, Point, Rect, Scale, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::Painter;
-use tidepool_ui::draw::{DrawList, PaintContext};
-use tidepool_ui::layout::{Axis, Insets, Length, Style};
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{
+use cargobay_core::geom::{DevicePoint, DeviceSize, Point, Rect, Scale, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::Painter;
+use cargobay_ui::draw::{DrawList, PaintContext};
+use cargobay_ui::layout::{Axis, Insets, Length, Style};
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{
     self, Button, ButtonKind, Card, CodeBlock, CodeSpan, Collection, Column, Control, Row,
     Splitter, Tab, TabKind, TabStrip,
 };
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 use super::{painter, save, token};
 
@@ -172,7 +172,7 @@ fn grid(name: &str, size: Size, factor: f32, rows: &[Build], columns: &[Act]) {
         for (column, &act) in columns.iter().enumerate() {
             let painted = cell(size, factor, build, act);
             let at = DevicePoint::new(cell_width * column as i32, cell_height * row as i32);
-            tidepool_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
+            cargobay_gfx::image::copy(&mut scene, bounds, &painted.view(), at);
         }
     }
     save(name, &scene);

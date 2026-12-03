@@ -1,4 +1,4 @@
-# tidepool-text
+# cargobay-text
 
 The text engine every buffer is built on: a persistent rope, positions and
 their conversions (UTF-16 included), extended grapheme clusters,
@@ -6,13 +6,13 @@ multi-cursor selections, canonical change sets, the undo tree, lossless
 decoding of UTF-8 and UTF-16, and loading and atomic saving of text files.
 Positions are byte offsets, and a bad position is an error, never a panic.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), an IDE
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), an IDE
 for Linux, macOS and Windows, written in Rust with no third-party crates.
 Its library uses no other crate (its tests use `core`'s harness).
-`tidepool-bench` measures it, and saves its baseline with `file::save`;
-`tidepool-ui`'s text input and search field move and delete by its
+`cargobay-bench` measures it, and saves its baseline with `file::save`;
+`cargobay-ui`'s text input and search field move and delete by its
 grapheme cluster boundaries (`pos::grapheme`, M3.6, ADR-0049);
-`tidepool-editor`'s editor view shows its ropes and selections (M4.1),
+`cargobay-editor`'s editor view shows its ropes and selections (M4.1),
 and its editing commands edit through `Transaction::change_each` and
 `History` (M4.2, ADR-0065); `syntax`, `workspace`, `lang`, `vcs` and
 `agent` may build their buffers, edits and saves on it, as their rows of
@@ -67,7 +67,7 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-text = { path = "../text" }
+cargobay-text = { path = "../text" }
 ```
 
 Edit through the buffer's `History`, which every edit goes through
@@ -77,7 +77,7 @@ the text and the carets it was made from, and redo brings the edit back:
 ```rust
 use std::time::Instant;
 
-use tidepool_text::{Cursor, Group, History, Place, Rope, Selection, TextError, Transaction};
+use cargobay_text::{Cursor, Group, History, Place, Rope, Selection, TextError, Transaction};
 
 fn main() -> Result<(), TextError> {
     let mut text = Rope::from("one\ntwo\n");
@@ -108,7 +108,7 @@ exactly; CR LF is one line break; a position inside a character is an
 error; and cursor motion goes by grapheme cluster:
 
 ```rust
-use tidepool_text::{LineCol, Rope, TextError, Unit};
+use cargobay_text::{LineCol, Rope, TextError, Unit};
 
 fn main() -> Result<(), TextError> {
     let text = Rope::from("let s = \"é😀\";\r\nok\n");
@@ -144,8 +144,8 @@ bytes. Bytes that are not text become U+FFFD and make the text read-only,
 but are kept, so nothing is ever rewritten:
 
 ```rust
-use tidepool_text::encoding::{self, Decoder};
-use tidepool_text::{Encoding, Format};
+use cargobay_text::encoding::{self, Decoder};
+use cargobay_text::{Encoding, Format};
 
 fn main() -> std::io::Result<()> {
     let bytes = [0xFF, 0xFE, b'h', 0, b'i', 0];
@@ -172,8 +172,8 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-`cargo run -p tidepool-text --example editing` runs the example whose
-output Tidepool's demo page shows: positions, graphemes, undo and the save.
+`cargo run -p cargobay-text --example editing` runs the example whose
+output Cargobay's demo page shows: positions, graphemes, undo and the save.
 
 ## Documentation
 
@@ -188,7 +188,7 @@ output Tidepool's demo page shows: positions, graphemes, undo and the save.
   before the rename, and the write in place).
 - [`docs/04-quality.md`](../../docs/04-quality.md) ("Fuzz smoke"): what the
   target runs and checks.
-- API reference: `cargo doc -p tidepool-text --open`
+- API reference: `cargo doc -p cargobay-text --open`
 
 ## Rules
 
@@ -209,7 +209,7 @@ output Tidepool's demo page shows: positions, graphemes, undo and the save.
 ## Checks
 
 ```bash
-cargo test -p tidepool-text
+cargo test -p cargobay-text
 cargo xtask ucd --check
 cargo xtask fuzz-smoke --target encoding
 ```

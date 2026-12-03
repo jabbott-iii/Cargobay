@@ -17,17 +17,17 @@
 //! quarters of a pixel ([`GlyphKey`]), and evicts the least recently used
 //! when it is full.
 //!
-//! New in Tidepool; not ported (Nadir draws text with OpenGL).
+//! New in Cargobay; not ported (Nadir draws text with OpenGL).
 //!
 //! ```
-//! # fn main() -> Result<(), tidepool_font::FontError> {
-//! use tidepool_font::atlas::{Atlas, GlyphKey, Subpixel};
-//! use tidepool_font::bundled::{self, Face};
-//! use tidepool_font::layout::{self, PxSize, Style};
+//! # fn main() -> Result<(), cargobay_font::FontError> {
+//! use cargobay_font::atlas::{Atlas, GlyphKey, Subpixel};
+//! use cargobay_font::bundled::{self, Face};
+//! use cargobay_font::layout::{self, PxSize, Style};
 //!
 //! let faces = bundled::load()?;
 //! let style = Style::new(Face::SairaRegular.id(), PxSize::new(14.0).expect("a size"));
-//! let line = layout::line(&faces, "Tidepool", &style)?;
+//! let line = layout::line(&faces, "Cargobay", &style)?;
 //! let mut atlas = Atlas::new(256, 256)?;
 //! for glyph in &line.glyphs {
 //!     let Some(id) = glyph.glyph else { continue };
@@ -49,7 +49,7 @@
 //!
 //! The atlas is `width × height` bytes of coverage, one a pixel, rows from
 //! the top and `width` bytes apart: the layout of
-//! `tidepool_gfx::glyph::Mask`, which `gui` makes of
+//! `cargobay_gfx::glyph::Mask`, which `gui` makes of
 //! [`AtlasGlyph::pixels`] and cuts each glyph from with `Mask::region`.
 //! Glyphs are placed on shelves: rows as tall as the glyph, rounded up to
 //! 4 pixels, filled left to right, and a glyph goes on the lowest shelf

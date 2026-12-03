@@ -34,8 +34,8 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
 
 use super::{
     Checkpoint, Group, GroupId, History, Piece, Revision, RevisionId, Step, Tag, counters,

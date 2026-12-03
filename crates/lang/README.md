@@ -1,12 +1,12 @@
-# tidepool-lang
+# cargobay-lang
 
 Language features: language sessions over LSP (rust-analyzer first), cargo
 tasks and their problems, Markdown services such as link checks, and
 debugging over DAP.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `editor` shows what it finds; it speaks to language servers through
-`tidepool-rpc` and starts them through `tidepool-toolchain`.
+`cargobay-rpc` and starts them through `cargobay-toolchain`.
 
 Layer 3, language and tool features. It may use `core`, `codec`, `text`,
 `markdown`, `rpc`, `toolchain`, `syntax` and `workspace`, as its row of the
@@ -42,7 +42,7 @@ Nothing to use yet: sessions and diagnostics land in M6.7.
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0005
   (Rust and Markdown first); ADR-0014 (trust, accepted for M4.7,
   ADR-0067); ADR-0019 (positions, and the lone CR).
-- API reference: `cargo doc -p tidepool-lang --open`
+- API reference: `cargo doc -p cargobay-lang --open`
 
 ## Rules
 
@@ -56,8 +56,8 @@ Nothing to use yet: sessions and diagnostics land in M6.7.
 ## Checks
 
 ```bash
-cargo test -p tidepool-lang
-TIDEPOOL_IT_RA=1 cargo test -p tidepool-lang    # real rust-analyzer, from M6.7
+cargo test -p cargobay-lang
+CARGOBAY_IT_RA=1 cargo test -p cargobay-lang    # real rust-analyzer, from M6.7
 ```
 
 `cargo xtask ci` runs the whole gate.

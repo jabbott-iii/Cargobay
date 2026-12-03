@@ -1,25 +1,25 @@
-# Subsystem: `tidepool-syntax`, `tidepool-markdown`, `tidepool-rpc` and `tidepool-lang`
+# Subsystem: `cargobay-syntax`, `cargobay-markdown`, `cargobay-rpc` and `cargobay-lang`
 
 Language support: highlighting, Markdown, the JSON-RPC protocols (LSP, DAP,
-TAP), and language sessions that tie them to managed tools. Rust and
+CAP), and language sessions that tie them to managed tools. Rust and
 Markdown are first-class first (ADR-0005).
 
-## `tidepool-syntax`
+## `cargobay-syntax`
 
 | Module | Provides |
 | :- | :- |
 | `lexer` | Incremental lexer interface: re-lex from the nearest safe restart state before an edit; stop when states converge |
 | `rust` | Hand-written Rust lexer: raw strings (`r#"…"#`), byte and C strings, nested block comments, doc comments, lifetimes vs char literals, attributes, macro invocations, numeric suffixes |
 | `markdown` | Line-oriented Markdown highlighter (headings, emphasis, code spans and fences, links, lists, tables, front matter) |
-| `toml` | TOML highlighter (needed for `Cargo.toml` and Tidepool's own files) |
-| `pack` | Language packs (`languages/*.toml`): id, file globs, first-line patterns, comment tokens, brackets, auto-close pairs, indentation rules, declarative lexer rules on `tidepool-regex`, LSP server, debug adapter, formatter, agents |
+| `toml` | TOML highlighter (needed for `Cargo.toml` and Cargobay's own files) |
+| `pack` | Language packs (`languages/*.toml`): id, file globs, first-line patterns, comment tokens, brackets, auto-close pairs, indentation rules, declarative lexer rules on `cargobay-regex`, LSP server, debug adapter, formatter, agents |
 | `brackets` | Bracket matching and rainbow depth |
 | `indent` | Indentation rules and auto-indent |
 
 Highlighting of buffers above 1 MB runs on a worker against a rope
 snapshot; results carry the buffer version.
 
-## `tidepool-markdown`
+## `cargobay-markdown`
 
 - CommonMark parser (target: every example in the CommonMark spec) plus
   GFM extensions: tables, task lists, strikethrough, autolinks.
@@ -29,17 +29,17 @@ snapshot; results carry the buffer version.
 - The preview follows jabbott.dev's `.prose` styles
   (`docs/subsystems/ui-and-theme.md`).
 
-## `tidepool-rpc`
+## `cargobay-rpc`
 
 - JSON-RPC 2.0 over `Content-Length` framing, shared by LSP, DAP (which
-  uses the same framing with its own message shapes) and TAP.
+  uses the same framing with its own message shapes) and CAP.
 - Request IDs, cancellation (`$/cancelRequest`), timeouts, and progress.
 - Message size cap (default 64 MiB) and depth limits from `codec::json`.
 - Typed LSP messages for the features `lang` uses; unknown fields are
   ignored, unknown methods answered with `MethodNotFound`.
 - Framing and message parsing are fuzz targets.
 
-## `tidepool-lang`
+## `cargobay-lang`
 
 | Module | Provides |
 | :- | :- |
@@ -54,7 +54,7 @@ snapshot; results carry the buffer version.
 ### Positions
 
 LSP positions default to UTF-16 code units. All conversions go through
-`tidepool-text`, and tests cover non-ASCII lines (combining marks, emoji,
+`cargobay-text`, and tests cover non-ASCII lines (combining marks, emoji,
 CJK).
 
 ## Tests
@@ -65,5 +65,5 @@ CJK).
   see `docs/02-dependency-policy.md`).
 - LSP client against the fake server: lifecycle, sync, cancellation,
   crash, malformed messages, UTF-16 positions.
-- `TIDEPOOL_IT_RA=1`: rust-analyzer on Tidepool's own workspace reports
+- `CARGOBAY_IT_RA=1`: rust-analyzer on Cargobay's own workspace reports
   diagnostics and resolves a known definition.

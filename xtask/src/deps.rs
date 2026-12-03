@@ -14,7 +14,7 @@
 
 //! `cargo xtask deps`: no third-party code, unless the user approved it.
 //!
-//! Ported from nadir xtask `deps.rs`. Adapted for Tidepool: every Cargo
+//! Ported from nadir xtask `deps.rs`. Adapted for Cargobay: every Cargo
 //! workspace in the repository is checked (`agents/` is a workspace of its
 //! own), its graph is resolved offline from its lockfile as it is, a path
 //! package must be a member of the workspace whose graph it is in (so
@@ -111,7 +111,7 @@ const AGENTS: &str = "agents";
 
 /// The members `agents/` may have, each in `agents/<name>/`: the reference
 /// agents of `docs/subsystems/agents.md`.
-const REFERENCE_AGENTS: [&str; 3] = ["tp-agent-mock", "tp-agent-local", "tp-agent-claude"];
+const REFERENCE_AGENTS: [&str; 3] = ["cb-agent-mock", "cb-agent-local", "cb-agent-claude"];
 
 /// The extensions, compared without case, of the files a compiler or
 /// linker reads as compiled code.
@@ -372,7 +372,7 @@ fn check_workspace(
         violations.push(format!(
             "{shown} belongs to the workspace at {}, but the repository has two workspaces only, \
              the root one and {AGENTS}/ (docs/01-architecture.md): code in any other is vendored \
-             or copied code that no check reads as part of Tidepool",
+             or copied code that no check reads as part of Cargobay",
             if shown_root.is_empty() {
                 "."
             } else {
@@ -1174,7 +1174,7 @@ mod tests {
         Ok(path.to_path_buf())
     }
 
-    /// The repository at `/work/tidepool`, with paths taken as given.
+    /// The repository at `/work/cargobay`, with paths taken as given.
     fn repository<'a>() -> Repository<'a> {
         Repository {
             root: Path::new(ROOT),
@@ -1201,8 +1201,8 @@ mod tests {
     #[test]
     fn a_workspace_of_only_members_passes() {
         let metadata = graph(vec![
-            member("tidepool-core"),
-            member("tidepool-codec").path_dep("tidepool-core", Kind::Dev),
+            member("cargobay-core"),
+            member("cargobay-codec").path_dep("cargobay-core", Kind::Dev),
         ]);
         let mut report = Report::default();
         let mut counts = Counts::default();
@@ -1224,9 +1224,9 @@ mod tests {
         // source replacement.
         let text = r#"{
             "packages": [
-                {"name": "tidepool-core", "version": "0.1.0",
-                 "id": "path+file:///work/tidepool/crates/core#tidepool-core@0.1.0",
-                 "source": null, "manifest_path": "/work/tidepool/crates/core/Cargo.toml",
+                {"name": "cargobay-core", "version": "0.1.0",
+                 "id": "path+file:///work/cargobay/crates/core#cargobay-core@0.1.0",
+                 "source": null, "manifest_path": "/work/cargobay/crates/core/Cargo.toml",
                  "targets": [],
                  "dependencies": [
                     {"name": "left-pad", "kind": null, "req": "^1",
@@ -1238,8 +1238,8 @@ mod tests {
                  "manifest_path": "/home/u/.cargo/registry/src/i/left-pad-1.0.3/Cargo.toml",
                  "targets": [], "dependencies": []}
             ],
-            "workspace_members": ["path+file:///work/tidepool/crates/core#tidepool-core@0.1.0"],
-            "workspace_root": "/work/tidepool",
+            "workspace_members": ["path+file:///work/cargobay/crates/core#cargobay-core@0.1.0"],
+            "workspace_root": "/work/cargobay",
             "version": 1
         }"#;
         let metadata = metadata::parse(text.as_bytes(), "cargo metadata").unwrap();
@@ -1251,12 +1251,12 @@ mod tests {
             report.violations,
             [
                 format!(
-                    "`tidepool-core` declares `left-pad ^1` (normal dependency) from \
+                    "`cargobay-core` declares `left-pad ^1` (normal dependency) from \
                      `{CRATES_IO}`, which is not in xtask/deps-allowlist.txt"
                 ),
                 format!(
                     "`left-pad 1.0.3` ({CRATES_IO}) is not in xtask/deps-allowlist.txt; \
-                     required by tidepool-core"
+                     required by cargobay-core"
                 ),
             ]
         );
@@ -1265,7 +1265,7 @@ mod tests {
     #[test]
     fn a_listed_package_passes_only_at_the_listed_version_with_an_exact_requirement() {
         let metadata = graph(vec![
-            member("tidepool-core").registry_dep("left-pad", "=1.0.3"),
+            member("cargobay-core").registry_dep("left-pad", "=1.0.3"),
             third_party("left-pad", "1.0.3"),
         ]);
         let approved = check(&metadata, "left-pad 1.0.3 ADR-0099\n");
@@ -1275,12 +1275,12 @@ mod tests {
         assert_eq!(
             other_version.violations,
             [
-                "`tidepool-core` declares `left-pad =1.0.3` (normal dependency) from crates.io; \
+                "`cargobay-core` declares `left-pad =1.0.3` (normal dependency) from crates.io; \
                  the approved requirement is the exact `=1.0.2`"
                     .to_string(),
                 format!(
                     "`left-pad 1.0.3` ({CRATES_IO}) is not the approved version, 1.0.2; \
-                     required by tidepool-core"
+                     required by cargobay-core"
                 ),
             ]
         );
@@ -1294,13 +1294,13 @@ mod tests {
 
         // The policy asks for an exact requirement, not a range.
         let caret = graph(vec![
-            member("tidepool-core").registry_dep("left-pad", "^1.0.3"),
+            member("cargobay-core").registry_dep("left-pad", "^1.0.3"),
             third_party("left-pad", "1.0.3"),
         ]);
         assert_eq!(
             check(&caret, "left-pad 1.0.3 ADR-0099\n").violations,
             [
-                "`tidepool-core` declares `left-pad ^1.0.3` (normal dependency) from crates.io; \
+                "`cargobay-core` declares `left-pad ^1.0.3` (normal dependency) from crates.io; \
                  the approved requirement is the exact `=1.0.3`"
             ]
         );
@@ -1311,19 +1311,19 @@ mod tests {
         let fork = "git+https://example.com/left-pad#0123abc";
         let mut forked = third_party("left-pad", "1.0.3");
         forked.source = Some(fork.to_string());
-        let mut core = member("tidepool-core").registry_dep("left-pad", "=1.0.3");
+        let mut core = member("cargobay-core").registry_dep("left-pad", "=1.0.3");
         core.dependencies[0].source = Some(fork.to_string());
         let report = check(&graph(vec![core, forked]), "left-pad 1.0.3 ADR-0099\n");
         assert_eq!(
             report.violations,
             [
                 format!(
-                    "`tidepool-core` declares `left-pad =1.0.3` (normal dependency) from \
+                    "`cargobay-core` declares `left-pad =1.0.3` (normal dependency) from \
                      `{fork}`; it is approved only from crates.io ({CRATES_IO})"
                 ),
                 format!(
                     "`left-pad 1.0.3` ({fork}) is approved only from crates.io ({CRATES_IO}); \
-                     required by tidepool-core"
+                     required by cargobay-core"
                 ),
             ]
         );
@@ -1334,7 +1334,7 @@ mod tests {
         let mut git = third_party("pad-core", "0.4.1");
         git.source = Some("git+https://example.com/pad-core#0123abc".to_string());
         let metadata = graph(vec![
-            member("tidepool-core").registry_dep("left-pad", "=1.0.3"),
+            member("cargobay-core").registry_dep("left-pad", "=1.0.3"),
             // A registry package's own declarations are not checked: what
             // it really uses is in the resolved graph.
             third_party("left-pad", "1.0.3").registry_dep("pad-core", "^0.4"),
@@ -1359,42 +1359,42 @@ mod tests {
         vendored.source = None;
         vendored.manifest_path = PathBuf::from(format!("{ROOT}/vendor/left-pad/Cargo.toml"));
         let metadata = graph(vec![
-            member("tidepool-text").registry_dep("left-pad", "^1"),
+            member("cargobay-text").registry_dep("left-pad", "^1"),
             vendored,
         ]);
         assert_eq!(
             check(&metadata, "").violations,
             [
                 format!(
-                    "`tidepool-text` declares `left-pad ^1` (normal dependency) from \
+                    "`cargobay-text` declares `left-pad ^1` (normal dependency) from \
                      `{CRATES_IO}`, which is not in xtask/deps-allowlist.txt"
                 ),
                 "`left-pad 1.0.3` is a path package in the repository \
                  (vendor/left-pad/Cargo.toml) that is not a member of this workspace: vendored \
                  or copied code, or another workspace's crate, counts as a dependency; required \
-                 by tidepool-text"
+                 by cargobay-text"
                     .to_string(),
             ]
         );
         // The same for a crate that takes a workspace member's name, and
         // for a member patched in under a registry requirement.
-        let mut namesake = member("tidepool-core");
+        let mut namesake = member("cargobay-core");
         namesake.version = "0.2.0".to_string();
         namesake.is_member = false;
         namesake.manifest_path = PathBuf::from(format!("{ROOT}/vendor/core/Cargo.toml"));
         let metadata = graph(vec![
-            member("tidepool-core").registry_dep("tidepool-text", "^0.1"),
-            member("tidepool-text"),
+            member("cargobay-core").registry_dep("cargobay-text", "^0.1"),
+            member("cargobay-text"),
             namesake,
         ]);
         assert_eq!(
             check(&metadata, "").violations,
             [
                 format!(
-                    "`tidepool-core` declares `tidepool-text ^0.1` (normal dependency) from \
+                    "`cargobay-core` declares `cargobay-text ^0.1` (normal dependency) from \
                      `{CRATES_IO}`, which is not in xtask/deps-allowlist.txt"
                 ),
-                "`tidepool-core 0.2.0` is a path package in the repository \
+                "`cargobay-core 0.2.0` is a path package in the repository \
                  (vendor/core/Cargo.toml) that is not a member of this workspace: vendored or \
                  copied code, or another workspace's crate, counts as a dependency"
                     .to_string(),
@@ -1408,10 +1408,10 @@ mod tests {
         // reference agents are std-only (`docs/subsystems/agents.md`), and
         // the matrix in `docs/01-architecture.md` has no rows for them, so
         // nothing else would check that edge.
-        let mut tool = member("tp-agent-mock");
+        let mut tool = member("cb-agent-mock");
         tool.manifest_path = PathBuf::from(format!("{ROOT}/agents/tool/Cargo.toml"));
-        let tool = tool.path_dep("tidepool-core", Kind::Normal);
-        let mut core = member("tidepool-core");
+        let tool = tool.path_dep("cargobay-core", Kind::Normal);
+        let mut core = member("cargobay-core");
         core.is_member = false;
         let metadata = graph(vec![tool, core]);
         let mut report = Report::default();
@@ -1419,10 +1419,10 @@ mod tests {
         check_graph(&metadata, &[], &repository(), &mut report, &mut counts);
         assert_eq!(
             report.violations,
-            ["`tidepool-core 0.1.0` is a path package in the repository \
+            ["`cargobay-core 0.1.0` is a path package in the repository \
                  (crates/core/Cargo.toml) that is not a member of this workspace: vendored or \
                  copied code, or another workspace's crate, counts as a dependency; required by \
-                 tp-agent-mock"]
+                 cb-agent-mock"]
         );
         assert_eq!(
             counts,
@@ -1435,17 +1435,17 @@ mod tests {
         // Nor a crate that is the member of a third workspace, such as
         // vendored code with a `[workspace]` of its own, and the root
         // workspace may not use `agents/` (`docs/01-architecture.md`:
-        // agents are never linked into Tidepool).
+        // agents are never linked into Cargobay).
         let mut vendored = member("left-pad");
         vendored.is_member = false;
         vendored.manifest_path = PathBuf::from(format!("{ROOT}/vendor/left-pad/Cargo.toml"));
-        let mut agent = member("tp-agent-mock");
+        let mut agent = member("cb-agent-mock");
         agent.is_member = false;
         agent.manifest_path = PathBuf::from(format!("{ROOT}/agents/tool/Cargo.toml"));
         let metadata = graph(vec![
-            member("tidepool-core")
+            member("cargobay-core")
                 .path_dep("left-pad", Kind::Normal)
-                .path_dep("tp-agent-mock", Kind::Dev),
+                .path_dep("cb-agent-mock", Kind::Dev),
             vendored,
             agent,
         ]);
@@ -1453,7 +1453,7 @@ mod tests {
         assert_eq!(report.violations.len(), 2, "{:?}", report.violations);
         assert!(
             report.violations[1].starts_with(
-                "`tp-agent-mock 0.1.0` is a path package in the repository \
+                "`cb-agent-mock 0.1.0` is a path package in the repository \
                  (agents/tool/Cargo.toml) that is not a member of this workspace"
             ),
             "{:?}",
@@ -1468,7 +1468,7 @@ mod tests {
         tree.write("outside/left-pad/Cargo.toml", "");
         let repository = fs::canonicalize(tree.path().join("repo")).unwrap();
 
-        let mut core = member("tidepool-core").path_dep("left-pad", Kind::Normal);
+        let mut core = member("cargobay-core").path_dep("left-pad", Kind::Normal);
         core.manifest_path = repository.join("crates/core/Cargo.toml");
         core.dependencies[0].path = Some(tree.path().join("repo/../outside/left-pad"));
         let mut vendored = third_party("left-pad", "1.0.3");
@@ -1493,7 +1493,7 @@ mod tests {
             report.violations,
             [format!(
                 "`left-pad 1.0.3` is a path package outside the repository ({}): vendored or \
-                 cross-repository code counts as a dependency; required by tidepool-core",
+                 cross-repository code counts as a dependency; required by cargobay-core",
                 outside.display()
             )]
         );
@@ -1510,9 +1510,9 @@ mod tests {
     #[test]
     fn a_workspace_member_outside_the_repository_fails() {
         // `members = ["../elsewhere"]` with `package.workspace` set there.
-        let mut far = member("tidepool-far");
+        let mut far = member("cargobay-far");
         far.manifest_path = PathBuf::from("/work/elsewhere/far/Cargo.toml");
-        let metadata = graph(vec![member("tidepool-core"), far]);
+        let metadata = graph(vec![member("cargobay-core"), far]);
         let mut report = Report::default();
         check_graph(
             &metadata,
@@ -1524,15 +1524,15 @@ mod tests {
         assert_eq!(
             report.violations,
             [
-                "`tidepool-far 0.1.0` is a path package outside the repository \
+                "`cargobay-far 0.1.0` is a path package outside the repository \
               (/work/elsewhere/far/Cargo.toml): vendored or cross-repository code counts as a \
               dependency"
             ]
         );
         // A sibling directory whose name merely starts like the root's is
         // outside too: paths are compared by component.
-        let mut sibling = member("tidepool-sibling");
-        sibling.manifest_path = PathBuf::from("/work/tidepool-old/Cargo.toml");
+        let mut sibling = member("cargobay-sibling");
+        sibling.manifest_path = PathBuf::from("/work/cargobay-old/Cargo.toml");
         sibling.is_member = false;
         assert_eq!(check(&graph(vec![sibling]), "").violations.len(), 1);
     }
@@ -1541,7 +1541,7 @@ mod tests {
     fn a_path_package_that_cannot_be_found_fails() {
         let mut ghost = third_party("ghost", "0.1.0");
         ghost.source = None;
-        ghost.manifest_path = PathBuf::from("/nonexistent/tidepool-xtask/ghost/Cargo.toml");
+        ghost.manifest_path = PathBuf::from("/nonexistent/cargobay-xtask/ghost/Cargo.toml");
         let mut report = Report::default();
         let mut counts = Counts::default();
         let metadata = graph(vec![ghost]);
@@ -1559,7 +1559,7 @@ mod tests {
         assert!(
             report.violations[0].starts_with(
                 "`ghost 0.1.0` is a path package whose manifest \
-                 /nonexistent/tidepool-xtask/ghost/Cargo.toml cannot be resolved"
+                 /nonexistent/cargobay-xtask/ghost/Cargo.toml cannot be resolved"
             ),
             "{:?}",
             report.violations
@@ -1569,14 +1569,14 @@ mod tests {
     #[test]
     fn every_member_that_asks_for_the_package_is_named() {
         let metadata = graph(vec![
-            member("tidepool-text").registry_dep("left-pad", "=1.0.3"),
-            member("tidepool-core").registry_dep("left-pad", "=1.0.3"),
+            member("cargobay-text").registry_dep("left-pad", "=1.0.3"),
+            member("cargobay-core").registry_dep("left-pad", "=1.0.3"),
             third_party("left-pad", "1.0.3"),
         ]);
         let report = check(&metadata, "");
         assert_eq!(report.violations.len(), 3);
         assert!(
-            report.violations[2].ends_with("; required by tidepool-core, tidepool-text"),
+            report.violations[2].ends_with("; required by cargobay-core, cargobay-text"),
             "{}",
             report.violations[2]
         );
@@ -1586,7 +1586,7 @@ mod tests {
         version = 4\r\n\
         \r\n\
         [[package]]\r\n\
-        name = \"tidepool-core\"\r\n\
+        name = \"cargobay-core\"\r\n\
         version = \"0.1.0\"\r\n\
         \r\n\
         [[package]]\r\n\
@@ -1873,7 +1873,7 @@ mod tests {
         // `cargo metadata --no-deps` of a workspace whose lockfile is out of
         // date: a member declares a path dependency outside the repository,
         // one on a crate that is no member, and one from crates.io.
-        let mut core = member("tidepool-core").registry_dep("left-pad", "^1");
+        let mut core = member("cargobay-core").registry_dep("left-pad", "^1");
         core.dependencies.push(Dependency {
             name: "evil".to_string(),
             source: None,
@@ -1888,8 +1888,8 @@ mod tests {
             path: Some(PathBuf::from(format!("{ROOT}/vendor/pad"))),
             kind: Kind::Build,
         });
-        let text = member("tidepool-text").path_dep("tidepool-core", Kind::Normal);
-        let mut far = member("tidepool-far");
+        let text = member("cargobay-text").path_dep("cargobay-core", Kind::Normal);
+        let mut far = member("cargobay-far");
         far.manifest_path = PathBuf::from("/elsewhere/far/Cargo.toml");
         let mut violations = Vec::new();
         check_declared(
@@ -1902,17 +1902,17 @@ mod tests {
             violations,
             [
                 format!(
-                    "`tidepool-core` declares `left-pad ^1` (normal dependency) from \
+                    "`cargobay-core` declares `left-pad ^1` (normal dependency) from \
                      `{CRATES_IO}`, which is not in xtask/deps-allowlist.txt"
                 ),
-                "`tidepool-core` declares `evil *` (normal dependency) from /elsewhere/evil, \
+                "`cargobay-core` declares `evil *` (normal dependency) from /elsewhere/evil, \
                  outside the repository: vendored or cross-repository code counts as a dependency"
                     .to_string(),
-                "`tidepool-core` declares `pad *` (build-dependency) from vendor/pad, a path \
+                "`cargobay-core` declares `pad *` (build-dependency) from vendor/pad, a path \
                  package in the repository that is not a member of this workspace: vendored or \
                  copied code, or another workspace's crate, counts as a dependency"
                     .to_string(),
-                "`tidepool-far 0.1.0` is a workspace member outside the repository \
+                "`cargobay-far 0.1.0` is a workspace member outside the repository \
                  (/elsewhere/far/Cargo.toml): vendored or cross-repository code counts as a \
                  dependency"
                     .to_string(),
@@ -1921,8 +1921,8 @@ mod tests {
         // A path dependency on a member is fine.
         let mut violations = Vec::new();
         let ok = graph(vec![
-            member("tidepool-core"),
-            member("tidepool-text").path_dep("tidepool-core", Kind::Dev),
+            member("cargobay-core"),
+            member("cargobay-text").path_dep("cargobay-core", Kind::Dev),
         ]);
         check_declared(&ok, &[], &repository(), &mut violations);
         assert_eq!(violations, Vec::<String>::new());
@@ -1946,7 +1946,7 @@ mod tests {
         };
         // The root workspace, whatever its members (`layers` checks them).
         assert_eq!(
-            check(&workspace(ROOT, vec![member("tidepool-core")])),
+            check(&workspace(ROOT, vec![member("cargobay-core")])),
             Vec::<String>::new()
         );
         // `agents/` with the reference agents in their directories.
@@ -1955,8 +1955,8 @@ mod tests {
             check(&workspace(
                 &agents,
                 vec![
-                    agent("tp-agent-mock", "tp-agent-mock"),
-                    agent("tp-agent-claude", "tp-agent-claude")
+                    agent("cb-agent-mock", "cb-agent-mock"),
+                    agent("cb-agent-claude", "cb-agent-claude")
                 ]
             )),
             Vec::<String>::new()
@@ -1964,14 +1964,14 @@ mod tests {
         // Copied code as a member of `agents/`, under its own name (in a
         // directory of that name, as a reference agent has, or another), under
         // a reference agent's name in another directory, or outside it.
-        let mut outside = member("tp-agent-local");
+        let mut outside = member("cb-agent-local");
         outside.manifest_path = PathBuf::from(format!("{ROOT}/tools/left-pad/Cargo.toml"));
         let found = check(&workspace(
             &agents,
             vec![
-                agent("tp-agent-mock", "tp-agent-mock"),
+                agent("cb-agent-mock", "cb-agent-mock"),
                 agent("left-pad", "vendor/left-pad"),
-                agent("tp-agent-local", "vendor/left-pad"),
+                agent("cb-agent-local", "vendor/left-pad"),
                 outside,
                 agent("left-pad", "left-pad"),
             ],
@@ -1980,12 +1980,12 @@ mod tests {
         assert_eq!(
             found[0],
             "`left-pad 0.1.0` (agents/vendor/left-pad/Cargo.toml) is a member of agents/, which \
-             may hold only the reference agents tp-agent-mock, tp-agent-local, tp-agent-claude, \
+             may hold only the reference agents cb-agent-mock, cb-agent-local, cb-agent-claude, \
              each in agents/<name>/ (docs/subsystems/agents.md): vendored or copied code cannot \
              join it"
         );
-        assert!(found[1].starts_with("`tp-agent-local 0.1.0` (agents/vendor/left-pad/Cargo.toml)"));
-        assert!(found[2].starts_with("`tp-agent-local 0.1.0` (tools/left-pad/Cargo.toml)"));
+        assert!(found[1].starts_with("`cb-agent-local 0.1.0` (agents/vendor/left-pad/Cargo.toml)"));
+        assert!(found[2].starts_with("`cb-agent-local 0.1.0` (tools/left-pad/Cargo.toml)"));
         assert!(found[3].starts_with("`left-pad 0.1.0` (agents/left-pad/Cargo.toml) is a member"));
         // Any other workspace, inside the repository or not.
         for (root, shown) in [
@@ -1998,7 +1998,7 @@ mod tests {
                 [format!(
                     "x/Cargo.toml belongs to the workspace at {shown}, but the repository has two \
                      workspaces only, the root one and agents/ (docs/01-architecture.md): code in \
-                     any other is vendored or copied code that no check reads as part of Tidepool"
+                     any other is vendored or copied code that no check reads as part of Cargobay"
                 )]
             );
         }
@@ -2010,13 +2010,13 @@ mod tests {
         let text = fs::read_to_string(path).expect("the agents document exists");
         let listed: Vec<&str> = text
             .lines()
-            .filter_map(|line| line.strip_prefix("| `tp-agent-"))
+            .filter_map(|line| line.strip_prefix("| `cb-agent-"))
             .filter_map(|rest| rest.split_once('`'))
             .map(|(name, _)| name)
             .collect();
         let expected: Vec<String> = REFERENCE_AGENTS
             .iter()
-            .map(|name| name.trim_start_matches("tp-agent-").to_string())
+            .map(|name| name.trim_start_matches("cb-agent-").to_string())
             .collect();
         assert_eq!(listed, expected);
     }
@@ -2038,7 +2038,7 @@ mod tests {
         assert_eq!(
             config_violations(
                 "# Aliases.\n\n[alias] # ours\nxtask = \"run --package xtask --\"\n\
-                 tp    = [\"run\", \"--package\", \"tidepool\"] # array form\n"
+                 cb    = [\"run\", \"--package\", \"cargobay\"] # array form\n"
             ),
             Vec::<String>::new()
         );

@@ -7,6 +7,11 @@ new ADR and set the old one's status to `Superseded by ADR-NNNN`.
 Only the user accepts an ADR. `Proposed` ADRs are the design until the user
 decides; the roadmap task that first depends on one asks for the decision.
 
+The project was named Tidepool until 2026-12-02, when it became Cargobay
+(ADR-0075). ADR-0001 to ADR-0074 keep the names they were written with,
+such as `tidepool-core`, `cargo tp` and TAP; ADR-0075's table maps each
+to its new name.
+
 ```markdown
 ## ADR-NNNN — <title>
 
@@ -6171,3 +6176,103 @@ decides; the roadmap task that first depends on one asks for the decision.
     schedules Tidepool's own;
   - or a task would make Tidepool load an Xlib function beyond the 50 it
     loads today.
+
+## ADR-0075 — Tidepool is renamed Cargobay: every name, its short form `tp` (now `cb`) and the agent protocol (now CAP) follow; accepted records and finished tasks keep the old names; nothing reads the old ones
+
+- **Status:** Accepted: on 2026-12-02 the user said the repository has
+  been renamed Cargobay and asked for everything in it to be renamed, and
+  chose the same day, from the agent's options, the four points marked as
+  theirs below. The rest is the agent's draft: the new names that follow
+  from those choices, and no migration from the old ones.
+- **Date:** 2026-12-02
+- **Context:**
+  - The owner renamed the GitHub repository from `jabbott-iii/Tidepool`
+    to `jabbott-iii/Cargobay`; on 2026-12-02 the clone's `origin` already
+    pointed at <https://github.com/jabbott-iii/Cargobay.git>.
+  - Before this record the name appeared about 5,260 times in 447 tracked
+    files and in three file names: every package (`tidepool-core` to
+    `tidepool-bench`, and the `tidepool` binary), the folders and files
+    the program reads and writes, environment variables, X11 names, the
+    test seed `DEFAULT_SEED` (the ASCII bytes of "TIDEPOOL"), and the
+    title strip, which golden scenes draw. Its short form, `tp`, named the
+    `cargo tp` alias, the reference agents, the demo page's CSS classes,
+    and the secrets in tests. The planned protocol for language agents was
+    the Tidepool Agent Protocol (TAP, ADR-0009).
+  - Version 0.1 was never released, so no one but a developer with a
+    checkout has settings, trust grants or sessions under the old names.
+  - The rules say never to edit an accepted record's decision, and never
+    to rewrite a finished roadmap task's text (`.claude/rules/roadmap-and-docs.md`).
+    When the owner renamed Ferrolua to Lunaferra on 2026-11-25, ADR-0073
+    kept the old name, with a dated note.
+- **Decision** (the user chose the short name, the protocol's name, the
+  records and the seeds on 2026-12-02):
+  - **The project is Cargobay**, at
+    <https://github.com/jabbott-iii/Cargobay>, and its demo page is to be
+    at <https://jabbott.dev/Cargobay/> once `pages.yml` publishes from the
+    renamed repository.
+  - **Each name maps to one new name:**
+
+    | Was | Is now |
+    | :- | :- |
+    | Tidepool, `TIDEPOOL` | Cargobay, `CARGOBAY` |
+    | The packages `tidepool-<name>` and their crates `tidepool_<name>` | `cargobay-<name>` and `cargobay_<name>` |
+    | The binary `tidepool` and the alias `cargo tp` | `cargobay` and `cargo cb` (the user's choice of `cb`) |
+    | The reference agents `tp-agent-mock`, `tp-agent-local` and `tp-agent-claude` | `cb-agent-mock`, `cb-agent-local` and `cb-agent-claude` |
+    | The Tidepool Agent Protocol (TAP), its module `agent::tap` and its methods `tap/…` | The Cargobay Agent Protocol (CAP), `agent::cap` and `cap/…` (the user's choice) |
+    | `themes/tidepool-dark.toml` and the theme `tidepool-dark` | `themes/cargobay-dark.toml` and `cargobay-dark` |
+    | A folder's `.tidepool/` and `.tidepoolignore` | `.cargobay/` and `.cargobayignore` |
+    | The user's folders, named `tidepool` in each XDG base folder | `cargobay` |
+    | A save's temporary file, `.tidepool-save-…` | `.cargobay-save-…` |
+    | The environment variables `TIDEPOOL_*`, such as `TIDEPOOL_IT_X11` and `TIDEPOOL_SEED` | `CARGOBAY_*` |
+    | The window's title and `WM_CLASS` (`tidepool`, `Tidepool`), and the selection properties `TIDEPOOL_CLIPBOARD_0`–`3` and `TIDEPOOL_PRIMARY_0`–`3` | `cargobay`, `Cargobay`, `CARGOBAY_CLIPBOARD_0`–`3` and `CARGOBAY_PRIMARY_0`–`3` |
+    | The demo page's `site/tidepool.css`, `site/tidepool.js` and CSS classes `tp-…` | `site/cargobay.css`, `site/cargobay.js` and `cb-…` |
+    | `DEFAULT_SEED`, `0x5449_4445_504f_4f4c` ("TIDEPOOL"), and the benchmarks' text seed, `0x7469_6465_706f_6f6c` ("tidepool") | `0x4341_5247_4f42_4159` ("CARGOBAY") and `0x6361_7267_6f62_6179` ("cargobay") (the user's choice) |
+    | Secrets in tests, such as `tp-tok-5a5a5a` | `cb-tok-5a5a5a` |
+
+    Each new name has as many characters as the old one, so byte offsets
+    in tests and the wrapping of the docs stay as they were.
+  - **Records keep the names they were written with** (the user's
+    choice): ADR-0001 to ADR-0074 and the roadmap's ticked tasks. A note
+    at the top of `docs/decisions.md` and of `docs/roadmap.md` points
+    here. Everything else uses the new names: the specs, the other core
+    documents, `AGENTS.md`, `CLAUDE.md`, the READMEs, `NOTICE` and its
+    copies, the diagrams, the unticked tasks, the demo page, the agents
+    and skills in `.claude/`, `.codex/` and `.agents/`, and the "Project
+    details" of Doctrina's rules, whose general text stays Doctrina's
+    (ADR-0071). Git's history keeps its messages.
+  - **Nothing reads the old names.** Cargobay does not look for
+    `.tidepool/`, `.tidepoolignore` or the old user folders, and does not
+    take `tidepool-dark` for `cargobay-dark`.
+  - **Pictures of the name are drawn again**: the golden scenes that show
+    the title strip or the first frame, and the README's banner, whose
+    wordmark is outlined from Saira SemiBold as before (ADR-0004).
+- **Consequences:**
+  - Good: one name throughout the code and the living documents, with no
+    code kept for a format that never shipped.
+  - Bad: `cargo tp`, `TIDEPOOL_IT_X11=1` and the other old commands and
+    variables stop working, and a checkout's own `.tidepool/` folder or
+    old user folders are ignored until moved by hand. A reader of an older
+    record maps its names through the table above. Links to
+    `https://jabbott.dev/Tidepool/` may stop working; whether GitHub
+    redirects a renamed repository's Pages path was not checked.
+  - Bad: the property tests and the fuzz smoke draw different inputs from
+    the new seed, and the benchmarks' generated files differ from the ones
+    `bench/baseline.json` was measured on, in content but not in size or
+    shape.
+  - Follow-up, for the owner: check the demo page at its new address after
+    the next push to `main`; the next `cargo xtask bench --save` on the
+    reference machine measures the new files.
+- **Alternatives considered:**
+  - Keeping `tp` as the short name: it would no longer stand for anything.
+  - Keeping TAP as the protocol's abbreviation, as a name of its own: its
+    letters would no longer spell its name.
+  - Renaming inside accepted records and finished tasks too: against the
+    rules on records, and the Lunaferra rename did not.
+  - Keeping the old seeds: the same inputs, but a constant documented as
+    the project's name that no longer is.
+  - Reading the old folder and file names as a fallback: code and tests
+    for files no released build ever wrote.
+- **Revisit when:** someone other than a developer turns out to hold
+  settings, trust grants or sessions from a build named Tidepool, which
+  would call for a one-time move to the new names; or the project is
+  renamed again.

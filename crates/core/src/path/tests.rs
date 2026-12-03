@@ -16,7 +16,7 @@
 //! verbatim prefix, `under` and the errors, and a file whose name is not
 //! Unicode.
 //!
-//! The only `cfg(unix)` and `cfg(windows)` in `tidepool-core` are here
+//! The only `cfg(unix)` and `cfg(windows)` in `cargobay-core` are here
 //! (ADR-0032). They build paths that are not UTF-8, which needs
 //! `OsStrExt::from_bytes` on Unix and `OsStringExt::from_wide` with an
 //! unpaired surrogate on Windows. Tests of Windows' prefixes ask at run

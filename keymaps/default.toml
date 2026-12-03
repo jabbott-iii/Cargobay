@@ -1,5 +1,5 @@
-# Tidepool's default keymap (ADR-0064): the keys that run commands in its
-# one mode, `insert`. `tidepool-editor` compiles this file in, as
+# Cargobay's default keymap (ADR-0064): the keys that run commands in its
+# one mode, `insert`. `cargobay-editor` compiles this file in, as
 # `keymap::DEFAULT_TOML`, and its rustdoc (`editor::keymap`) gives the
 # format: keys in `ctrl+shift+p` notation, each naming a command's id.
 #

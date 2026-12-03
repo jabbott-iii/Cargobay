@@ -14,7 +14,7 @@
 
 //! Cooperative cancellation: [`CancelToken`] and [`Deadline`].
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! A worker that runs a search, an index or a long parse checks its token
 //! (and, if it has one, its deadline) between steps and stops early when
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 /// cancelled, a token stays cancelled.
 ///
 /// ```
-/// use tidepool_core::cancel::CancelToken;
+/// use cargobay_core::cancel::CancelToken;
 ///
 /// let token = CancelToken::new();
 /// let worker = token.clone();

@@ -65,10 +65,10 @@ use crate::{LineBreak, Rope, TextError};
 pub const LARGE_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The start of every temporary file's name. A save that crashes before its
-/// rename leaves a file named `.tidepool-save-<pid>-<count>-<time>.tmp` in
+/// rename leaves a file named `.cargobay-save-<pid>-<count>-<time>.tmp` in
 /// the target's directory; nothing removes it but the user, or a later
 /// cleanup that looks for this prefix.
-pub const TEMP_PREFIX: &str = ".tidepool-save-";
+pub const TEMP_PREFIX: &str = ".cargobay-save-";
 
 /// The most symbolic links a save follows, as Linux's `MAXSYMLINKS`.
 const MAX_LINKS: usize = 40;
@@ -487,7 +487,7 @@ impl fmt::Debug for PreparedSave {
 /// it, written from its start through a buffer, cut to the new text's
 /// length, and synced.
 ///
-/// **This is not atomic.** If Tidepool or the machine stops during the
+/// **This is not atomic.** If Cargobay or the machine stops during the
 /// write, or the disk fills, the file holds the new text's start over the
 /// old text's end. [`save`] is atomic, but makes a new file. Writes of one
 /// file must be serialized by the caller ([`History::checkpoint`]), as
@@ -987,8 +987,8 @@ fn io_error(step: FileStep, error: io::Error) -> TextError {
 mod tests {
     use std::ops::Deref;
 
-    use tidepool_core::rng::Pcg32;
-    use tidepool_core::testing::check;
+    use cargobay_core::rng::Pcg32;
+    use cargobay_core::testing::check;
 
     use super::*;
 
@@ -1020,7 +1020,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("the clock is after 1970");
         let dir = std::env::temp_dir().join(format!(
-            "tidepool-text-file-{test}-{}-{}",
+            "cargobay-text-file-{test}-{}-{}",
             std::process::id(),
             since.as_nanos()
         ));

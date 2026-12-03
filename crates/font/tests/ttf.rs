@@ -21,16 +21,16 @@ mod common;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+use cargobay_font::outline::OutlinePoint;
+use cargobay_font::ttf::{
+    BoundingBox, ErrorKind, Font, GlyphId, HMetrics, LineMetrics, NameId, Os2, Os2LineMetrics, Tag,
+};
+use cargobay_font::{FontError, Limits};
 use common::{
     Component, Placement, Script, Segment, Transform, at, class_def1, cmap, cmap4, cmap12,
     composite, coverage1, extension, gpos, kern, name, os2, pair_pos1, pair_pos2, patch, patch32,
     ranges, read16, script, sfnt, simple, simple_with_instructions, square, table,
 };
-use tidepool_font::outline::OutlinePoint;
-use tidepool_font::ttf::{
-    BoundingBox, ErrorKind, Font, GlyphId, HMetrics, LineMetrics, NameId, Os2, Os2LineMetrics, Tag,
-};
-use tidepool_font::{FontError, Limits};
 
 thread_local! {
     /// The kinds of error the tests have seen, for

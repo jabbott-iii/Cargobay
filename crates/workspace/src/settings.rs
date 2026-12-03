@@ -15,11 +15,11 @@
 //! Settings: typed values in layers, read from TOML files and written back
 //! with the rest of each file kept as it was.
 //!
-//! New in Tidepool (M4.7, ADR-0013, ADR-0067).
+//! New in Cargobay (M4.7, ADR-0013, ADR-0067).
 //!
 //! # Declaring settings
 //!
-//! Each part of Tidepool that has settings declares them in a [`Schema`]:
+//! Each part of Cargobay that has settings declares them in a [`Schema`]:
 //! a key and a [`Kind`] with its default. A key is one to eight segments
 //! joined by `.`, each of lowercase ASCII letters, digits and `_`, starting
 //! with a letter, at most 64 bytes: `ui.side_panel`. In a file the segments
@@ -34,7 +34,7 @@
 //! 1. its default, from the schema;
 //! 2. the user's: [`FILE_NAME`], `settings.toml` in the user config
 //!    folder ([`SettingsFile::user`]);
-//! 3. the workspace's: `.tidepool/settings.toml` in the folder, read only
+//! 3. the workspace's: `.cargobay/settings.toml` in the folder, read only
 //!    once the folder is trusted ([`SettingsFile::workspace`],
 //!    ADR-0014). A project's file can bind keys and, later, name tools to
 //!    run, so an untrusted one is never read at all, and
@@ -66,12 +66,12 @@
 //! since is kept, sets the one value through `codec`'s document model
 //! ([`Document::set`]), which keeps every other byte, comments and unknown
 //! keys included (ADR-0031), adds `version = 1` to a file that has no
-//! `version`, and saves it with [`tidepool_text::file::save`], through a
+//! `version`, and saves it with [`cargobay_text::file::save`], through a
 //! temporary file and a rename that follows a link to its target
 //! (ADR-0025). It refuses a file that cannot be used rather than replace
 //! text it does not understand, or a newer version's file. A workspace's
-//! file is read and written only at `.tidepool/settings.toml` itself:
-//! never through a symbolic link at `.tidepool` or at the file, so that a
+//! file is read and written only at `.cargobay/settings.toml` itself:
+//! never through a symbolic link at `.cargobay` or at the file, so that a
 //! setting never edits another of the project's files, such as its
 //! `Cargo.toml`. Only booleans, whole numbers and strings are written; a
 //! table is not, in M4.7.
@@ -84,11 +84,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{Document, Step, Table, ValueKind};
-use tidepool_core::log::warn;
-use tidepool_core::path;
-use tidepool_text::{Format, Rope};
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{Document, Step, Table, ValueKind};
+use cargobay_core::log::warn;
+use cargobay_core::path;
+use cargobay_text::{Format, Rope};
 
 use crate::WorkspaceError;
 use crate::folder::Folder;
@@ -98,7 +98,7 @@ use crate::trust::TrustStore;
 /// The user's settings file's name in the user config folder.
 pub const FILE_NAME: &str = "settings.toml";
 
-/// The settings files' format version, which Tidepool reads and writes.
+/// The settings files' format version, which Cargobay reads and writes.
 pub const VERSION: i64 = 1;
 
 /// The largest settings file read: 1 MiB. An edit that would make a file
@@ -217,7 +217,7 @@ pub enum Value {
     Table(Table),
 }
 
-/// The settings a part of Tidepool declares, by key.
+/// The settings a part of Cargobay declares, by key.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Schema {
     settings: BTreeMap<&'static str, Kind>,
@@ -341,7 +341,7 @@ impl fmt::Display for Source {
 pub enum Scope {
     /// The user's, in the user config folder.
     User,
-    /// A workspace folder's, `.tidepool/settings.toml`.
+    /// A workspace folder's, `.cargobay/settings.toml`.
     Workspace,
 }
 
@@ -371,7 +371,7 @@ enum State {
 pub struct SettingsFile {
     scope: Scope,
     path: PathBuf,
-    /// For a workspace's file, its folder's `.tidepool/`, which must be a
+    /// For a workspace's file, its folder's `.cargobay/`, which must be a
     /// folder and not a symbolic link.
     config_dir: Option<PathBuf>,
     /// Whether a workspace's file came from a folder a [`TrustStore`]
@@ -383,7 +383,7 @@ pub struct SettingsFile {
 impl SettingsFile {
     /// Reads the user's settings: [`FILE_NAME`] in `config_dir`, the user
     /// config folder (`platform::paths::user_dirs`, on Linux
-    /// `$XDG_CONFIG_HOME/tidepool`). A link to the file is followed, as
+    /// `$XDG_CONFIG_HOME/cargobay`). A link to the file is followed, as
     /// dotfile managers make them. It never fails: a file that cannot be
     /// used is kept with its [`SettingsFile::problem`].
     ///
@@ -403,10 +403,10 @@ impl SettingsFile {
         }
     }
 
-    /// Reads `folder`'s settings, `.tidepool/settings.toml`, if `trust`
+    /// Reads `folder`'s settings, `.cargobay/settings.toml`, if `trust`
     /// trusts the folder; `None`, without reading anything, if it does not.
-    /// The file is read only there: if `.tidepool` or the file is a
-    /// symbolic link, or `.tidepool` is not a folder, it is not read, and
+    /// The file is read only there: if `.cargobay` or the file is a
+    /// symbolic link, or `.cargobay` is not a folder, it is not read, and
     /// its problem is [`WorkspaceError::Linked`]. It never fails otherwise:
     /// a file that cannot be used is kept with its
     /// [`SettingsFile::problem`].
@@ -435,7 +435,7 @@ impl SettingsFile {
     /// `trust` trusts the folder, without reading anything: for a caller
     /// that read the file itself, such as a reload when it changes (M4.5).
     /// `None` if the folder is not trusted. [`SettingsFile::write`] on it
-    /// writes the folder's `.tidepool/settings.toml`.
+    /// writes the folder's `.cargobay/settings.toml`.
     pub fn workspace_from_bytes(
         folder: &Folder,
         trust: &TrustStore,
@@ -558,7 +558,7 @@ impl SettingsFile {
     /// again, sets the value as [`SettingsFile::set`] does, and saves it,
     /// making its folder if needed. The user's file is written through a
     /// link to it, as dotfile managers make them; a workspace's only at
-    /// `.tidepool/settings.toml` itself, so that a setting never edits
+    /// `.cargobay/settings.toml` itself, so that a setting never edits
     /// another of the project's files. The file then holds what is on disk.
     ///
     /// It blocks on the file system, so call it on a worker.
@@ -569,7 +569,7 @@ impl SettingsFile {
     /// file on disk that cannot be used; [`WorkspaceError::Untrusted`] for
     /// a workspace's file that no [`TrustStore`] trusted;
     /// [`WorkspaceError::Linked`] for a workspace's file, or its
-    /// `.tidepool`, that is a symbolic link, or a `.tidepool` that is not a
+    /// `.cargobay`, that is a symbolic link, or a `.cargobay` that is not a
     /// folder; [`WorkspaceError::CreateFolder`] and
     /// [`WorkspaceError::Save`] when it cannot be written. After an error
     /// the file on disk is as it was (but for a [`WorkspaceError::Save`]
@@ -611,7 +611,7 @@ impl SettingsFile {
                 source,
             })?;
         }
-        tidepool_text::file::save(&self.path, &Rope::from(document.as_str()), Format::UTF8)
+        cargobay_text::file::save(&self.path, &Rope::from(document.as_str()), Format::UTF8)
             .map_err(|source| WorkspaceError::Save {
                 path: self.path.clone(),
                 source,
@@ -621,7 +621,7 @@ impl SettingsFile {
     }
 
     /// The error of an edit the document refused.
-    fn edit(&self, source: tidepool_codec::CodecError) -> WorkspaceError {
+    fn edit(&self, source: cargobay_codec::CodecError) -> WorkspaceError {
         WorkspaceError::Edit {
             path: self.path.clone(),
             source,
@@ -685,7 +685,7 @@ fn state_of(bytes: Option<&[u8]>, path: &Path) -> State {
 }
 
 /// The bytes of a workspace's settings file at `path`, in `config_dir`,
-/// its folder's `.tidepool/`: `None` if either is missing, and
+/// its folder's `.cargobay/`: `None` if either is missing, and
 /// [`WorkspaceError::Linked`] if either is a symbolic link or `config_dir`
 /// is not a folder. The folder's root is canonical, so the file read is
 /// the folder's own.

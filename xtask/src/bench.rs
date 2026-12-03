@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `cargo xtask bench [args]`: builds `tidepool-bench` in the release
+//! `cargo xtask bench [args]`: builds `cargobay-bench` in the release
 //! profile and runs it, with every argument after `bench` passed on
 //! unchanged (ADR-0035).
 //!
-//! Written for Tidepool. The suites and the baseline are in
-//! `tidepool-bench`, which `xtask` cannot link (its matrix row allows only
+//! Written for Cargobay. The suites and the baseline are in
+//! `cargobay-bench`, which `xtask` cannot link (its matrix row allows only
 //! `core` and `codec`), so `xtask` starts one more cargo child: `cargo run
-//! --release --quiet -p tidepool-bench -- [args]`, through [`cargo::run`],
+//! --release --quiet -p cargobay-bench -- [args]`, through [`cargo::run`],
 //! in the root, with standard input closed, `CARGO_NET_OFFLINE=true`, and
 //! its output going straight to the terminal. `xtask` reads none of it,
 //! and passes on whether it succeeded. `bench` is not a step of `ci`.
@@ -33,7 +33,7 @@ use crate::error::Error;
 pub(crate) const NAME: &str = "bench";
 
 /// What `cargo` is given before the arguments passed on.
-const CARGO_ARGS: [&str; 6] = ["run", "--release", "--quiet", "-p", "tidepool-bench", "--"];
+const CARGO_ARGS: [&str; 6] = ["run", "--release", "--quiet", "-p", "cargobay-bench", "--"];
 
 /// The arguments after `bench`, if the command line is `bench …`: the
 /// command must be the first argument, as every command's is.
@@ -54,8 +54,8 @@ fn cargo_args(rest: &[String]) -> Vec<&str> {
         .collect()
 }
 
-/// Runs `cargo run --release --quiet -p tidepool-bench -- <rest>` in `root`.
-/// Returns whether it succeeded: `tidepool-bench` exits 1 for a bad
+/// Runs `cargo run --release --quiet -p cargobay-bench -- <rest>` in `root`.
+/// Returns whether it succeeded: `cargobay-bench` exits 1 for a bad
 /// argument, a failed suite or a baseline it cannot read, and cargo fails
 /// if the build does.
 ///
@@ -97,7 +97,7 @@ mod tests {
     fn every_argument_is_passed_on_unchanged_after_a_separator() {
         assert_eq!(
             cargo::display(&cargo_args(&[])),
-            "cargo run --release --quiet -p tidepool-bench --"
+            "cargo run --release --quiet -p cargobay-bench --"
         );
         // Options of xtask's own, `--` and arguments with spaces go to
         // the bench binary as they are, each one argument.
@@ -110,7 +110,7 @@ mod tests {
                 "--release",
                 "--quiet",
                 "-p",
-                "tidepool-bench",
+                "cargobay-bench",
                 "--",
                 "text",
                 "--help",

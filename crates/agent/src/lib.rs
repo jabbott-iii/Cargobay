@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The agent host: TAP, context and consent, and predictive text.
+//! The agent host: CAP, context and consent, and predictive text.
 //!
 //! Specification: `docs/subsystems/agents.md`.
 

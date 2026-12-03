@@ -17,11 +17,11 @@
 //! identity), and the owner and group a new file in its folder would get
 //! ([`new_file_owner`]) (M4.10, ADR-0068; the identity, M4.12, ADR-0070).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Why a save needs these
 //!
-//! `tidepool-text` saves a file atomically: it writes a temporary file in
+//! `cargobay-text` saves a file atomically: it writes a temporary file in
 //! the same folder and renames it over the old one, so a crash never
 //! leaves half a file (ADR-0025). The rename puts a *new* file at the
 //! path, and on Unix a new file differs from the old one in two ways that

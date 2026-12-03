@@ -19,7 +19,7 @@
 //! chunks are decoded or rejected without a panic.
 //!
 //! Ported from nadir-codec `tests/qoi.rs` and the unit tests of its
-//! `src/qoi.rs`. Adapted for Tidepool: the vectors are here, through the
+//! `src/qoi.rs`. Adapted for Cargobay: the vectors are here, through the
 //! public API, with the property tests; the default limits are 16,384
 //! pixels a side and 1 GiB ([`Limits::DEFAULT`]); and there are vectors for
 //! every kind of chunk in one image, for an RGB chunk keeping the alpha
@@ -27,12 +27,12 @@
 //! arithmetic stops a header, and a property test of random chunks.
 //!
 //! Every property test prints its seed and a command to rerun it if it
-//! fails; set `TIDEPOOL_SEED` to run it with another seed.
+//! fails; set `CARGOBAY_SEED` to run it with another seed.
 
-use tidepool_codec::qoi::{self, Channels, ColorSpace, EncodeErrorKind, ErrorKind, Header, Image};
-use tidepool_codec::{CodecError, Limits};
-use tidepool_core::Pcg32;
-use tidepool_core::testing::{check, check_sized};
+use cargobay_codec::qoi::{self, Channels, ColorSpace, EncodeErrorKind, ErrorKind, Header, Image};
+use cargobay_codec::{CodecError, Limits};
+use cargobay_core::Pcg32;
+use cargobay_core::testing::{check, check_sized};
 
 const END_MARKER: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 

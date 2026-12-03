@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-platform"
+name = "cargobay-platform"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -8,8 +8,8 @@ publish = false
 # The dependency matrix allows `platform` → `core` and `sys`
 # (docs/01-architecture.md). `sys` is used only on Linux so far.
 [dependencies]
-tidepool-core = { path = "../core" }
-tidepool-sys = { path = "../sys" }
+cargobay-core = { path = "../core" }
+cargobay-sys = { path = "../sys" }
 
 [lints]
 workspace = true

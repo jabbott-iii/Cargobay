@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-font`.
+//! The error type for `cargobay-font`.
 //!
-//! New in Tidepool, in the shape of `tidepool_codec::CodecError`: one
+//! New in Cargobay, in the shape of `cargobay_codec::CodecError`: one
 //! variant per place a problem can be, each with what is wrong as a `kind`.
 
 use std::fmt;
@@ -22,7 +22,7 @@ use std::fmt;
 use crate::ttf::{self, GlyphId, Tag};
 use crate::{atlas, fallback, outline};
 
-/// Errors produced by `tidepool-font`.
+/// Errors produced by `cargobay-font`.
 ///
 /// Non-exhaustive: later tasks may add their own.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `tidepool-bench [FILTER] [--save --machine NAME]`: runs the suites whose
+//! `cargobay-bench [FILTER] [--save --machine NAME]`: runs the suites whose
 //! names contain the filter and reports each one's median and p95, against
 //! `bench/baseline.json` where that was recorded on a machine like this one
 //! (ADR-0035). `cargo xtask bench` builds it in the release profile and runs
@@ -27,9 +27,9 @@
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use tidepool_bench::cli::{self, Options};
-use tidepool_bench::{BenchError, Facts, Settings, baseline, printable, suites};
-use tidepool_core::cli::Args;
+use cargobay_bench::cli::{self, Options};
+use cargobay_bench::{BenchError, Facts, Settings, baseline, printable, suites};
+use cargobay_core::cli::Args;
 
 fn main() -> ExitCode {
     let suites = suites::all();
@@ -59,7 +59,7 @@ fn main() -> ExitCode {
             // If standard error is closed, the exit status still tells.
             let mut err = io::stderr();
             let message = error.to_string();
-            let _ = writeln!(err, "tidepool-bench: {}", printable(&message));
+            let _ = writeln!(err, "cargobay-bench: {}", printable(&message));
             if matches!(error, BenchError::Usage(_)) {
                 let _ = writeln!(err, "`cargo xtask bench --help` shows the usage");
             }

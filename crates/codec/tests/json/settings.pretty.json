@@ -1,7 +1,7 @@
 {
-  "theme": "tidepool-dark",
+  "theme": "cargobay-dark",
   "font": {
-    "family": "Tidepool Mono",
+    "family": "Cargobay Mono",
     "size": 13.5,
     "ligatures": false
   },

@@ -16,7 +16,7 @@
 //! [`Event`]s it reports, and the [`Waker`] that ends a wait from any
 //! thread.
 //!
-//! New in Tidepool. The Linux backend ports Nadir's translation of X events
+//! New in Cargobay. The Linux backend ports Nadir's translation of X events
 //! in part (`docs/03-platforms.md` → Linux).
 //!
 //! The main loop (`docs/01-architecture.md`) waits here for input, a
@@ -27,8 +27,8 @@
 use core::fmt;
 use std::time::Instant;
 
-use tidepool_core::geom::{DeviceRect, DeviceSize};
-use tidepool_core::input::{InputEvent, TextLength};
+use cargobay_core::geom::{DeviceRect, DeviceSize};
+use cargobay_core::input::{InputEvent, TextLength};
 
 use crate::clipboard::Selection;
 use crate::window::Window;
@@ -47,7 +47,7 @@ pub enum Event {
     /// focus. Positions are in logical units, from the top-left corner of
     /// the inside of the window.
     ///
-    /// On Linux: every [`Key`](tidepool_core::input::Key) can be reported,
+    /// On Linux: every [`Key`](cargobay_core::input::Key) can be reported,
     /// from the key's code, whatever the keyboard layout; a key with no
     /// `Key` is not. A key held down repeats as
     /// [`InputEvent::KeyDown`] with `repeat` set. Text comes after the key

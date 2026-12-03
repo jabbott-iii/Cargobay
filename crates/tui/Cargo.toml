@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-tui"
+name = "cargobay-tui"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

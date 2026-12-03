@@ -16,7 +16,7 @@
 //! parsed fonts, each addressed by a [`FaceId`], and [`Faces::resolve`]
 //! finds the face and glyph that draw a character.
 //!
-//! New in Tidepool; not ported (Nadir draws text with OpenGL).
+//! New in Cargobay; not ported (Nadir draws text with OpenGL).
 //!
 //! A character is drawn by the first of these that maps it:
 //!
@@ -42,8 +42,8 @@
 //! what parsing costs), and added here.
 //!
 //! ```
-//! # fn main() -> Result<(), tidepool_font::FontError> {
-//! use tidepool_font::bundled::{self, Face};
+//! # fn main() -> Result<(), cargobay_font::FontError> {
+//! use cargobay_font::bundled::{self, Face};
 //!
 //! let faces = bundled::load()?;
 //! let saira = Face::SairaRegular.id();

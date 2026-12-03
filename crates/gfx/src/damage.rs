@@ -16,7 +16,7 @@
 //! repaints and presents ([`Damage`]), and [`diff`], which finds them
 //! between two frames.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! # Merging
 //!
@@ -40,7 +40,7 @@
 
 use std::fmt;
 
-use tidepool_core::geom::DeviceRect;
+use cargobay_core::geom::DeviceRect;
 
 use crate::clip::{Edges, SPACE, intersect};
 use crate::framebuffer::Framebuffer;
@@ -300,8 +300,8 @@ fn area(rect: DeviceRect) -> i128 {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::color::PremultipliedColor;
-    use tidepool_core::geom::{DevicePoint, DeviceSize};
+    use cargobay_core::color::PremultipliedColor;
+    use cargobay_core::geom::{DevicePoint, DeviceSize};
 
     use super::*;
     use crate::raster::fill_rect;

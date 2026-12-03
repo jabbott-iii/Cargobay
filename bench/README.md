@@ -1,13 +1,13 @@
-# tidepool-bench
+# cargobay-bench
 
-Tidepool's own benchmark harness and suites: warm-up, N samples, median and
+Cargobay's own benchmark harness and suites: warm-up, N samples, median and
 p95, against a JSON baseline. Dev-only; it never ships.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool)'s
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay)'s
 development tooling: `cargo xtask bench` builds its binary in the release
 profile and runs its suites, which may measure any crate of the workspace
-(ADR-0035). Today they measure `tidepool-text`, `tidepool-font`,
-`tidepool-ui`, `tidepool-editor`, and `tidepool-workspace`.
+(ADR-0035). Today they measure `cargobay-text`, `cargobay-font`,
+`cargobay-ui`, `cargobay-editor`, and `cargobay-workspace`.
 
 Layer 6, tools (dev-only). It may use any workspace crate, as its row of the
 dependency matrix in [`docs/01-architecture.md`](../docs/01-architecture.md)
@@ -136,7 +136,7 @@ allocator before the first suite:
 use std::hint::black_box;
 use std::time::Duration;
 
-use tidepool_bench::{BenchError, Bencher, Settings, Suite, run_suite};
+use cargobay_bench::{BenchError, Bencher, Settings, Suite, run_suite};
 
 fn sum(b: &mut Bencher) -> Result<(), BenchError> {
     let numbers: Vec<u64> = (0..1_000).collect(); // untimed
@@ -164,7 +164,7 @@ assert!(summary.p95_ns >= summary.median_ns);
 - Decisions in [`docs/decisions.md`](../docs/decisions.md): ADR-0017
   (`xtask` runs cargo itself) and ADR-0035 (the child `cargo xtask bench`
   starts, the command line, the comparison and the baseline file).
-- API reference: `cargo doc -p tidepool-bench --open`
+- API reference: `cargo doc -p cargobay-bench --open`
 
 ## Rules
 
@@ -183,7 +183,7 @@ assert!(summary.p95_ns >= summary.median_ns);
 ## Checks
 
 ```bash
-cargo test -p tidepool-bench     # the harness, baseline and report, with fake suites
+cargo test -p cargobay-bench     # the harness, baseline and report, with fake suites
 cargo xtask bench text           # the text suites themselves, in release
 cargo xtask bench font           # the font suite
 cargo xtask bench editor         # the editor view's suites

@@ -1,5 +1,5 @@
 [package]
-name = "tidepool"
+name = "cargobay"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,20 +13,20 @@ publish = false
 # settings are read with `workspace::settings` (M4.7), the keymap's table
 # being `codec`'s TOML table.
 [dependencies]
-tidepool-core = { path = "../core" }
-tidepool-platform = { path = "../platform" }
-tidepool-codec = { path = "../codec" }
-tidepool-workspace = { path = "../workspace" }
-tidepool-gui = { path = "../gui" }
-tidepool-ui = { path = "../ui" }
-tidepool-editor = { path = "../editor" }
+cargobay-core = { path = "../core" }
+cargobay-platform = { path = "../platform" }
+cargobay-codec = { path = "../codec" }
+cargobay-workspace = { path = "../workspace" }
+cargobay-gui = { path = "../gui" }
+cargobay-ui = { path = "../ui" }
+cargobay-editor = { path = "../editor" }
 
 # The shell's golden scenes (`tests/golden.rs`, M3.4) paint over `gfx`'s
 # backdrop into its framebuffers; the editor view's (M4.1) give the view
 # `text`'s ropes and selections.
 [dev-dependencies]
-tidepool-gfx = { path = "../gfx" }
-tidepool-text = { path = "../text" }
+cargobay-gfx = { path = "../gfx" }
+cargobay-text = { path = "../text" }
 
 [lints]
 workspace = true

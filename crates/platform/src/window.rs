@@ -15,7 +15,7 @@
 //! The window: [`Window`], which [`Window::open`] makes from a
 //! [`WindowConfig`], and the pointer shapes it shows, [`CursorShape`].
 //!
-//! New in Tidepool. The Linux backend ports parts of Nadir's X11 window;
+//! New in Cargobay. The Linux backend ports parts of Nadir's X11 window;
 //! `docs/03-platforms.md` → Linux says what it does on X11.
 //!
 //! A window's events and its waker are in [`events`](crate::events), and
@@ -29,18 +29,18 @@
 //! window is open, and an open on another thread meanwhile fails with
 //! [`Error::WrongThread`]. Once every window is dropped, any thread may
 //! open the next. (On Linux, Xlib's calls in the process must not overlap;
-//! this is how `tidepool-platform` makes sure of it.) Only the
+//! this is how `cargobay-platform` makes sure of it.) Only the
 //! [`Waker`](crate::events::Waker) crosses threads.
 //!
 //! ```compile_fail
 //! fn send<T: Send>() {}
-//! send::<tidepool_platform::window::Window>();
+//! send::<cargobay_platform::window::Window>();
 //! ```
 
 use core::fmt;
 use core::marker::PhantomData;
 
-use tidepool_core::geom::{DeviceSize, Scale, Size};
+use cargobay_core::geom::{DeviceSize, Scale, Size};
 
 use crate::{Error, backend};
 
@@ -56,10 +56,10 @@ pub struct WindowConfig {
 }
 
 impl Default for WindowConfig {
-    /// "Tidepool", 1280 by 800 logical units.
+    /// "Cargobay", 1280 by 800 logical units.
     fn default() -> Self {
         Self {
-            title: "Tidepool".to_string(),
+            title: "Cargobay".to_string(),
             size: Size::new(1280.0, 800.0),
         }
     }
@@ -212,9 +212,9 @@ mod tests {
     }
 
     #[test]
-    fn the_default_config_names_tidepool() {
+    fn the_default_config_names_cargobay() {
         let config = WindowConfig::default();
-        assert_eq!(config.title, "Tidepool");
+        assert_eq!(config.title, "Cargobay");
         assert_eq!(config.size, Size::new(1280.0, 800.0));
     }
 }

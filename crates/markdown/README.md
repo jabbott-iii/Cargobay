@@ -1,11 +1,11 @@
-# tidepool-markdown
+# cargobay-markdown
 
 A CommonMark and GFM parser producing a document tree with source ranges,
 for the preview, outline, folding and link checks.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `lang`'s Markdown services and `editor`'s preview use it; it needs only
-`tidepool-core`.
+`cargobay-core`.
 
 Layer 1, OS behavior, formats and pure engines. It may use `core`, as its
 row of the dependency matrix in
@@ -34,7 +34,7 @@ Nothing to use yet: the parser lands in M6.5.
 - Design: [`docs/subsystems/languages.md`](../../docs/subsystems/languages.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0005
   (Rust and Markdown first).
-- API reference: `cargo doc -p tidepool-markdown --open`
+- API reference: `cargo doc -p cargobay-markdown --open`
 
 ## Rules
 
@@ -49,7 +49,7 @@ Nothing to use yet: the parser lands in M6.5.
 ## Checks
 
 ```bash
-cargo test -p tidepool-markdown
+cargo test -p cargobay-markdown
 ```
 
 `cargo xtask ci` runs the whole gate.

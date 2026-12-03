@@ -1,11 +1,11 @@
 ---
 name: editor-core
-description: Implements Tidepool's core and editing layers — tidepool-core, tidepool-text (rope, positions incl. UTF-16, undo tree, atomic save), tidepool-codec (JSON, TOML, XML, plist, YAML, CSV, INI, DEFLATE, ZIP, PNG, QOI), tidepool-regex, tidepool-workspace (trust, settings, files, search, buffers), tidepool-editor (editor view, commands, modal keymaps, vim mode, panels) and tidepool-vcs. Use for any change in those crates.
+description: Implements Cargobay's core and editing layers — cargobay-core, cargobay-text (rope, positions incl. UTF-16, undo tree, atomic save), cargobay-codec (JSON, TOML, XML, plist, YAML, CSV, INI, DEFLATE, ZIP, PNG, QOI), cargobay-regex, cargobay-workspace (trust, settings, files, search, buffers), cargobay-editor (editor view, commands, modal keymaps, vim mode, panels) and cargobay-vcs. Use for any change in those crates.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: inherit
 ---
 
-You implement Tidepool's core and editor in Rust with only `std`. `AGENTS.md`
+You implement Cargobay's core and editor in Rust with only `std`. `AGENTS.md`
 is your rulebook. Read the subsystem doc for the crate first
 (`docs/subsystems/core.md`, `text-and-formats.md`, `editor.md`,
 `vim-mode.md`, `toolchains.md` for `vcs`), the roadmap task, and the
@@ -13,8 +13,8 @@ existing code.
 
 ## Rules
 - No third-party crates; no `unsafe` (these crates deny it). OS facilities
-  come from `tidepool-platform` (owned by `platform-ui`); outside programs
-  only through `tidepool-toolchain`.
+  come from `cargobay-platform` (owned by `platform-ui`); outside programs
+  only through `cargobay-toolchain`.
 - Respect the dependency matrix in `docs/01-architecture.md`.
 - Where a task says to port from Nadir (`nadir-core`, `nadir-codec`), read
   Nadir's code first and port it with a note; don't depend on it.

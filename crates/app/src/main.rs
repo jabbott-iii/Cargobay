@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The Tidepool binary: main loop, wiring, startup and crash handling.
+//! The Cargobay binary: main loop, wiring, startup and crash handling.
 //!
 //! Specification: `docs/01-architecture.md` → "The main loop".
 //!
@@ -27,7 +27,7 @@
 //! tooltip's delay), hands every input event to the shell, which gives it
 //! to the tree before anything else, stops at a close request, fires the
 //! shell's timer, and then renders, which presents only what changed. So
-//! an idle Tidepool waits and draws nothing.
+//! an idle Cargobay waits and draws nothing.
 //!
 //! `--print-startup-time` prints, on standard output, the time from the
 //! start of `main` to the return of the first present (ADR-0045).
@@ -39,18 +39,18 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use tidepool_core::cli::Args;
-use tidepool_editor::shell::{Flow, Shell, View};
-use tidepool_gui::{Gui, GuiError, Icon, icons};
-use tidepool_platform::events::Event;
-use tidepool_platform::window::WindowConfig;
-use tidepool_ui::{Tree, UiError};
+use cargobay_core::cli::Args;
+use cargobay_editor::shell::{Flow, Shell, View};
+use cargobay_gui::{Gui, GuiError, Icon, icons};
+use cargobay_platform::events::Event;
+use cargobay_platform::window::WindowConfig;
+use cargobay_ui::{Tree, UiError};
 
 /// The exit code for a command line that was not understood.
 const EXIT_USAGE: u8 = 2;
 
 /// What the command line accepts.
-const USAGE: &str = "usage: tidepool [--print-startup-time]";
+const USAGE: &str = "usage: cargobay [--print-startup-time]";
 
 fn main() -> ExitCode {
     let start = Instant::now();
@@ -65,11 +65,11 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error @ Error::Usage(_)) => {
-            let _ = writeln!(err, "tidepool: {}\n{USAGE}", printable(&error.to_string()));
+            let _ = writeln!(err, "cargobay: {}\n{USAGE}", printable(&error.to_string()));
             ExitCode::from(EXIT_USAGE)
         }
         Err(error) => {
-            let _ = writeln!(err, "tidepool: {}", printable(&error.to_string()));
+            let _ = writeln!(err, "cargobay: {}", printable(&error.to_string()));
             ExitCode::FAILURE
         }
     }
@@ -90,14 +90,14 @@ impl Options {
         let positional = args.finish().map_err(|error| error.to_string())?;
         if let Some(argument) = positional.first() {
             return Err(format!(
-                "unexpected argument `{argument}`: Tidepool opens no files yet"
+                "unexpected argument `{argument}`: Cargobay opens no files yet"
             ));
         }
         Ok(Self { print_startup_time })
     }
 }
 
-/// Why Tidepool stopped.
+/// Why Cargobay stopped.
 #[derive(Debug)]
 enum Error {
     /// The command line was not understood: what was wrong with it.
@@ -254,10 +254,10 @@ fn is_escaped(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::geom::{DeviceRect, DeviceSize, Size};
-    use tidepool_core::input::{InputEvent, Key, Modifiers};
-    use tidepool_editor::shell::Panels;
-    use tidepool_ui::metrics::FixedMetrics;
+    use cargobay_core::geom::{DeviceRect, DeviceSize, Size};
+    use cargobay_core::input::{InputEvent, Key, Modifiers};
+    use cargobay_editor::shell::Panels;
+    use cargobay_ui::metrics::FixedMetrics;
 
     use super::*;
 
@@ -365,7 +365,7 @@ mod tests {
         );
         assert_eq!(
             parse(&["--print-startup-time", "notes.md"]),
-            Err("unexpected argument `notes.md`: Tidepool opens no files yet".to_string())
+            Err("unexpected argument `notes.md`: Cargobay opens no files yet".to_string())
         );
         assert!(parse(&["--", "--print-startup-time"]).is_err());
     }

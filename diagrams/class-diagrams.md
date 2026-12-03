@@ -1,9 +1,9 @@
 # UML class diagrams
 
-These diagrams show the types the built crates have: `tidepool-core`,
-`tidepool-codec`, `tidepool-text`, `xtask`, `tidepool-bench`,
-`tidepool-sys`, `tidepool-platform`, `tidepool-gfx`, `tidepool-font`,
-`tidepool-gui`, `tidepool-ui`, `tidepool-editor` and `tidepool-workspace`.
+These diagrams show the types the built crates have: `cargobay-core`,
+`cargobay-codec`, `cargobay-text`, `xtask`, `cargobay-bench`,
+`cargobay-sys`, `cargobay-platform`, `cargobay-gfx`, `cargobay-font`,
+`cargobay-gui`, `cargobay-ui`, `cargobay-editor` and `cargobay-workspace`.
 Each shows what a type owns,
 what it refers to, which traits it implements, and the few fields and
 methods the design rests on, under their names in the code. An overview of
@@ -45,8 +45,8 @@ example, `32 bytes`. Each box shows only some of its fields and methods.
 
 ## 1. Overview: types across crates
 
-`tidepool-codec`, `tidepool-text` and `tidepool-font` use nothing from
-`tidepool-core` in their libraries; their `tests/fuzz.rs` use
+`cargobay-codec`, `cargobay-text` and `cargobay-font` use nothing from
+`cargobay-core` in their libraries; their `tests/fuzz.rs` use
 `core::testing::fuzz` as a dev-dependency, and make one
 `core::testing::fuzz::Target` per fuzz target (section 26 for `font`).
 `xtask` uses `core` and `codec`, as the dependency matrix allows: it reads
@@ -54,25 +54,25 @@ example, `32 bytes`. Each box shows only some of its fields and methods.
 `codec::toml`, the golden references with `codec::qoi`, the themes' colors
 with `core::color::Color`, and the fuzz targets' result lines with
 `core::testing::fuzz::Summary`.
-`tidepool-bench` uses `core::cli::Args`, `codec::json`, the types of
+`cargobay-bench` uses `core::cli::Args`, `codec::json`, the types of
 `text`, `font`'s `Atlas` and `FontError` (sections 22 and 31), and
 `ui`'s `Palette` and `Row` with `gui`'s `FontMetrics` (M3.3), and
 `editor`'s `EditorView`, which `gui`'s `Painter` paints into `gfx`'s
 `Framebuffer`s (M4.1, section 29.2), and `workspace`'s `Buffers`, which
-open its 100 MB file (M4.11, section 30.2), and `tidepool-sys` no
-workspace crate (section 23). `tidepool-editor` reads keymaps with `codec::toml`
+open its 100 MB file (M4.11, section 30.2), and `cargobay-sys` no
+workspace crate (section 23). `cargobay-editor` reads keymaps with `codec::toml`
 within its own `keymap::Limits`, wrapping a `codec::CodecError` in its
-`EditorError` (M4.6, section 29.3). `tidepool-workspace` uses `core`'s
+`EditorError` (M4.6, section 29.3). `cargobay-workspace` uses `core`'s
 paths and log, `codec::toml`, and `text`'s `Rope` and `file::save`
 (M4.7), and, from M4.11, `core`'s SHA-256, `text`'s `History`,
 `Selection` and the rest of `file`, and `platform::file`'s `Metadata`
 and `Owner` (section 30).
-`tidepool-platform` uses `core`'s geometry and input types and `sys`'s
-Linux declarations (section 24), `tidepool-gfx` `core`'s geometry and
-colors (section 25), and `tidepool-gui` `platform`'s window, `gfx`'s
+`cargobay-platform` uses `core`'s geometry and input types and `sys`'s
+Linux declarations (section 24), `cargobay-gfx` `core`'s geometry and
+colors (section 25), and `cargobay-gui` `platform`'s window, `gfx`'s
 framebuffer, primitives, layers and backdrop, `font`'s faces, layout,
 atlas and outline rasterizer, `ui`'s `Theme`, draw lists and
-`TextMetrics`, and `core`'s geometry and colors (section 27). `tidepool-ui` uses
+`TextMetrics`, and `core`'s geometry and colors (section 27). `cargobay-ui` uses
 `core`'s geometry, colors and input events, and `TextLength` to keep a
 value out of `Debug`, reads theme files with `codec::toml` within a
 `codec::Limits`, wrapping a `codec::CodecError` in its `UiError`, and
@@ -124,7 +124,7 @@ classDiagram
 
 ### 1.2 text
 
-The main types of `tidepool-text`, whose library uses no other crate's
+The main types of `cargobay-text`, whose library uses no other crate's
 types:
 
 ```mermaid
@@ -559,7 +559,7 @@ classDiagram
 
 The `log` functions and macros (`error`, `warn`, `info`, `debug`, `trace`)
 filter a record, render it with every registered secret redacted, keep it
-in the ring buffer, and queue it for the `tidepool-log` thread, which
+in the ring buffer, and queue it for the `cargobay-log` thread, which
 writes stderr and the rotating file. The `Logger` lives in the static
 `LOGGER`, and the `Queue` in the static `SHARED`; a full queue drops lines
 and counts them, and never makes a caller wait.
@@ -705,7 +705,7 @@ classDiagram
 ## 7. core: property tests
 
 `check` and `check_sized` run a property on generated cases, from the seed
-in `TIDEPOOL_SEED` or the default one. A failure report names the case's
+in `CARGOBAY_SEED` or the default one. A failure report names the case's
 input and ends with the command that reproduces it.
 
 ```mermaid
@@ -765,7 +765,7 @@ classDiagram
 `testing::fuzz` is the engine behind each parser crate's `tests/fuzz.rs`
 (ADR-0027). A `Target` names the function to fuzz and where its seeds and
 saved crashes are; `run` replays them on every `cargo test`, and mutates
-them when `cargo xtask fuzz-smoke` sets `TIDEPOOL_FUZZ_SECS`. The
+them when `cargo xtask fuzz-smoke` sets `CARGOBAY_FUZZ_SECS`. The
 `Outcome` it returns prints a report, and its `Summary` is the
 `fuzz-result:` line that `fuzz-smoke` reads back.
 
@@ -2016,7 +2016,7 @@ classDiagram
 
 ## 18. text: the error enum
 
-`TextError` is the one error type of `tidepool-text`: bad positions and
+`TextError` is the one error type of `cargobay-text`: bad positions and
 ranges, edits that do not fit their text, revisions that are not in a
 history, and the file errors.
 
@@ -2241,12 +2241,12 @@ classDiagram
     Verdict *-- Summary : Clean, Found, Failed
     Summary *-- Reading : memory, reserved
     SmokeFns ..> Kept : keep_died
-    note for SmokeTarget "TARGETS holds json, toml<br/>and qoi in tidepool-codec,<br/>encoding in tidepool-text,<br/>ttf in tidepool-font,<br/>theme in tidepool-ui<br/>and keymap in tidepool-editor"
+    note for SmokeTarget "TARGETS holds json, toml<br/>and qoi in cargobay-codec,<br/>encoding in cargobay-text,<br/>ttf in cargobay-font,<br/>theme in cargobay-ui<br/>and keymap in cargobay-editor"
 ```
 
 `cargo xtask golden` asks `cargo metadata` which members have a test
 target named `golden`, and runs each one's scenes as a `cargo test
---package <crate> --test golden`, with `TIDEPOOL_GOLDEN_DIR` naming that
+--package <crate> --test golden`, with `CARGOBAY_GOLDEN_DIR` naming that
 crate's directory in `target/golden/rendered/`. A member with that test
 needs a row in `SCENES`, which gives its tolerance. It reads each PAM file
 a scene wrote into a `Rendered`, and judges it against its reference,
@@ -2298,7 +2298,7 @@ classDiagram
     GoldenFns ..> Verdict : one per scene
     GoldenFns ..> QoiImage : decodes references,<br/>encodes images
     GoldenFns ..> Report : check returns
-    note for Scenes "SCENES holds tidepool-gfx,<br/>with a tolerance of 0:<br/>every pixel exact;<br/>tidepool-font, with 1;<br/>and tidepool-gui, with 0"
+    note for Scenes "SCENES holds cargobay-gfx,<br/>with a tolerance of 0:<br/>every pixel exact;<br/>cargobay-font, with 1;<br/>and cargobay-gui, with 0"
 ```
 
 `cargo xtask theme` (M3.2, ADR-0047) lists the regular `.toml` files
@@ -2307,7 +2307,7 @@ each with `codec::toml`. It reads each color's `value` and `solid` into an
 `Entry`, and each surface of each `[[contrast.use]]` into a `Use`, whose
 `min` is `NORMAL` or `LARGE`; `contrast` is WCAG 2.x's ratio of two
 colors. `run` puts each theme's table in the `Report`'s notes and each
-pair below its minimum in its violations. It does not use `tidepool-ui`,
+pair below its minimum in its violations. It does not use `cargobay-ui`,
 which the matrix does not let `xtask` use.
 
 ```mermaid
@@ -2498,20 +2498,20 @@ classDiagram
 
 ## 22. bench: the harness and the baseline
 
-`tidepool-bench` is a library and a binary (ADR-0035). A `Suite` is a
+`cargobay-bench` is a library and a binary (ADR-0035). A `Suite` is a
 name and a function that measures one routine through the `Bencher` it is
 given; `run_suite` makes the `Bencher` from `Settings` and returns the
 `Summary` it recorded. `cli::run` runs the suites `Options` select,
 compares each `Summary` with the `Entry` of the same name in a `Baseline`
 recorded on a `Machine` with the same `Facts`, and with `--save` writes the
 merged `Baseline` back. `suites::all` lists the 18 text suites, which use
-`tidepool-text`'s `Rope` and `History`, then the font suite, which fills
-`tidepool-font`'s `Atlas` (M2.5), then the ui suite, which repaints a
-`tidepool-ui` `Palette`, its text measured with `tidepool-gui`'s
+`cargobay-text`'s `Rope` and `History`, then the font suite, which fills
+`cargobay-font`'s `Atlas` (M2.5), then the ui suite, which repaints a
+`cargobay-ui` `Palette`, its text measured with `cargobay-gui`'s
 `FontMetrics` (M3.3, 28.7), then the editor suites, which scroll
-a `tidepool-editor` `EditorView` and paint it with `tidepool-gui`'s
+a `cargobay-editor` `EditorView` and paint it with `cargobay-gui`'s
 `Painter` (M4.1, 29.2) and time keystrokes (M4.2), then the workspace
-suite, which opens a 100 MB file through `tidepool-workspace`'s `Buffers`
+suite, which opens a 100 MB file through `cargobay-workspace`'s `Buffers`
 (M4.11, 30.2).
 
 ```mermaid
@@ -2627,7 +2627,7 @@ classDiagram
 
 ## 23. sys: symbol tables and the Linux declarations
 
-`tidepool-sys` declares and does nothing else (ADR-0001). `dynlib!`, a
+`cargobay-sys` declares and does nothing else (ADR-0001). `dynlib!`, a
 macro private to the crate, makes a table: a struct with one function
 pointer for each C function, under its C name, and `load`, which looks
 each one up through a `Library` and names every one it cannot find in a
@@ -2641,7 +2641,7 @@ loader, `poll`, `pipe2`, `write(2)`, and `setlocale` (M2.1, M2.2), and
 and `ALLPERMS` (M4.10).
 `linux::evdev` gives the kernel's key codes that `platform`'s key map
 reads (M2.2, ADR-0039). Each struct has every field of its header,
-and `XEvent` the members Tidepool reads and the header's `pad`, each
+and `XEvent` the members Cargobay reads and the header's `pad`, each
 with its layout asserted; `Display`, `Visual`, `XGCValues` and the
 graphics context behind `GC` are opaque, and have no fields. The boxes show
 only some fields, and four of `Xlib`'s functions.
@@ -2780,8 +2780,8 @@ classDiagram
 
 - An image that `XGetImage` returns is Xlib's, with its pixels, and is
   freed through its own `f.destroy_image`, which is what C's
-  `XDestroyImage` macro calls; an `XImage` that Tidepool fills in over a
-  frame and passes to `XInitImage` is Tidepool's, and is never freed
+  `XDestroyImage` macro calls; an `XImage` that Cargobay fills in over a
+  frame and passes to `XInitImage` is Cargobay's, and is never freed
   through it.
 - A table's function pointers stay valid because no library is ever
   closed: `dlclose` is not declared.
@@ -2789,7 +2789,7 @@ classDiagram
 
 ## 24. platform: the window, its events, present, the clipboard, folders and file metadata
 
-`tidepool-platform` has one public API on every system (M2.2): a
+`cargobay-platform` has one public API on every system (M2.2): a
 `window::Window` opened from a `WindowConfig`, with its `CursorShape`;
 `events::Event`, which `wait_events` appends, and the `Waker` that ends a
 wait from any thread; `surface::Pixels`, the checked view of a frame that
@@ -3076,7 +3076,7 @@ classDiagram
 
 ## 25. gfx: the framebuffer, drawing, damage and the backdrop
 
-`tidepool-gfx` (M2.3) draws in device pixels into a `Framebuffer` of
+`cargobay-gfx` (M2.3) draws in device pixels into a `Framebuffer` of
 premultiplied BGRA8 bytes, which covers any rect of device space (its
 bounds), so a layer can cover part of a window. Drawing is free functions
 in `raster`, `blend`, `image` and `glyph`, each taking the framebuffer, a
@@ -3406,8 +3406,8 @@ classDiagram
 
 ### 26.1 Fonts, outlines and their rasterizer
 
-`tidepool-font` (M2.8) reads TrueType files and rasterizes glyphs, with no
-dependency: its tests alone use `tidepool-core`. `ttf::Font::parse` takes
+`cargobay-font` (M2.8) reads TrueType files and rasterizes glyphs, with no
+dependency: its tests alone use `cargobay-core`. `ttf::Font::parse` takes
 a file's bytes, owned or borrowed for the program's life, and checks them
 against `Limits`; a `Font` then gives glyph ids, metrics, names, the
 `OS/2` style, kerning and outlines. `outline::rasterize` turns an
@@ -3731,7 +3731,7 @@ classDiagram
 
 ## 27. gui: the window, the first frame and the painter
 
-`tidepool-gui` (M2.6, ADR-0045) opens a `platform` window, and since M3.8
+`cargobay-gui` (M2.6, ADR-0045) opens a `platform` window, and since M3.8
 (ADR-0059) shows `ui` frames in it for the main loop. A `Gui` owns the
 window, a `Screen`, the part that needs no window, and the backdrop's
 `Builds`. Each turn the loop calls `wait_events`, which notes the
@@ -3958,7 +3958,7 @@ classDiagram
 
 ## 28. ui: the tree, layout, events, frames, the accessibility tree, the theme, the controls, the collections, and the overlays
 
-`tidepool-ui` (M3.1, ADR-0046) keeps a retained `Tree`: an arena of
+`cargobay-ui` (M3.1, ADR-0046) keeps a retained `Tree`: an arena of
 `Slot`s, each with a generation and at most one node's `NodeData`, so a
 `NodeId` (an index and a generation) of a removed node names nothing. An
 owner hands `insert` a `Node`, its `Style`, `Semantics`, flags and at most
@@ -4294,8 +4294,8 @@ classDiagram
 within the `Limits` it is given, and reads its tables into a `Theme`: a
 name, a `TokenColor` for each of the 52 `Token`s, in the order of
 `Token::ALL`, the cut-corner size and the fonts of `metrics::Family`'s
-two families. `Theme::tidepool_dark` parses `TIDEPOOL_DARK_TOML`, the text
-of `themes/tidepool-dark.toml` compiled in, within `LIMITS`, at each
+two families. `Theme::cargobay_dark` parses `CARGOBAY_DARK_TOML`, the text
+of `themes/cargobay-dark.toml` compiled in, within `LIMITS`, at each
 call; `Theme::bundled` parses it once for the process and shares it as
 an `Arc`, which a new `Tree` paints with (ADR-0049). A file that
 is not TOML, or breaks the limits, fails with `UiError::ThemeSyntax`,
@@ -4313,7 +4313,7 @@ classDiagram
         +MAX_CUT: f32
         +MAX_TEXT_BYTES: usize
         +LIMITS: Limits
-        +TIDEPOOL_DARK_TOML: str
+        +CARGOBAY_DARK_TOML: str
     }
     class Theme["ui::theme::Theme"] {
         -name: String
@@ -4322,7 +4322,7 @@ classDiagram
         -font_ui: String
         -font_mono: String
         +parse(text, limits) Result~Theme~
-        +tidepool_dark() Theme
+        +cargobay_dark() Theme
         +bundled() Arc~Theme~
         +name() str
         +token(token) TokenColor
@@ -4399,7 +4399,7 @@ classDiagram
     Theme ..> Limits : parse takes
     Theme ..> TomlTable : parse reads
     Theme ..> UiError : parse fails with
-    ThemeFns ..> Theme : tidepool_dark and bundled<br/>parse TIDEPOOL_DARK_TOML
+    ThemeFns ..> Theme : cargobay_dark and bundled<br/>parse CARGOBAY_DARK_TOML
     UiError *-- CodecError : ThemeSyntax
     UiError *-- ThemeError : Theme
     ThemeError *-- ThemeErrorKind
@@ -5440,7 +5440,7 @@ classDiagram
 
 ### 29.1 The shell
 
-`tidepool-editor`'s first module, `shell` (M3.4, ADR-0060), builds the
+`cargobay-editor`'s first module, `shell` (M3.4, ADR-0060), builds the
 window's frame around the editor in a `ui::Tree`: the title strip, the
 activity bar, the side and bottom panels beside `ui`'s splitters, the
 editor area and the status bar, of `ui`'s controls and four widgets of its
@@ -5454,7 +5454,7 @@ first, in `Ranked`s, over the shell's `command::Registry` of 14 (M4.6,
 keymap `Engine`, and a command it resolves to runs by its id, but not on
 an auto-repeat. `Shell::update` follows the tree's tooltip target and
 opens a `Tooltip` when its timer fires; `next_deadline` gives the main
-loop that timer. The `tidepool` binary reads the two `Panels` settings
+loop that timer. The `cargobay` binary reads the two `Panels` settings
 and registers each `View`'s icon with `gui`.
 
 ```mermaid
@@ -5987,7 +5987,7 @@ classDiagram
 
 ## 30. workspace: folders, ignore files, trust, settings, buffers, the file tree and sessions
 
-`tidepool-workspace` has the folders, ignore files, trust and settings of
+`cargobay-workspace` has the folders, ignore files, trust and settings of
 M4.7 (30.1), and the buffers (30.2), the file tree model (30.3) and the
 sessions (30.4) of M4.11 (ADR-0068, ADR-0069). Everything in it that
 reads or writes a file blocks, so its caller runs that on a worker,
@@ -6034,7 +6034,7 @@ classDiagram
         -exclude: Option~IgnoreFile~
         -total: u64
         +new() Ignore
-        +set_tidepool_ignore(dir, file)
+        +set_cargobay_ignore(dir, file)
         +set_git_ignore(dir, file)
         +set_exclude(file)
         +total_bytes() u64
@@ -6646,8 +6646,8 @@ classDiagram
 ## 31. Error enums across crates
 
 Each crate has its own error enum that implements `Display` and
-`std::error::Error`, except `tidepool-sys`, whose one error is a struct,
-`MissingSymbols`; `tidepool-platform` has a second, `PixelsError`, for a
+`std::error::Error`, except `cargobay-sys`, whose one error is a struct,
+`MissingSymbols`; `cargobay-platform` has a second, `PixelsError`, for a
 view of pixels that does not fit its bytes. `GfxError` covers frames,
 views and backdrop styles, and wraps no other error. `FontError` holds
 the kind of a font's, a glyph's, an outline's, a set of faces' or an
@@ -6923,26 +6923,26 @@ classDiagram
 ## 32. Planned types
 
 The other 12 members are empty crates, so they have no class diagram yet;
-the `tidepool` binary's few types are private to its `main.rs` and
+the `cargobay` binary's few types are private to its `main.rs` and
 `settings.rs`.
 Their specs name these types, which the tasks in `docs/roadmap.md` build;
 the other files of `diagrams/` draw them dashed. A spec that gives no name
 is described in words here.
 
-- `tidepool-platform`, besides its window, events and present (section
+- `cargobay-platform`, besides its window, events and present (section
   24): `Pty` (`Pty::spawn(argv, env, cwd, size)`), planned (M5.9); the
   terminal's raw mode guard, planned (M7.1).
-- `tidepool-gui` and `tidepool-tui`: the `Frontend` trait in
+- `cargobay-gui` and `cargobay-tui`: the `Frontend` trait in
   `docs/subsystems/frontends.md` (`wait_events`, `waker`, `metrics`,
   `present`, `clipboard`). No task names the trait itself; the GUI's
   window, which shows `ui` frames for the main loop (M3.8), and its
   draw-list painter are built (section 27), and the
   TUI's renderer and input decoder are planned (M7.1).
-- `tidepool-toolchain`: the registry's tool states `Missing`, `Found`,
+- `cargobay-toolchain`: the registry's tool states `Missing`, `Found`,
   `Outdated`, `Installing` and `Broken`, planned (M5.1); the `Spawn`
   builder and the `SecretArg` and `SecretEnv` types that redact
   themselves, planned (M5.2).
-- `tidepool-editor`: vim mode's
+- `cargobay-editor`: vim mode's
   modes `Normal`, `Insert`, `Replace` and `OperatorPending`, planned
   (M7.2); `Visual`, `VisualLine` and `VisualBlock`, planned (M7.3);
   `CommandLine` and `Search`, planned (M7.4).
@@ -6994,7 +6994,7 @@ The main files these diagrams were drawn from:
   `widgets/` (`breadcrumbs.rs`, `button.rs`, `card.rs`, `chip.rs`,
   `code.rs`, `collection.rs`, `collection/window.rs`, `field.rs`,
   `labels.rs`, `modal.rs`, `palette.rs`, `scrollbar.rs`, `splitter.rs`,
-  `tabs.rs`, `toast.rs`, `tooltip.rs`); `themes/tidepool-dark.toml`
+  `tabs.rs`, `toast.rs`, `tooltip.rs`); `themes/cargobay-dark.toml`
 - `crates/editor/src/lib.rs`, `error.rs`, `view.rs`, `view/area.rs`,
   `view/layout.rs`, `command.rs`, `keymap.rs`, `keymap/notation.rs`,
   `keymap/read.rs`, `keymap/engine.rs`, `shell.rs`, `shell/commands.rs`;

@@ -16,13 +16,13 @@
 //! command against what `gfx` draws for it, clips, layers, icons, images,
 //! text, and lists made by hand.
 
-use tidepool_core::geom::Size;
-use tidepool_font::layout;
-use tidepool_font::outline::OutlinePoint;
-use tidepool_ui::draw::{DrawList, PaintContext};
-use tidepool_ui::layout::{Length, Style as LayoutStyle};
-use tidepool_ui::metrics::{Family, Weight};
-use tidepool_ui::{Node, Tree, Widget};
+use cargobay_core::geom::Size;
+use cargobay_font::layout;
+use cargobay_font::outline::OutlinePoint;
+use cargobay_ui::draw::{DrawList, PaintContext};
+use cargobay_ui::layout::{Length, Style as LayoutStyle};
+use cargobay_ui::metrics::{Family, Weight};
+use cargobay_ui::{Node, Tree, Widget};
 
 use super::*;
 
@@ -621,7 +621,7 @@ fn text_is_set_on_a_whole_pixel_baseline_from_a_quarter_pixel_pen() {
     let style = TextStyle::new(Family::Ui, 13.0).weight(Weight::SemiBold);
     let text = |x: f32, y: f32| Command::Text {
         origin: Point::new(x, y),
-        text: "Tidepool".to_string(),
+        text: "Cargobay".to_string(),
         style,
         color: TEAL,
     };
@@ -654,7 +654,7 @@ fn text_is_set_on_a_whole_pixel_baseline_from_a_quarter_pixel_pen() {
     // What it draws is each glyph of `font`'s layout, as `font`
     // rasterizes it, its origin on the pen's whole pixel and the baseline.
     let font = crate::metrics::font_style(&style, Scale::ONE).expect("a style");
-    let line = layout::line(painter.faces(), "Tidepool", &font).expect("a line");
+    let line = layout::line(painter.faces(), "Cargobay", &font).expect("a line");
     let mut expected = canvas(120, 40, BG);
     let clip = expected.bounds();
     for placed in &line.glyphs {
@@ -1152,7 +1152,7 @@ fn a_path_fills_the_same_whatever_clips_it() {
     }
 
     // A line reaching past the window's left edge, found by the property
-    // test (`TIDEPOOL_SEED=36`): without tiles, the damage rect starting at
+    // test (`CARGOBAY_SEED=36`): without tiles, the damage rect starting at
     // column 2 moved a pixel of it by a level.
     let line = vec![Command::Line {
         from: Point::new(-3.108_850_7, 25.010_767),
@@ -1276,7 +1276,7 @@ fn a_text_with_a_nan_origin_draws_nothing() {
     for origin in [Point::new(f32::NAN, 20.0), Point::new(10.0, f32::NAN)] {
         let text = Command::Text {
             origin,
-            text: "Tidepool".to_string(),
+            text: "Cargobay".to_string(),
             style: TextStyle::new(Family::Ui, 13.0),
             color: TEAL,
         };

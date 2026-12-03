@@ -1,6 +1,6 @@
-# Contributing to Tidepool
+# Contributing to Cargobay
 
-Thanks for your interest in Tidepool, an IDE written in Rust with no
+Thanks for your interest in Cargobay, an IDE written in Rust with no
 third-party crates. This guide covers how to propose a change, set up a
 machine, check your work and open a pull request.
 
@@ -64,20 +64,20 @@ up on:
   with the evaluation that
   [`docs/02-dependency-policy.md`](docs/02-dependency-policy.md) describes.
   `cargo xtask deps` enforces this.
-- **Outside programs are managed tools.** Only `tidepool-toolchain` finds,
+- **Outside programs are managed tools.** Only `cargobay-toolchain` finds,
   installs or starts another program, with an argv vector and never a
   shell. Installs ask the user first, check a pinned SHA-256, and never
-  elevate silently. Tidepool never bundles a tool's binary.
+  elevate silently. Cargobay never bundles a tool's binary.
 - **Layering is one-way.** A crate may depend only on the crates its row of
   the dependency matrix in
   [`docs/01-architecture.md`](docs/01-architecture.md) lists.
   `cargo xtask layers` enforces this.
-- **`unsafe` lives in `tidepool-sys` and `tidepool-platform` only,** and
+- **`unsafe` lives in `cargobay-sys` and `cargobay-platform` only,** and
   there only where neither `std` nor a first-party crate without `unsafe`
   code does the job without losing behavior (ADR-0074). Each
   `unsafe` block has a `// SAFETY:` comment saying why it is sound, each
   `pub unsafe fn` a `# Safety` section, and raw OS declarations live only
-  in `tidepool-sys`. Every other library's crate root carries
+  in `cargobay-sys`. Every other library's crate root carries
   `#![doc(test(attr(forbid(unsafe_code))))]` after its `//!` doc comment,
   since the workspace lint does not reach doc tests (ADR-0036). Doc-test
   code outside the two crates may not hold the word `unsafe` at all, even
@@ -99,7 +99,7 @@ up on:
   keys never go on a command line, into a log, a setting, a fixture or a
   snapshot. Never commit signing material or keys, not even throwaway
   ones: tests generate theirs.
-- **The Tidepool binary opens no sockets.** Network access happens only in
+- **The Cargobay binary opens no sockets.** Network access happens only in
   child processes such as `curl` and `git`. The one exception is Xlib's
   connection to the local X server, over a Unix socket only (ADR-0039).
 - **Smallest complete change.** No unrelated refactors, renames,
@@ -130,20 +130,20 @@ Nothing else is downloaded: the workspace has no third-party crates, and
 
 | System | You need |
 | :- | :- |
-| Linux (x86_64) | An X11 session, or Wayland with XWayland, to run the GUI (`cargo tp`, from M2.6), and `xvfb-run` (the `xvfb` package on Ubuntu) for the window tests, which run with `TIDEPOOL_IT_X11=1 xvfb-run cargo test -p tidepool-platform -p tidepool-gui -p tidepool` (ADR-0039). Tidepool loads `libX11` at run time, so no development packages are needed |
+| Linux (x86_64) | An X11 session, or Wayland with XWayland, to run the GUI (`cargo cb`, from M2.6), and `xvfb-run` (the `xvfb` package on Ubuntu) for the window tests, which run with `CARGOBAY_IT_X11=1 xvfb-run cargo test -p cargobay-platform -p cargobay-gui -p cargobay` (ADR-0039). Cargobay loads `libX11` at run time, so no development packages are needed |
 | macOS 13+ | The Xcode command-line tools (`xcode-select --install`), for the linker |
 | Windows 10 1809+ (x86_64) | The MSVC build tools and the Windows SDK (Visual Studio Build Tools) |
 
 Everything built so far but the window is headless, and is meant to
 build and test on all three; CI's macOS and Windows runs are still to be
 confirmed (M0.4), and the Claude Code hook is known not to handle Windows
-paths yet (M12.5). The GUI comes to Linux first: `cargo tp` shows the
+paths yet (M12.5). The GUI comes to Linux first: `cargo cb` shows the
 shell there (M2.6, M3.4), and fails on macOS and Windows until M11 and
 M12 bring their windows.
 
-Real-tool tests run only when you ask for them, with `TIDEPOOL_IT_RA=1`
-(rust-analyzer), `TIDEPOOL_IT_GIT=1`, `TIDEPOOL_IT_ANDROID=1` or
-`TIDEPOOL_IT_IOS=1`; otherwise they print `SKIPPED: <reason>`.
+Real-tool tests run only when you ask for them, with `CARGOBAY_IT_RA=1`
+(rust-analyzer), `CARGOBAY_IT_GIT=1`, `CARGOBAY_IT_ANDROID=1` or
+`CARGOBAY_IT_IOS=1`; otherwise they print `SKIPPED: <reason>`.
 
 ## Commands
 
@@ -165,8 +165,8 @@ Windows, and the same commands CI runs:
 | `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the Unicode data, or checks them |
 | `cargo xtask fuzz-smoke [--secs N] [--target T]` | Fuzzes each parser's target (or `T`) for `N` seconds, 60 by default, and fails on a panic, a hang, over-allocation or a process that died. Not part of `ci`; CI runs it on Linux for 30 s per target |
 | `cargo xtask bench [FILTER] [--save --machine NAME]` | Runs the benchmark suites whose names contain `FILTER` in a release build, and reports each median and p95 against `bench/baseline.json` when that was recorded on a machine like yours. Not part of `ci`; only `--save` writes the baseline (ADR-0035) |
-| `cargo xtask site [--out DIR]` | Builds the demo page into `target/site`: runs the gate and the two library examples, and fills `site/`. Not part of `ci`; the Pages workflow runs it after CI passes on `main` and publishes https://jabbott.dev/Tidepool/ |
-| `cargo tp` | Runs Tidepool, which opens a window on Linux and shows the shell until you close it (M2.6, M3.4); `cargo tp -- --print-startup-time` also prints the time to its first frame |
+| `cargo xtask site [--out DIR]` | Builds the demo page into `target/site`: runs the gate and the two library examples, and fills `site/`. Not part of `ci`; the Pages workflow runs it after CI passes on `main` and publishes https://jabbott.dev/Cargobay/ |
+| `cargo cb` | Runs Cargobay, which opens a window on Linux and shows the shell until you close it (M2.6, M3.4); `cargo cb -- --print-startup-time` also prints the time to its first frame |
 
 On the way, each with its roadmap task: `tools` (M5.1) and `package`
 (M11.6, M12.4, M14.4).
@@ -184,7 +184,7 @@ cargo xtask ci
 On Linux, run the gate as CI does, so that the window tests run too:
 
 ```bash
-TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci
+CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci
 ```
 
 The gate ends with a table of its steps and their times, then one line
@@ -231,7 +231,7 @@ Then, as the change needs:
   ([`docs/04-quality.md`](docs/04-quality.md) → "CI").
 
 CI runs `cargo xtask ci` on Linux, macOS and Windows; on Linux under
-`xvfb-run -a` with `TIDEPOOL_IT_X11=1`, so the window tests run there
+`xvfb-run -a` with `CARGOBAY_IT_X11=1`, so the window tests run there
 (ADR-0041). If your change touches code for an OS you cannot run, say so
 in the pull request.
 
@@ -242,7 +242,7 @@ in the pull request.
 - **Errors:** each crate has its own error enum implementing `Display` and
   `std::error::Error`. No `unwrap()` in library code; use `expect("why
   this cannot fail")` only for a real invariant.
-- **Logging:** the `tidepool_core::log` macros, never `print!` or `eprint!`
+- **Logging:** the `cargobay_core::log` macros, never `print!` or `eprint!`
   in a library crate. Command lines are logged through the redacting
   helper.
 - **Text positions** are byte offsets, lines end at LF, CR LF or a lone CR,
@@ -253,14 +253,14 @@ in the pull request.
   wrong there.
 - **Parsers:** never panic on input, check every size against `Limits`
   before allocating, bound recursion, and give errors with the offset or
-  line. A change to a format Tidepool writes bumps its version. See
+  line. A change to a format Cargobay writes bumps its version. See
   [`.claude/rules/parsers.md`](.claude/rules/parsers.md).
-- **OS bindings:** declared in `tidepool-sys` with layout assertions and a
+- **OS bindings:** declared in `cargobay-sys` with layout assertions and a
   citation of the official header, and wrapped safely in
-  `tidepool-platform`. See
+  `cargobay-platform`. See
   [`.claude/rules/unsafe-and-ffi.md`](.claude/rules/unsafe-and-ffi.md).
 - **UI:** colors, sizes and fonts come from theme tokens
-  (`tidepool_ui::theme`, ADR-0047); chrome labels are uppercase and user
+  (`cargobay_ui::theme`, ADR-0047); chrome labels are uppercase and user
   content never is
   ([`docs/subsystems/ui-and-theme.md`](docs/subsystems/ui-and-theme.md)).
 
@@ -269,8 +269,8 @@ in the pull request.
 - Unit tests live in a `#[cfg(test)] mod tests` beside the code, and
   integration tests in each crate's `tests/`.
 - Add or update tests for every change in behavior. They must be
-  deterministic: property tests use `tidepool_core::testing`, which prints
-  the seed of a failure (`TIDEPOOL_SEED=0x…`).
+  deterministic: property tests use `cargobay_core::testing`, which prints
+  the seed of a failure (`CARGOBAY_SEED=0x…`).
 - Never delete or `#[ignore]` a test, raise a tolerance, or re-bless a
   golden image to make a check pass. If a test is wrong, say why in the
   pull request.
@@ -315,7 +315,7 @@ the roadmap, the decision records, and the other documents in shape is in
 Use plain words, and explain each term the first time it appears. Keep
 the exact numbers and limits. Write in American English, with the serial
 comma. Both are copies of rules from
-[Doctrina](https://github.com/jabbott-iii/Doctrina), with Tidepool's
+[Doctrina](https://github.com/jabbott-iii/Doctrina), with Cargobay's
 values in their "Project details" (ADR-0071). Only Claude Code loads them
 automatically, but their rules apply to everyone who writes docs here.
 

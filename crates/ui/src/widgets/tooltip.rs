@@ -18,8 +18,8 @@
 use std::any::Any;
 use std::fmt;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, TextLength};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -125,11 +125,11 @@ pub struct TooltipTarget {
 /// [`AccessNode::description`]: crate::a11y::AccessNode::description
 ///
 /// ```
-/// use tidepool_core::geom::{Point, Size};
-/// use tidepool_core::input::{InputEvent, Modifiers};
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::{Button, ButtonKind, Control, Tooltip, TooltipCause};
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::{Point, Size};
+/// use cargobay_core::input::{InputEvent, Modifiers};
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::{Button, ButtonKind, Control, Tooltip, TooltipCause};
+/// use cargobay_ui::Tree;
 ///
 /// let mut tree = Tree::new();
 /// let save = tree.insert(tree.root(), Button::new("Save", ButtonKind::Ghost).node())?;
@@ -150,7 +150,7 @@ pub struct TooltipTarget {
 /// tree.handle(&InputEvent::MouseMove { position: away, modifiers: Modifiers::NONE });
 /// assert_eq!(tree.tooltip_target(), None);
 /// tree.close_overlay(tip)?;
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 #[derive(Debug)]
 pub struct Tooltip;

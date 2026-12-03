@@ -1,5 +1,5 @@
 # Settings, with every kind of key.
-theme = "tidepool-dark"
+theme = "cargobay-dark"
 editor.font-size = 14
 editor."tab width" = 4
 'literal key' = true

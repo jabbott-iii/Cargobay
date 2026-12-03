@@ -1,12 +1,12 @@
-# tidepool-gui
+# cargobay-gui
 
 The GUI frontend: it opens a window, keeps a framebuffer at device
 resolution, and rasterizes the damaged parts of each `ui` draw list with
 `gfx` and `font`, in the full jabbott.dev look. It holds no feature logic.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-the `tidepool` binary connects it to `editor`, which it never depends on; it
-opens its window through `tidepool-platform`.
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+the `cargobay` binary connects it to `editor`, which it never depends on; it
+opens its window through `cargobay-platform`.
 
 Layer 4, views and frontends. It may use `core`, `platform`, `codec`, `gfx`,
 `font` and `ui`, as its row of the dependency matrix in
@@ -20,13 +20,13 @@ roadmap needs.
 Built, with the roadmap task that built it:
 
 - the first frame: `Gui::open` and `Gui::size`, which open a window
-  through `tidepool-platform`; the first frame's content, jabbott.dev's
+  through `cargobay-platform`; the first frame's content, jabbott.dev's
   backdrop and over it a line in each of the seven bundled faces, its
   name in `text-3` and a sample in `text`; and `GuiError` — M2.6
   (ADR-0045). M3.8 made the lines a `ui` tree and removed `Gui::turn`,
   `Turn` and `first_frame::FirstFrame` (ADR-0059).
-- the first frame's two colors from `tidepool-ui`'s bundled
-  `tidepool-dark` theme, in place of M2.6's stand-ins — M3.2 (ADR-0047).
+- the first frame's two colors from `cargobay-ui`'s bundled
+  `cargobay-dark` theme, in place of M2.6's stand-ins — M3.2 (ADR-0047).
 - the draw-list painter: `paint::Painter` paints `ui`'s frames into a
   framebuffer with `gfx` and `font`, their damage only, over a base it
   copies in first: every draw command, clips, layers (each a framebuffer
@@ -65,7 +65,7 @@ Built, with the roadmap task that built it:
   `Painter` over the base, and presents that with the window's exposes, a
   resize or a new base repainting the whole window, and an idle tree
   nothing. The backdrop is built on threads of its own
-  (`tidepool-backdrop`), never on the caller's: asked for when the window
+  (`cargobay-backdrop`), never on the caller's: asked for when the window
   opens and on each resize, at most two at once, a waiting request
   replaced by a newer one, a stale result dropped, and a failed build or
   a thread that cannot start logged as a warning; until it arrives, the
@@ -74,7 +74,7 @@ Built, with the roadmap task that built it:
   `Gui::next_deadline` gives the loop that deadline. `Gui::scale`,
   `Gui::backdrop_ready`, and `first_frame::tree`, the first frame's lines
   as a `ui` tree, idle after its first frame — M3.8 (ADR-0059).
-- Tidepool's icon set, `icons`, its first six the shell's activity bar's:
+- Cargobay's icon set, `icons`, its first six the shell's activity bar's:
   `files` (Explorer, a page with a cut corner), `search` (a magnifier),
   `branch` (Source Control, a git branch of three rings), `wrench`
   (Toolchains), `device` (Devices, a phone) and `spark` (Agents, a
@@ -99,19 +99,19 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-gui = { path = "../gui" }
+cargobay-gui = { path = "../gui" }
 ```
 
 Open the window and show the first frame until the window is asked to
-close, in an event-driven loop like the `tidepool` binary's: wait until
+close, in an event-driven loop like the `cargobay` binary's: wait until
 the window has events or `Gui::next_deadline` passes, route the input to
 the tree, then render (this needs a display, so the example is only
 compiled):
 
 ```rust,no_run
-use tidepool_gui::{Gui, GuiError, first_frame};
-use tidepool_platform::events::Event;
-use tidepool_platform::window::WindowConfig;
+use cargobay_gui::{Gui, GuiError, first_frame};
+use cargobay_platform::events::Event;
+use cargobay_platform::window::WindowConfig;
 
 fn main() -> Result<(), GuiError> {
     let mut gui = Gui::open(&WindowConfig::default())?;
@@ -138,13 +138,13 @@ Paint a `ui` tree's frame without a window, at scale 2, over a flat base:
 only its damage is painted, and an idle tree gives no frame:
 
 ```rust
-use tidepool_core::color::Color;
-use tidepool_core::geom::{DevicePoint, DeviceSize, Scale, Size};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::Painter;
-use tidepool_ui::draw::{DrawList, PaintContext};
-use tidepool_ui::layout::Style;
-use tidepool_ui::{Node, Tree, Widget};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{DevicePoint, DeviceSize, Scale, Size};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::Painter;
+use cargobay_ui::draw::{DrawList, PaintContext};
+use cargobay_ui::layout::Style;
+use cargobay_ui::{Node, Tree, Widget};
 
 /// Fills its bounds.
 struct Fill(Color);
@@ -180,10 +180,10 @@ theme's flat `bg`, as the window shows them until the backdrop arrives;
 the tree is idle after its first frame:
 
 ```rust
-use tidepool_core::geom::{DevicePoint, DeviceSize, Scale};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::{Painter, first_frame};
-use tidepool_ui::theme::Token;
+use cargobay_core::geom::{DevicePoint, DeviceSize, Scale};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::{Painter, first_frame};
+use cargobay_ui::theme::Token;
 
 let mut tree = first_frame::tree();
 let mut painter = Painter::new().expect("the bundled faces load");
@@ -202,19 +202,19 @@ assert_eq!(target.pixel(DevicePoint::new(479, 0)), Some(bg));
 assert!(tree.frame(window, &painter.metrics(scale)).is_none());
 ```
 
-Register Tidepool's icons with a painter, each under a `ui` icon id of
+Register Cargobay's icons with a painter, each under a `ui` icon id of
 the caller's choice, and paint a tree that draws one, at scale 1.5 over
 the theme's flat `bg`. With a window, `Gui::set_icon` registers them
 with the window's painter, and repaints it:
 
 ```rust
-use tidepool_core::geom::{DevicePoint, DeviceSize, Scale};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::{Painter, icons};
-use tidepool_ui::draw::{DrawList, IconId, PaintContext};
-use tidepool_ui::layout::Style;
-use tidepool_ui::theme::Token;
-use tidepool_ui::{Node, Tree, Widget};
+use cargobay_core::geom::{DevicePoint, DeviceSize, Scale};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::{Painter, icons};
+use cargobay_ui::draw::{DrawList, IconId, PaintContext};
+use cargobay_ui::layout::Style;
+use cargobay_ui::theme::Token;
+use cargobay_ui::{Node, Tree, Widget};
 
 /// Draws the icon registered for its id over its bounds, in teal.
 struct Glyph(IconId);
@@ -264,7 +264,7 @@ assert_eq!(target.pixel(DevicePoint::new(15, 15)), Some(bg));
   present's wait of up to 250 ms); ADR-0060 (the shell in `editor`, and
   the activity bar's outline icons in `gui::icons`, registered through
   `Gui::set_icon`).
-- API reference: `cargo doc -p tidepool-gui --open`
+- API reference: `cargo doc -p cargobay-gui --open`
 
 ## Rules
 
@@ -272,7 +272,7 @@ assert_eq!(target.pixel(DevicePoint::new(15, 15)), Some(bg));
   root's `#![doc(test(attr(forbid(unsafe_code))))]` (ADR-0036);
   `cargo xtask unsafe-audit` checks both.
 - No literal colors outside tests: the text colors and the flat base's
-  `bg` come from `tidepool-ui`'s theme (ADR-0047), and the backdrop's
+  `bg` come from `cargobay-ui`'s theme (ADR-0047), and the backdrop's
   from `gfx`'s `BackdropStyle::jabbott_dev`, whose `bg` a test holds to
   the theme's. The painter draws the colors a draw list carries.
 - The thread that calls `Gui` never builds a backdrop and never waits on
@@ -290,9 +290,9 @@ assert_eq!(target.pixel(DevicePoint::new(15, 15)), Some(bg));
 ## Checks
 
 ```bash
-cargo test -p tidepool-gui
+cargo test -p cargobay-gui
 cargo xtask golden
-TIDEPOOL_IT_X11=1 xvfb-run -a cargo test -p tidepool-gui
+CARGOBAY_IT_X11=1 xvfb-run -a cargo test -p cargobay-gui
 ```
 
 The unit tests run without a window. The first frame's: every face has a
@@ -342,7 +342,7 @@ the 23 `ui_*` scenes, and its modules `controls`, `components`, and
 `tests/window.rs`, opens the window, renders the first frame's tree until
 it is presented and then until the backdrop arrives from its thread, and
 sees an idle wait run out its deadline and a render present nothing; it
-runs only with `TIDEPOOL_IT_X11=1`, as `platform`'s do, and prints
+runs only with `CARGOBAY_IT_X11=1`, as `platform`'s do, and prints
 `SKIPPED:` otherwise (ADR-0039). `cargo xtask
 ci` runs the whole gate, and Linux CI's runs the window test too
 (ADR-0041).

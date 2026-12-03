@@ -12,19 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Prints what `tidepool-text` does with a few small texts: lines and
+//! Prints what `cargobay-text` does with a few small texts: lines and
 //! positions counted in UTF-8 bytes, UTF-16 units and chars; grapheme
 //! clusters; a multi-cursor edit through the undo tree, undone, branched
 //! and jumped back to; and UTF-16 decoded, saved atomically and loaded
 //! back.
 //!
-//! Tidepool's demo page shows what it prints (ADR-0030). The inputs are
+//! Cargobay's demo page shows what it prints (ADR-0030). The inputs are
 //! fixed, so the output is the same bytes on every run and every OS. The
 //! save goes to a new directory in the system's temporary directory, which
 //! is removed afterwards; only the file's name is printed.
 //!
 //! ```text
-//! cargo run -p tidepool-text --example editing
+//! cargo run -p cargobay-text --example editing
 //! ```
 
 use std::env;
@@ -35,13 +35,13 @@ use std::path::Path;
 use std::process;
 use std::time::Instant;
 
-use tidepool_text::{
+use cargobay_text::{
     Cursor, Format, Group, History, LineBreak, LineCol, LineEndings, LineSpan, Place, Rope,
     Selection, Step, TextError, Transaction, Unit, encoding, file,
 };
 
 /// A text with each kind of line break: CR LF, LF and a lone CR.
-const LINES: &str = "Tidepool\r\nnaïve 😀 café\nend\rlast";
+const LINES: &str = "Cargobay\r\nnaïve 😀 café\nend\rlast";
 
 /// An accent written as a combining mark, a ZWJ sequence and a flag.
 const CLUSTERS: &str = "e\u{301}👩\u{200D}💻🇯🇵!";
@@ -339,7 +339,7 @@ fn files(out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
         .format()
         .ok_or("the sample has bytes that are not text")?;
 
-    let dir = env::temp_dir().join(format!("tidepool-editing-{}", process::id()));
+    let dir = env::temp_dir().join(format!("cargobay-editing-{}", process::id()));
     fs::create_dir(&dir)?;
     let saved = save_and_load(out, &dir.join(FILE_NAME), decoded.text(), format, &bytes);
     let removed = fs::remove_dir_all(&dir);

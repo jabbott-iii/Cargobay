@@ -1,6 +1,6 @@
-# tidepool-core
+# cargobay-core
 
-Tidepool's foundations, which every other crate uses: errors with context,
+Cargobay's foundations, which every other crate uses: errors with context,
 logging with secret redaction, the property-test harness and the fuzzer
 behind each parser crate's fuzz targets, a seeded RNG, hashing (SHA-256 for
 download integrity only), argument parsing, UTC time, the geometry,
@@ -8,11 +8,11 @@ color and input types that `platform`, `ui`, `editor` and both frontends
 share, and path helpers: a display that hides no byte, canonical paths and
 containment. It has no dependencies, no `unsafe` and no OS-specific code.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), an IDE
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), an IDE
 for Linux, macOS and Windows, written in Rust with no third-party crates.
-Every other member but `tidepool-sys` may use it: today `xtask` parses its command line,
+Every other member but `cargobay-sys` may use it: today `xtask` parses its command line,
 checks the Unicode data's SHA-256 and runs the fuzz targets with it,
-`tidepool-bench` parses its command line and draws its inputs with it,
+`cargobay-bench` parses its command line and draws its inputs with it,
 `platform` uses its geometry, input types and logging, `gfx` its geometry
 and colors, `ui` its geometry, colors and input types, the tests of
 `codec`, `text`, `gfx` and `ui` use its property harness (and those of
@@ -40,7 +40,7 @@ Built, with the roadmap task that built it:
   `cargo test`, mutations from a seed when `cargo xtask fuzz-smoke` asks,
   panics and hangs caught, the written memory (`VmHWM`) checked on Linux
   from `/proc`, and the reserved memory (`VmPeak`) too when
-  `TIDEPOOL_FUZZ_SECS` is set, even to 0 (in the runs `fuzz-smoke` starts,
+  `CARGOBAY_FUZZ_SECS` is set, even to 0 (in the runs `fuzz-smoke` starts,
   and in the reproduce command of a saved reserved-memory crash, each one
   target to a process), findings saved whole to `fuzz/crashes/`, a replay
   that leaves the input a process died on for `fuzz-smoke` to keep as
@@ -64,7 +64,7 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-core = { path = "../core" }
+cargobay-core = { path = "../core" }
 ```
 
 Parse a command line. There is no schema: take each option, then call
@@ -73,8 +73,8 @@ its position (too many arguments names the limit), and `context` says what
 was being done:
 
 ```rust
-use tidepool_core::cli::Args;
-use tidepool_core::{CoreError, ErrorContext};
+use cargobay_core::cli::Args;
+use cargobay_core::{CoreError, ErrorContext};
 
 fn main() -> Result<(), CoreError> {
     let mut args = Args::new(["fuzz-smoke", "--secs", "5", "--target=json", "--replay"])?;
@@ -104,8 +104,8 @@ gives the same numbers on every OS; a failure panics with the seed, the
 input and the command that runs it again:
 
 ```rust
-use tidepool_core::Pcg32;
-use tidepool_core::testing::check;
+use cargobay_core::Pcg32;
+use cargobay_core::testing::check;
 
 let mut rng = Pcg32::new(42, 0);
 let mut replay = Pcg32::new(42, 0);
@@ -137,8 +137,8 @@ SHA-256 has here (ADR-0016), and log the result. The logger never blocks
 on I/O, and it keeps the last lines in a ring buffer:
 
 ```rust
-use tidepool_core::hash::{Sha256, sha256, to_hex};
-use tidepool_core::log::{self, info};
+use cargobay_core::hash::{Sha256, sha256, to_hex};
+use cargobay_core::log::{self, info};
 
 let pinned = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 let download = b"abc";
@@ -160,8 +160,8 @@ alpha, and logical rectangles converted to device pixels, rounding outward
 so that the pixels cover the rectangle:
 
 ```rust
-use tidepool_core::geom::{DeviceRect, Rect, Scale};
-use tidepool_core::{Color, CoreError};
+use cargobay_core::geom::{DeviceRect, Rect, Scale};
+use cargobay_core::{Color, CoreError};
 
 fn main() -> Result<(), CoreError> {
     let accent = Color::parse("#5ccbcb")?;
@@ -189,7 +189,7 @@ on a worker:
 ```rust
 use std::io;
 use std::path::Path;
-use tidepool_core::path::{self, PathError};
+use cargobay_core::path::{self, PathError};
 
 fn main() -> Result<(), PathError> {
     assert_eq!(path::display("notes\tdraft.md").to_string(), r"notes\u{9}draft.md");
@@ -215,7 +215,7 @@ fn main() -> Result<(), PathError> {
   form, `resolve` and `under`, and the characters the display escapes).
 - [`docs/04-quality.md`](../../docs/04-quality.md) ("Fuzz smoke"), which
   summarizes `testing::fuzz`; its rustdoc is authoritative.
-- API reference: `cargo doc -p tidepool-core --open`
+- API reference: `cargo doc -p cargobay-core --open`
 
 ## Rules
 
@@ -242,7 +242,7 @@ fn main() -> Result<(), PathError> {
 ## Checks
 
 ```bash
-cargo test -p tidepool-core
+cargo test -p cargobay-core
 ```
 
 The tests of `path` work in directories under `target/`. Those that need a

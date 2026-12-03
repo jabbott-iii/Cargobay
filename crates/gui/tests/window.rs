@@ -14,28 +14,28 @@
 
 //! The GUI's window under an X server: the first frame presented, the
 //! backdrop arriving from its thread, and an idle window presenting
-//! nothing (M3.8, ADR-0059). Like `tidepool-platform`'s window tests, these
-//! run only with `TIDEPOOL_IT_X11=1`, under `xvfb-run` (ADR-0039,
+//! nothing (M3.8, ADR-0059). Like `cargobay-platform`'s window tests, these
+//! run only with `CARGOBAY_IT_X11=1`, under `xvfb-run` (ADR-0039,
 //! ADR-0041), and print `SKIPPED:` otherwise.
 
 use std::io::{self, Write};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tidepool_core::geom::Size;
-use tidepool_gui::{Gui, GuiError, first_frame};
-use tidepool_platform::events::Event;
-use tidepool_platform::window::WindowConfig;
-use tidepool_ui::Tree;
+use cargobay_core::geom::Size;
+use cargobay_gui::{Gui, GuiError, first_frame};
+use cargobay_platform::events::Event;
+use cargobay_platform::window::WindowConfig;
+use cargobay_ui::Tree;
 
-/// Says whether the window tests may run, as `TIDEPOOL_IT_X11=1` allows;
+/// Says whether the window tests may run, as `CARGOBAY_IT_X11=1` allows;
 /// if not, says on standard error, as the gate counts it, that `test`
 /// skipped.
 fn x11(test: &str) -> bool {
-    let reason = match std::env::var_os("TIDEPOOL_IT_X11") {
+    let reason = match std::env::var_os("CARGOBAY_IT_X11") {
         Some(value) if value == "1" => return true,
-        Some(value) => format!("TIDEPOOL_IT_X11 is {value:?}, not 1"),
-        None => "TIDEPOOL_IT_X11 is not set".to_string(),
+        Some(value) => format!("CARGOBAY_IT_X11 is {value:?}, not 1"),
+        None => "CARGOBAY_IT_X11 is not set".to_string(),
     };
     // One write, so that the line reaches the stream whole.
     let _ = io::stderr().write_all(format!("SKIPPED: {test}: {reason}\n").as_bytes());
@@ -47,12 +47,12 @@ fn x11(test: &str) -> bool {
 /// last client leaves.
 fn open() -> Gui {
     let config = WindowConfig {
-        title: "tidepool-gui test".to_string(),
+        title: "cargobay-gui test".to_string(),
         size: Size::new(160.0, 120.0),
     };
     for _ in 1..20 {
         match Gui::open(&config) {
-            Err(GuiError::Platform(tidepool_platform::Error::ConnectionFailed { .. })) => {
+            Err(GuiError::Platform(cargobay_platform::Error::ConnectionFailed { .. })) => {
                 thread::sleep(Duration::from_millis(50));
             }
             done => return done.unwrap_or_else(|error| panic!("{error}")),

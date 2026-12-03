@@ -15,14 +15,14 @@
 //! The bundled faces in `assets/fonts/`: each parses with the default
 //! limits and is the style it should be, every glyph reads and
 //! rasterizes, and the coverage of the printable ASCII glyphs is pinned by
-//! its FNV-1a 64 hash (`tidepool_core::hash::fnv1a64`), so that every OS
+//! its FNV-1a 64 hash (`cargobay_core::hash::fnv1a64`), so that every OS
 //! CI runs on checks the same bytes. Not SHA-256: ADR-0016 keeps that to
 //! checking downloads.
 
-use tidepool_core::hash::fnv1a64;
-use tidepool_font::Limits;
-use tidepool_font::outline::{self, OutlinePoint};
-use tidepool_font::ttf::{Font, GlyphId, NameId};
+use cargobay_core::hash::fnv1a64;
+use cargobay_font::Limits;
+use cargobay_font::outline::{self, OutlinePoint};
+use cargobay_font::ttf::{Font, GlyphId, NameId};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts");
 

@@ -17,7 +17,7 @@
 //! text and the mouse (M4.2, ADR-0065). Specification:
 //! `docs/subsystems/editor.md` → "Editing".
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Commands
 //!
@@ -117,11 +117,11 @@
 //! ```
 //! use std::time::Instant;
 //!
-//! use tidepool_core::geom::Size;
-//! use tidepool_editor::edit::{Command, Editor, Motion, Request};
-//! use tidepool_text::Rope;
-//! use tidepool_ui::Tree;
-//! use tidepool_ui::metrics::FixedMetrics;
+//! use cargobay_core::geom::Size;
+//! use cargobay_editor::edit::{Command, Editor, Motion, Request};
+//! use cargobay_text::Rope;
+//! use cargobay_ui::Tree;
+//! use cargobay_ui::metrics::FixedMetrics;
 //!
 //! let mut tree = Tree::new();
 //! let root = tree.root();
@@ -143,7 +143,7 @@
 //! // Copying asks the owner to put the selection on the clipboard.
 //! let copy = editor.run(&mut tree, Command::Copy, now, &metrics)?;
 //! assert_eq!(copy.request, Some(Request::Copy(Rope::from("one"))));
-//! # Ok::<(), tidepool_editor::EditorError>(())
+//! # Ok::<(), cargobay_editor::EditorError>(())
 //! ```
 //!
 //! [`TAB_STOP_SPACES`]: crate::view::TAB_STOP_SPACES
@@ -154,15 +154,15 @@ mod motion;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_text::{
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_text::{
     Assoc, ChangeSet, Cursor, Group, History, LineBreak, Place, Rope, Selection, TextError,
     Transaction,
 };
-use tidepool_ui::NodeId;
-use tidepool_ui::Tree;
-use tidepool_ui::input::Response;
-use tidepool_ui::metrics::TextMetrics;
+use cargobay_ui::NodeId;
+use cargobay_ui::Tree;
+use cargobay_ui::input::Response;
+use cargobay_ui::metrics::TextMetrics;
 
 use crate::EditorError;
 use crate::command::Registry;

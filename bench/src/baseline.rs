@@ -15,7 +15,7 @@
 //! The baseline, `bench/baseline.json` (ADR-0035): the machine it was
 //! recorded on and each suite's median, p95 and sample count.
 //!
-//! It is JSON read and written with [`tidepool_codec::json`], pretty and
+//! It is JSON read and written with [`cargobay_codec::json`], pretty and
 //! with every object's keys sorted, ending in a line break:
 //!
 //! ```json
@@ -49,10 +49,10 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use tidepool_codec::Limits;
-use tidepool_codec::json::{self, Dialect, Value};
-use tidepool_text::encoding::Format;
-use tidepool_text::{Rope, TextError};
+use cargobay_codec::Limits;
+use cargobay_codec::json::{self, Dialect, Value};
+use cargobay_text::encoding::Format;
+use cargobay_text::{Rope, TextError};
 
 use crate::BenchError;
 use crate::error::printable;
@@ -310,18 +310,18 @@ impl Baseline {
     }
 
     /// Writes the file at `path` atomically, through
-    /// [`tidepool_text::file::save`]: a temporary file beside it, synced,
+    /// [`cargobay_text::file::save`]: a temporary file beside it, synced,
     /// renamed over it, and then the directory synced.
     ///
     /// # Errors
     ///
     /// [`BenchError::Write`] if the save fails. A failure before the rename
     /// leaves the old file as it was. A failure to sync the directory
-    /// ([`FileStep::SyncDirectory`](tidepool_text::FileStep::SyncDirectory))
+    /// ([`FileStep::SyncDirectory`](cargobay_text::FileStep::SyncDirectory))
     /// comes after it: the file already holds the new baseline, which may
     /// not survive a crash, and the message says so.
     pub fn write(&self, path: &Path) -> Result<(), BenchError> {
-        tidepool_text::file::save(path, &Rope::from(self.to_json()), Format::UTF8)
+        cargobay_text::file::save(path, &Rope::from(self.to_json()), Format::UTF8)
             .map_err(|error| write_error(path, &error))
     }
 
@@ -378,7 +378,7 @@ impl Baseline {
 
 /// The error of a failed save of `path`. `text`'s message names the step,
 /// and for
-/// [`FileStep::SyncDirectory`](tidepool_text::FileStep::SyncDirectory)
+/// [`FileStep::SyncDirectory`](cargobay_text::FileStep::SyncDirectory)
 /// says that the file already holds the new text.
 fn write_error(path: &Path, error: &TextError) -> BenchError {
     BenchError::Write {
@@ -447,7 +447,7 @@ impl<'a> Members<'a> {
 mod tests {
     use super::*;
     use crate::testing::facts;
-    use tidepool_text::FileStep;
+    use cargobay_text::FileStep;
 
     fn machine(name: &str) -> Machine {
         Machine {

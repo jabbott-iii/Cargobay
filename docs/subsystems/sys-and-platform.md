@@ -1,11 +1,11 @@
-# Subsystem: `tidepool-sys` and `tidepool-platform`
+# Subsystem: `cargobay-sys` and `cargobay-platform`
 
 Read `docs/03-platforms.md` for per-OS details. This file defines the crate
 structure and the API every other crate sees. The approach follows Nadir's
 `nadir-sys`/`nadir-platform`, which already has working X11 and Objective-C
 patterns to port.
 
-## `tidepool-sys`: declarations only
+## `cargobay-sys`: declarations only
 
 - **Contains only:** `#[repr(C)]` types, constants, `unsafe extern` blocks,
   function-pointer type aliases, `dlopen` symbol tables, and layout tests.
@@ -51,10 +51,10 @@ crates/sys/src/
   `pre_exec` closure for `setsid` and `TIOCSCTTY` (M5.9), and `sys`
   declares no `fork`, `execve` or `waitpid`. The review behind ADR-0074
   found each `unsafe` block then in the two crates needed while Xlib
-  draws the window; an X11 client of Tidepool's own, in safe Rust, is one
+  draws the window; an X11 client of Cargobay's own, in safe Rust, is one
   of its alternatives, not planned.
 - Declare nothing `std` already gives: `errno` is read with
-  `io::Error::last_os_error`, each descriptor Tidepool owns is wrapped
+  `io::Error::last_os_error`, each descriptor Cargobay owns is wrapped
   in `OwnedFd` (one a library owns, such as Xlib's connection, is only
   borrowed, as a `BorrowedFd`, and never closed), and `read` and `write`
   go through `File`. The exception is code that
@@ -64,7 +64,7 @@ crates/sys/src/
   terminal's handler is to (M7.1). A self-pipe comes from `pipe2` with
   `O_CLOEXEC | O_NONBLOCK`: `std::io::pipe` cannot make its ends
   non-blocking without `fcntl`, which is variadic, and a socket pair
-  would be a socket of Tidepool's own, against `AGENTS.md` rule 8.
+  would be a socket of Cargobay's own, against `AGENTS.md` rule 8.
 - Every struct gets `const _: () = assert!(size_of::<T>() == N && align_of::<T>() == A);`
   per target, and `offset_of!` for its fields. An opaque type, which only
   the OS looks inside or which is only passed by pointer (`Display`, `_XGC`),
@@ -76,11 +76,11 @@ crates/sys/src/
 - `msg_send!` transmutes to the exact signature; never call `objc_msgSend`
   through a varargs prototype.
 - Prefer `dlopen`/`LoadLibraryW` for anything not guaranteed present
-  (libX11), so Tidepool reports a clear error. A loaded library is never
+  (libX11), so Cargobay reports a clear error. A loaded library is never
   closed (`dlclose` is not declared), so a table's function pointers never
   dangle.
 
-## `tidepool-platform`: safe behavior
+## `cargobay-platform`: safe behavior
 
 | Module | Provides |
 | :- | :- |
@@ -162,9 +162,9 @@ crates/sys/src/
   name. The window tests are
   `#[cfg(test)]` tests inside
   `platform`'s library, since only its library target may call Xlib,
-  and they run only with `TIDEPOOL_IT_X11=1`, printing `SKIPPED:`
-  otherwise: `TIDEPOOL_IT_X11=1 xvfb-run cargo test -p
-  tidepool-platform` (ADR-0039). Linux CI's gate runs under `xvfb-run
+  and they run only with `CARGOBAY_IT_X11=1`, printing `SKIPPED:`
+  otherwise: `CARGOBAY_IT_X11=1 xvfb-run cargo test -p
+  cargobay-platform` (ADR-0039). Linux CI's gate runs under `xvfb-run
   -a` with the variable set, so it runs them (ADR-0041); `cargo xtask ci`
   run plainly on Linux, and the demo page's build, skip them. macOS and
   Windows build none of `platform`'s window tests yet (they are in its

@@ -15,7 +15,7 @@
 //! The directories the fuzzer reads and writes under the root, reached
 //! without following a symbolic link.
 //!
-//! New for Tidepool. Every directory on the way from the root to a seed or
+//! New for Cargobay. Every directory on the way from the root to a seed or
 //! crash directory is looked at with `symlink_metadata`, one component at
 //! a time, shallowest first, and a link is refused, naming it. So the
 //! fuzzer never reads, writes, renames or deletes through a link planted

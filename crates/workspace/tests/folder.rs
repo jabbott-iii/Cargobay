@@ -19,8 +19,8 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::folder::{Folder, Ignore, IgnoreFile, IgnoreLimits, Match};
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::folder::{Folder, Ignore, IgnoreFile, IgnoreLimits, Match};
 
 /// A fresh, empty folder for one test, removed when it is dropped.
 struct Scratch(PathBuf);
@@ -28,7 +28,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let dir =
-            std::env::temp_dir().join(format!("tidepool-folder-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("cargobay-folder-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("make the scratch folder");
         Scratch(dir)
@@ -181,12 +181,12 @@ fn a_folder_opens_by_its_canonical_path() {
     let scratch = Scratch::new("open");
     fs::create_dir_all(scratch.0.join("w/sub")).unwrap();
     let folder = Folder::open(scratch.0.join("w/sub/..")).unwrap();
-    let canonical = tidepool_core::path::canonicalize(scratch.0.join("w")).unwrap();
+    let canonical = cargobay_core::path::canonicalize(scratch.0.join("w")).unwrap();
     assert_eq!(folder.root(), canonical);
-    assert_eq!(folder.config_dir(), canonical.join(".tidepool"));
+    assert_eq!(folder.config_dir(), canonical.join(".cargobay"));
     assert_eq!(
         folder.settings_file(),
-        canonical.join(".tidepool/settings.toml")
+        canonical.join(".cargobay/settings.toml")
     );
     assert_eq!(
         folder.relative(&canonical.join("sub/a.rs")),
@@ -219,8 +219,8 @@ fn tree(name: &str) -> (Scratch, Folder) {
     scratch.write("sub/.gitignore", "!a.log\nb.txt\n");
     scratch.write("sub/inner/.gitignore", "!c.txt\n");
     scratch.write(".git/info/exclude", "c.txt\nlocal/\n");
-    scratch.write(".tidepoolignore", "!b.txt\nnotes.md\n");
-    scratch.write("sub/.tidepoolignore", "!b.txt\n");
+    scratch.write(".cargobayignore", "!b.txt\nnotes.md\n");
+    scratch.write("sub/.cargobayignore", "!b.txt\n");
     let folder = Folder::open(&scratch.0).expect("open the scratch folder");
     (scratch, folder)
 }
@@ -255,11 +255,11 @@ fn which_rule_wins() {
     assert!(!ignored("sub/inner/c.txt", false));
     assert!(ignored("local", true));
     assert!(!ignored("local", false), "`local/` takes folders only");
-    // `.tidepoolignore` is over every `.gitignore`.
+    // `.cargobayignore` is over every `.gitignore`.
     assert!(!ignored("b.txt", false));
     assert!(
         !ignored("sub/b.txt", false),
-        "`sub`'s `.gitignore` loses to a `.tidepoolignore`"
+        "`sub`'s `.gitignore` loses to a `.cargobayignore`"
     );
     assert!(ignored("notes.md", false));
     assert!(ignored("sub/notes.md", false));
@@ -418,7 +418,7 @@ fn ignore_files_are_not_read_through_a_linked_folder() {
 fn the_ignore_files_together_stay_within_their_budget() {
     let scratch = Scratch::new("budget");
     scratch.write(".gitignore", &"a\n".repeat(20));
-    scratch.write(".tidepoolignore", &"b\n".repeat(20));
+    scratch.write(".cargobayignore", &"b\n".repeat(20));
     scratch.write("sub/.gitignore", &"c\n".repeat(20));
     let folder = Folder::open(&scratch.0).expect("open the folder");
     let mut limits = IgnoreLimits::DEFAULT;

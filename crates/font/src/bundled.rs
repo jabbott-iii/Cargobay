@@ -16,7 +16,7 @@
 //! the binary from `assets/fonts/` and parsed when [`load`]ed, at
 //! startup.
 //!
-//! New in Tidepool; not ported (Nadir draws text with OpenGL).
+//! New in Cargobay; not ported (Nadir draws text with OpenGL).
 //!
 //! The files are the ones `docs/02-dependency-policy.md` → Assets lists,
 //! under the SIL OFL 1.1, whose text is beside them in `assets/fonts/`.
@@ -24,8 +24,8 @@
 //! run time; the binary grows by their 1.3 MB.
 //!
 //! ```
-//! # fn main() -> Result<(), tidepool_font::FontError> {
-//! use tidepool_font::bundled::{self, Face};
+//! # fn main() -> Result<(), cargobay_font::FontError> {
+//! use cargobay_font::bundled::{self, Face};
 //!
 //! let faces = bundled::load()?;
 //! assert_eq!(faces.len(), Face::ALL.len());

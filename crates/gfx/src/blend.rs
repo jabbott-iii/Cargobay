@@ -16,7 +16,7 @@
 //! or an opacity, and [`composite`], which lays a layer over a framebuffer
 //! with an opacity.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! All of it is integer arithmetic that rounds to nearest, so it gives the
 //! same bytes everywhere. Source-over is
@@ -24,8 +24,8 @@
 //! per channel. Because 255 is odd, `x × y / 255` is never exactly halfway
 //! between two integers, so rounding to nearest has one answer.
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::DeviceRect;
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::DeviceRect;
 
 use crate::framebuffer::{BYTES_PER_PIXEL, Framebuffer};
 
@@ -128,7 +128,7 @@ pub(crate) fn fill_span(span: &mut [u8], color: PremultipliedColor) {
     }
 }
 
-/// `round(x × y / 255)`, exactly, as `tidepool_core::color` computes it.
+/// `round(x × y / 255)`, exactly, as `cargobay_core::color` computes it.
 const fn mul_div_255(x: u8, y: u8) -> u8 {
     // At most (255 × 255 + 127) / 255 = 255.
     ((x as u32 * y as u32 + 127) / 255) as u8
@@ -136,8 +136,8 @@ const fn mul_div_255(x: u8, y: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::color::Color;
-    use tidepool_core::geom::{DevicePoint, DeviceSize};
+    use cargobay_core::color::Color;
+    use cargobay_core::geom::{DevicePoint, DeviceSize};
 
     use super::*;
 

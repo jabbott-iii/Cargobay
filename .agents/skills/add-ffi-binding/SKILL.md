@@ -1,6 +1,6 @@
 ---
 name: add-ffi-binding
-description: Use whenever adding or changing OS bindings (libc, X11, Objective-C/AppKit/CoreGraphics, Win32, ConPTY). Declares items in tidepool-sys with layout assertions and source citations, then wraps them safely in tidepool-platform.
+description: Use whenever adding or changing OS bindings (libc, X11, Objective-C/AppKit/CoreGraphics, Win32, ConPTY). Declares items in cargobay-sys with layout assertions and source citations, then wraps them safely in cargobay-platform.
 argument-hint: "<linux|macos|windows> <API or functions needed>"
 ---
 
@@ -24,7 +24,7 @@ whether it already declares what you need and port it with a note.
 - If the header isn't available in this session, use the official
   documentation and mark the values "verify on <OS>".
 
-## 2. Declare in `tidepool-sys`
+## 2. Declare in `cargobay-sys`
 
 - File: `crates/sys/src/<os>/<module>.rs`. Every item carries a doc comment
   or a `// source:` comment naming the header and declaration.
@@ -47,7 +47,7 @@ whether it already declares what you need and port it with a note.
   signature; `_stret` for big struct returns on x86_64; runtime-created
   classes list ivars and methods with type encodings in one place.
 
-## 3. Wrap safely in `tidepool-platform`
+## 3. Wrap safely in `cargobay-platform`
 
 - Safe API: owned RAII types for handles, `&str`/`&Path` instead of raw
   strings, our error enums instead of codes.

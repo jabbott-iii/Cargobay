@@ -1,6 +1,6 @@
 # Data flow and state diagrams
 
-These diagrams show how data moves through Tidepool and which states its
+These diagrams show how data moves through Cargobay and which states its
 parts go through. Sections 1 to 5 are data-flow diagrams: a file through
 the text engine and the workspace around it, a managed tool's install, an
 agent's context, and fuzz smoke. Sections 6 to 14 are state diagrams: the
@@ -17,8 +17,8 @@ Drawn from the code and docs as of roadmap task M3.3 (2026-11-22, version 0.1). 
 | Style | Means |
 | :- | :- |
 | Dark blue box | A person: the user or a developer |
-| Grey box | An external entity: a program or system outside Tidepool's code |
-| Grey cylinder | A store outside Tidepool's code: files on disk, a tool's install directory |
+| Grey box | An external entity: a program or system outside Cargobay's code |
+| Grey cylinder | A store outside Cargobay's code: files on disk, a tool's install directory |
 | Blue rounded box | A process the code has: a function or a command |
 | Blue cylinder | A data store the code has, in memory or on disk |
 | White shape with a dashed border | Planned: not built yet. Its label names the task that builds it |
@@ -39,18 +39,18 @@ Drawn from the code and docs as of roadmap task M3.3 (2026-11-22, version 0.1). 
 - A diagram split into numbered parts (3.1, 3.2) draws again, in short,
   the nodes or states the parts share.
 
-## 1. Data flow: a file through `tidepool-text` (built)
+## 1. Data flow: a file through `cargobay-text` (built)
 
 A caller loads a file, edits its rope through its `History`, and saves a
 revision atomically (ADR-0025), or writes it in place (ADR-0069). The
 caller is `workspace::buffers`, whose jobs run these calls on a worker
-(M4.11, section 2), and `tidepool-text`'s own tests.
+(M4.11, section 2), and `cargobay-text`'s own tests.
 
 ```mermaid
 flowchart TB
-    caller["Caller<br/>workspace::buffers'<br/>jobs (M4.11), and<br/>the tests of<br/>tidepool-text"]
+    caller["Caller<br/>workspace::buffers'<br/>jobs (M4.11), and<br/>the tests of<br/>cargobay-text"]
     disk[("File on disk<br/>the target, symbolic<br/>links followed")]
-    temp[("Temporary file<br/>beside the target<br/>.tidepool-save-PID-<br/>COUNT-TIME.tmp")]
+    temp[("Temporary file<br/>beside the target<br/>.cargobay-save-PID-<br/>COUNT-TIME.tmp")]
     rope[("The buffer's Rope<br/>held by the caller,<br/>O(1) snapshots")]
     hist[("History<br/>the revision tree:<br/>each change, its inverse,<br/>the selections")]
     load(["file::load<br/>regular files only,<br/>64 KiB blocks into<br/>encoding::Decoder"])
@@ -126,7 +126,7 @@ flowchart TB
     user["User<br/>edits, saves,<br/>opens folders"]
     fsEvents["OS file events<br/>inotify on Linux"]
     disk[("Files on disk")]
-    text(["tidepool-text<br/>file::load, History,<br/>prepare and commit,<br/>save, write_in_place,<br/>as in section 1"])
+    text(["cargobay-text<br/>file::load, History,<br/>prepare and commit,<br/>save, write_in_place,<br/>as in section 1"])
     cmds(["editor commands, editor::edit<br/>edits as Transactions,<br/>one command one<br/>undo step (M4.2)"])
     buffers(["workspace::buffers<br/>Buffers keyed by canonical<br/>path, each a Rope, its<br/>History and a Version;<br/>read-only above<br/>16 MiB (M4.11)"])
     worker(["LoadJob, SaveJob and<br/>ReadDirJob run on a<br/>worker thread (M4.11);<br/>the binary's workers,<br/>planned M4.3"])
@@ -204,7 +204,7 @@ flowchart TB
 A tool is found from its descriptor, and an install or update runs only
 after the user confirms its plan; a download is checked against its pinned
 SHA-256 before anything from it runs (ADR-0002, ADR-0016). Only the SHA-256
-function in `tidepool-core` is built. 3.1 draws how a tool is found, and
+function in `cargobay-core` is built. 3.1 draws how a tool is found, and
 3.2 an install or update.
 
 ### 3.1 Detecting a tool
@@ -249,7 +249,7 @@ flowchart TB
     tempFile[("Downloaded temp file<br/>planned M5.3")]
     sha(["core::hash::sha256<br/>FIPS 180-4,<br/>built in M0.2"])
     install(["Run the installer<br/>or package manager<br/>as the user, never<br/>elevated silently<br/>planned M5.5"])
-    terminal(["Integrated terminal<br/>tidepool-term on<br/>a platform PTY<br/>planned M5.4"])
+    terminal(["Integrated terminal<br/>cargobay-term on<br/>a platform PTY<br/>planned M5.4"])
 
     registry -.->|"a Missing or Outdated<br/>tool, planned M5.3"| plan
     descs -.->|"install method, source,<br/>checksum, license,<br/>planned M5.3"| plan
@@ -289,9 +289,9 @@ flowchart TB
 
 ## 4. Data flow: an agent's context (planned)
 
-Tidepool assembles every byte an agent receives, gated by consent and
+Cargobay assembles every byte an agent receives, gated by consent and
 workspace trust and filtered by the context rules; the agent answers over
-TAP, and an edit comes back only as a proposal for the user to review
+CAP, and an edit comes back only as a proposal for the user to review
 (ADR-0009, `docs/subsystems/agents.md`). Only `History`, where an accepted
 proposal lands, the trust store, the ignore files' matching (M4.7,
 ADR-0067), and the open buffers (M4.11) are built.
@@ -299,18 +299,18 @@ ADR-0067), and the open buffers (M4.11) are built.
 ```mermaid
 flowchart TB
     user["User"]
-    agentProc["Language agent<br/>a process speaking<br/>TAP on stdin<br/>and stdout"]
+    agentProc["Language agent<br/>a process speaking<br/>CAP on stdin<br/>and stdout"]
     files[("Workspace files<br/>on disk")]
     buffers[("Open buffers<br/>rope snapshots from<br/>workspace::buffers<br/>(M4.11)")]
-    symbols(["Symbols from<br/>tidepool-lang<br/>document and<br/>workspace symbols<br/>planned M6.8"])
+    symbols(["Symbols from<br/>cargobay-lang<br/>document and<br/>workspace symbols<br/>planned M6.8"])
     manifest[("agent.toml<br/>in the user and<br/>workspace agent<br/>directories<br/>planned M9.3")]
     grants[("Consent grants<br/>in settings.toml<br/>planned M9.3")]
     trustStore[("workspace::trust<br/>trust.toml in<br/>user data (M4.7)")]
-    ignore(["workspace::folder<br/>.tidepoolignore and<br/>.gitignore matching<br/>(M4.7)"])
+    ignore(["workspace::folder<br/>.cargobayignore and<br/>.gitignore matching<br/>(M4.7)"])
     consent(["agent::consent<br/>once, always or never,<br/>per workspace, agent<br/>and capability<br/>planned M9.3"])
     context(["agent::context<br/>prefix and suffix<br/>windows, open buffers<br/>and symbols when<br/>granted<br/>planned M9.3"])
-    rules(["Context rules<br/>size caps,<br/>.tidepoolignore, the<br/>secret deny-list, files<br/>marked private<br/>planned M9.3"])
-    host(["agent::host and<br/>agent::tap<br/>spawned through<br/>toolchain::sessions,<br/>JSON-RPC from<br/>tidepool-rpc<br/>planned M9.3"])
+    rules(["Context rules<br/>size caps,<br/>.cargobayignore, the<br/>secret deny-list, files<br/>marked private<br/>planned M9.3"])
+    host(["agent::host and<br/>agent::cap<br/>spawned through<br/>toolchain::sessions,<br/>JSON-RPC from<br/>cargobay-rpc<br/>planned M9.3"])
     agentLog[("Agent log<br/>the agent's stderr<br/>planned M9.3")]
     checks(["Output checks<br/>sizes, ranges, document<br/>versions, stale<br/>results dropped<br/>planned M9.3, M9.4"])
     ghost(["Completion popup<br/>and ghost text<br/>planned M9.4"])
@@ -328,8 +328,8 @@ flowchart TB
     context -.->|"the assembled context,<br/>planned M9.3"| rules
     ignore -.->|"ignored paths,<br/>planned M9.3"| rules
     rules -.->|"what passes,<br/>planned M9.3"| host
-    host -.->|"didOpen, didChange,<br/>tap/inlineCompletion,<br/>tap/predict, tap/chat,<br/>tap/proposeEdits,<br/>planned M9.3"| agentProc
-    agentProc -.->|"results and<br/>tap/chatDelta,<br/>planned M9.3"| host
+    host -.->|"didOpen, didChange,<br/>cap/inlineCompletion,<br/>cap/predict, cap/chat,<br/>cap/proposeEdits,<br/>planned M9.3"| agentProc
+    agentProc -.->|"results and<br/>cap/chatDelta,<br/>planned M9.3"| host
     agentProc -.->|"stderr, planned M9.3"| agentLog
     host -.->|"untrusted output,<br/>planned M9.3"| checks
     checks -.->|"inline completions<br/>and predictions,<br/>planned M9.4"| ghost
@@ -349,7 +349,7 @@ flowchart TB
     class symbols,manifest,grants,consent,context,rules,host,agentLog,checks,ghost,proposal planned
 ```
 
-- The deny-list applies always, beside `.tidepoolignore`: `.env*`,
+- The deny-list applies always, beside `.cargobayignore`: `.env*`,
   `*.pem`, `*.key`, `*.jks`, `*.keystore`, `*.p12`, `*.p8`,
   `*.mobileprovision`, `id_*`, `keystore.properties` and `.git/`.
 - Agents never get paths to read for themselves, cannot run anything and
@@ -386,7 +386,7 @@ flowchart TB
     ci -->|"cargo xtask fuzz-smoke<br/>--secs 30"| smoke
     dev -->|"cargo test: the<br/>unchanged inputs only"| test
     corpus -->|"directory names,<br/>checked against<br/>TARGETS"| smoke
-    smoke -->|"argv and<br/>TIDEPOOL_FUZZ_SECS,<br/>TIDEPOOL_FUZZ_SEED,<br/>TIDEPOOL_FUZZ_REPLAY"| test
+    smoke -->|"argv and<br/>CARGOBAY_FUZZ_SECS,<br/>CARGOBAY_FUZZ_SEED,<br/>CARGOBAY_FUZZ_REPLAY"| test
     crashes -->|"saved crashes, and<br/>a replay's leftover<br/>.last-input"| test
     corpus -->|"seeds"| test
     inPlace -->|"seeds, in path order"| test
@@ -413,11 +413,11 @@ flowchart TB
     class corpus,inPlace,crashes store
 ```
 
-- The targets are `json`, `toml` and `qoi` in `tidepool-codec`,
-  `encoding` in `tidepool-text`, `ttf` in `tidepool-font`, `theme` in
-  `tidepool-ui` (M3.2), `keymap` in `tidepool-editor` (M4.6), and
+- The targets are `json`, `toml` and `qoi` in `cargobay-codec`,
+  `encoding` in `cargobay-text`, `ttf` in `cargobay-font`, `theme` in
+  `cargobay-ui` (M3.2), `keymap` in `cargobay-editor` (M4.6), and
   `ignore`, `settings` (M4.7) and `session` (M4.11) in
-  `tidepool-workspace` (`TARGETS` in `xtask/src/fuzz.rs`).
+  `cargobay-workspace` (`TARGETS` in `xtask/src/fuzz.rs`).
 - A file in `fuzz/crashes/TARGET/` is named after its `Kind` and the
   input's FNV-1a hash: `panic-`, `hang-`, `memory-` or `reserve-`, then 16
   hex digits. An unchanged input that fails is named where it is, not
@@ -557,7 +557,7 @@ flowchart LR
 
 ## 8. State: a saved file (built, and planned where watching and recovery add to it)
 
-What `tidepool-text`'s calls report about one file: `Loaded::read_only`,
+What `cargobay-text`'s calls report about one file: `Loaded::read_only`,
 `History::is_modified`, `checkpoint`, `file::save` and `mark_saved`. A
 `workspace::buffers::Buffer` holds these states (M4.11). 8.1 draws what
 the text engine reports, and 8.2 the states a buffer adds, with those
@@ -685,7 +685,7 @@ stateDiagram-v2
     trusted --> untrusted: revoke of the grant, when no other grant covers it
 
     note right of untrusted
-        The folder's .tidepool/settings.toml is never read (M4.7).
+        The folder's .cargobay/settings.toml is never read (M4.7).
         Planned: no tasks run, M6.4;
         rust-analyzer runs without build scripts or proc macros, M6.7;
         no Gradle runs, M10.4;
@@ -822,7 +822,7 @@ stateDiagram-v2
 
 One LSP session per server and workspace root, started through
 `toolchain::sessions` and restarted after a crash (`docs/subsystems/languages.md`
-→ `tidepool-lang`). The spec names no states; these are its steps.
+→ `cargobay-lang`). The spec names no states; these are its steps.
 
 ```mermaid
 stateDiagram-v2
@@ -844,8 +844,8 @@ stateDiagram-v2
     ready --> crashed: the server exits
     busy --> crashed: the server exits
     crashed --> starting: restart with backoff
-    ready --> shuttingDown: Tidepool shuts down, shutdown then exit
-    busy --> shuttingDown: Tidepool shuts down, shutdown then exit
+    ready --> shuttingDown: Cargobay shuts down, shutdown then exit
+    busy --> shuttingDown: Cargobay shuts down, shutdown then exit
     shuttingDown --> stopped: it exits, or is killed after 2 s
     stopped --> [*]
 
@@ -856,7 +856,7 @@ stateDiagram-v2
     end note
     note left of busy
         Requests from M6.7, M6.8 and M6.3.
-        Positions are converted through tidepool-text.
+        Positions are converted through cargobay-text.
     end note
 
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
@@ -1016,12 +1016,12 @@ The docs and code these diagrams were drawn from:
 - `docs/01-architecture.md`: "Dependency matrix", "The main loop", "Data
   flow", "Threading model", "Configuration and user data"
 - `docs/subsystems/text-and-formats.md`: `history`, `encoding`, `file`
-- `docs/subsystems/editor.md`: the `tidepool-workspace` modules, the
+- `docs/subsystems/editor.md`: the `cargobay-workspace` modules, the
   editor view, "Dialogs that protect the user"
-- `docs/subsystems/toolchains.md`: `tidepool-toolchain`
+- `docs/subsystems/toolchains.md`: `cargobay-toolchain`
 - `docs/subsystems/agents.md`
 - `docs/subsystems/vim-mode.md`
-- `docs/subsystems/languages.md`: `tidepool-rpc`, `tidepool-lang`
+- `docs/subsystems/languages.md`: `cargobay-rpc`, `cargobay-lang`
 - `docs/subsystems/ui-and-theme.md`: the `overlay`, `input` and
   `widgets` rows
 - `docs/04-quality.md`: "Fuzz smoke"

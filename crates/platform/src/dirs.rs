@@ -12,20 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The standard folders of outside tools that Tidepool manages: the
+//! The standard folders of outside tools that Cargobay manages: the
 //! Android SDK's ([`android_sdk`]) and rustup's ([`rustup_home`]).
 //!
-//! New in Tidepool; not ported. Each is where the tool itself looks, from
-//! its own variable or its default, so that Tidepool finds and installs
+//! New in Cargobay; not ported. Each is where the tool itself looks, from
+//! its own variable or its default, so that Cargobay finds and installs
 //! the tool where the user's other programs see it
 //! (`docs/03-platforms.md` → Paths). They are paths only: nothing here
-//! makes a folder or checks that one exists; `tidepool-toolchain` detects
-//! and installs the tools (`docs/subsystems/toolchains.md`). Tidepool's own
+//! makes a folder or checks that one exists; `cargobay-toolchain` detects
+//! and installs the tools (`docs/subsystems/toolchains.md`). Cargobay's own
 //! folders are in [`paths`](crate::paths).
 //!
 //! On Linux a variable that is unset, empty or not an absolute path counts
 //! as unset, as for the XDG variables: a relative path would be relative to
-//! whatever folder Tidepool was started in. The home directory is found as
+//! whatever folder Cargobay was started in. The home directory is found as
 //! [`user_dirs`](crate::paths::user_dirs) finds it, and only when the
 //! default needs it.
 

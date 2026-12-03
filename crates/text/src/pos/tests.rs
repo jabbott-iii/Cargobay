@@ -20,8 +20,8 @@
 
 use std::fmt::Debug;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
 
 use crate::rope::tests::{floor_boundary, push_text};
 use crate::{LineBreak, LineCol, LineSpan, Rope, TextError, Unit};

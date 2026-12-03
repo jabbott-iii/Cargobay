@@ -30,8 +30,8 @@ use std::io::{self, Write as _};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
-use tidepool_text::file::{self, LARGE_FILE_BYTES, TEMP_PREFIX};
-use tidepool_text::{Encoding, FileStep, Format, LineBreak, LineEndings, Loaded, Rope, TextError};
+use cargobay_text::file::{self, LARGE_FILE_BYTES, TEMP_PREFIX};
+use cargobay_text::{Encoding, FileStep, Format, LineBreak, LineEndings, Loaded, Rope, TextError};
 
 /// A test's scratch directory. It is removed when the test passes; a
 /// failing test leaves it behind for inspection.
@@ -58,7 +58,7 @@ impl Deref for Scratch {
 /// process id keeps concurrent runs of this binary out of each other's way.
 fn scratch_dir(test: &str) -> Scratch {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("tidepool-text-files")
+        .join("cargobay-text-files")
         .join(format!("{test}-{}", std::process::id()));
     if dir.exists() {
         fs::remove_dir_all(&dir).expect("remove the previous run's directory");

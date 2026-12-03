@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The golden scenes of `tidepool-gfx` (ADR-0044, `docs/04-quality.md` →
+//! The golden scenes of `cargobay-gfx` (ADR-0044, `docs/04-quality.md` →
 //! "Golden frames"): one test per scene, named after it, for every
 //! primitive and the backdrop.
 //!
@@ -31,18 +31,18 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use tidepool_core::color::{Color, PremultipliedColor};
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
-use tidepool_gfx::backdrop::{Backdrop, BackdropStyle};
-use tidepool_gfx::blend;
-use tidepool_gfx::clip::ClipStack;
-use tidepool_gfx::framebuffer::{Framebuffer, View};
-use tidepool_gfx::glyph::{self, Mask};
-use tidepool_gfx::image::{self, Filter};
-use tidepool_gfx::raster::{self, Corners, Orientation, Vertex};
+use cargobay_core::color::{Color, PremultipliedColor};
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
+use cargobay_gfx::backdrop::{Backdrop, BackdropStyle};
+use cargobay_gfx::blend;
+use cargobay_gfx::clip::ClipStack;
+use cargobay_gfx::framebuffer::{Framebuffer, View};
+use cargobay_gfx::glyph::{self, Mask};
+use cargobay_gfx::image::{self, Filter};
+use cargobay_gfx::raster::{self, Corners, Orientation, Vertex};
 
 /// Names the directory the scenes write to.
-const DIR_VAR: &str = "TIDEPOOL_GOLDEN_DIR";
+const DIR_VAR: &str = "CARGOBAY_GOLDEN_DIR";
 
 /// The background every scene but the backdrop's starts from: jabbott.dev's
 /// panel color, opaque.

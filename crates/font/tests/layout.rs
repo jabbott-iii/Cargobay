@@ -18,11 +18,11 @@
 
 mod common;
 
-use tidepool_font::bundled::{self, Face};
-use tidepool_font::fallback::{self, FaceId, Faces, MAX_FACES, NOTDEF_ADVANCE};
-use tidepool_font::layout::{self, Glyph, Line, MAX_LETTER_SPACING, PxSize, Style, VMetrics};
-use tidepool_font::ttf::{Font, GlyphId, NameId};
-use tidepool_font::{FontError, Limits};
+use cargobay_font::bundled::{self, Face};
+use cargobay_font::fallback::{self, FaceId, Faces, MAX_FACES, NOTDEF_ADVANCE};
+use cargobay_font::layout::{self, Glyph, Line, MAX_LETTER_SPACING, PxSize, Style, VMetrics};
+use cargobay_font::ttf::{Font, GlyphId, NameId};
+use cargobay_font::{FontError, Limits};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts");
 
@@ -567,7 +567,7 @@ fn layout_refuses_a_face_it_is_not_given() {
 #[test]
 fn layouts_are_the_same_every_time() {
     let faces = faces();
-    let text = "Tidepool\t0.1 — AVAVA ✓ 中 fi fl “quotes” ‘and’ more…";
+    let text = "Cargobay\t0.1 — AVAVA ✓ 中 fi fl “quotes” ‘and’ more…";
     for face in Face::ALL {
         for size in [11.0, 12.0, 13.0, 14.0, 16.0, 24.0, 16.25] {
             let style = Style {

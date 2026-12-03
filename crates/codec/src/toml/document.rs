@@ -15,7 +15,7 @@
 //! [`Document`]: a TOML document's text and tree, edited one value at a
 //! time with the rest of the text kept as it was.
 //!
-//! Written for Tidepool (ADR-0013, ADR-0031). An edit goes through four
+//! Written for Cargobay (ADR-0013, ADR-0031). An edit goes through four
 //! steps: [`resolve`] walks the path; `place` plans one splice of the text
 //! (`place::plan_replace` or `place::plan_insert`), with text from `write`;
 //! [`Document::commit`] makes the new text and parses it; and `verify`

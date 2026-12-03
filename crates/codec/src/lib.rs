@@ -28,7 +28,7 @@
 //! The others arrive with their roadmap tasks.
 //!
 //! Parts of this crate are ported from Nadir's `nadir-codec` (same owner);
-//! each ported file says so in its header. Tidepool does not depend on Nadir.
+//! each ported file says so in its header. Cargobay does not depend on Nadir.
 
 // rustdoc does not apply the workspace `unsafe_code = "deny"` to doc tests,
 // so this forbids `unsafe` in them, README examples included (ADR-0036).

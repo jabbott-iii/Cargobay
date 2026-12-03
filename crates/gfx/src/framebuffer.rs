@@ -15,7 +15,7 @@
 //! The [`Framebuffer`] `gfx` draws into, and [`View`], a borrowed view of
 //! pixels to draw from.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! # Pixels
 //!
@@ -40,8 +40,8 @@
 
 use std::fmt;
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize};
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize};
 
 use crate::GfxError;
 use crate::blend::{from_bgra, to_bgra};

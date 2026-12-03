@@ -29,24 +29,24 @@
 //! tabbed to or exposed, focus went back as the rules say, and every shown
 //! overlay lies inside the window.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_ui::a11y::{Role, Semantics};
-use tidepool_ui::draw::{Command, Corners, DrawList, PaintContext};
-use tidepool_ui::input::{Action, ActionKind, Handled};
-use tidepool_ui::layout::{Align, Style};
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::overlay::{Anchor, MAX_OVERLAYS, OverlayKind, Side};
-use tidepool_ui::theme::{Theme, Token};
-use tidepool_ui::widgets::{
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_ui::a11y::{Role, Semantics};
+use cargobay_ui::draw::{Command, Corners, DrawList, PaintContext};
+use cargobay_ui::input::{Action, ActionKind, Handled};
+use cargobay_ui::layout::{Align, Style};
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::overlay::{Anchor, MAX_OVERLAYS, OverlayKind, Side};
+use cargobay_ui::theme::{Theme, Token};
+use cargobay_ui::widgets::{
     BRACKET_ARM, BRACKET_THICKNESS, Button, ButtonKind, Collection, Control, DISABLED_OPACITY,
     MAX_CELL_BYTES, MAX_MODAL_LINES, MODAL_MARGIN, MODAL_PADDING, MODAL_WIDTH, Modal, Palette, Row,
     TextInput, Toast, Tooltip,
 };
-use tidepool_ui::{Node, NodeId, Tree, UiError, Widget};
+use cargobay_ui::{Node, NodeId, Tree, UiError, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const WINDOW: Size = Size::new(400.0, 300.0);
@@ -62,7 +62,7 @@ struct Probe {
 impl Widget for Probe {
     fn event(
         &mut self,
-        _cx: &mut tidepool_ui::input::EventContext<'_>,
+        _cx: &mut cargobay_ui::input::EventContext<'_>,
         event: &InputEvent,
     ) -> Handled {
         self.events += 1;
@@ -175,7 +175,7 @@ struct Shell {
 fn shell() -> Shell {
     let mut tree = Tree::new();
     let root = tree.root();
-    tree.set_semantics(root, Semantics::new(Role::Window, "Tidepool"))
+    tree.set_semantics(root, Semantics::new(Role::Window, "Cargobay"))
         .expect("named");
     let a = tree.insert(root, probe_button("A")).expect("A");
     let b = tree.insert(root, probe_button("B")).expect("B");
@@ -292,7 +292,7 @@ fn a_modal_makes_the_rest_inert() {
     assert_eq!(tree.scroll_offset(scroller), Some(Point::new(0.0, 40.0)));
     assert_eq!(
         tree.accessibility().to_string(),
-        "window \"Tidepool\"\n  button \"A\" focusable focused\n  button \"B\" focusable\n"
+        "window \"Cargobay\"\n  button \"A\" focusable focused\n  button \"B\" focusable\n"
     );
 }
 
@@ -1395,7 +1395,7 @@ fn the_modal_dialog_paints_a_dimming_and_a_bracketed_panel_in_tokens() {
 fn a_short_window_takes_the_dialogs_text_first_and_never_hides_a_live_control() {
     let mut tree = Tree::new();
     let dialog = Modal::new("Install rust-analyzer?")
-        .text("It downloads 18 MB from github.com.\nIts license is MIT or Apache-2.0.\nIt is checked against a pinned SHA-256.\nTidepool keeps it up to date.")
+        .text("It downloads 18 MB from github.com.\nIts license is MIT or Apache-2.0.\nIt is checked against a pinned SHA-256.\nCargobay keeps it up to date.")
         .open(&mut tree)
         .expect("opened");
     let row = Modal::actions(&tree, dialog).expect("a row");
@@ -1559,16 +1559,16 @@ fn a_modals_default_enabled_again_takes_the_focus_no_node_has() {
 /// Metrics whose lines are twice as tall as their styles say.
 struct Tall;
 
-impl tidepool_ui::metrics::TextMetrics for Tall {
-    fn line(&self, style: &tidepool_ui::metrics::TextStyle) -> tidepool_ui::metrics::LineMetrics {
+impl cargobay_ui::metrics::TextMetrics for Tall {
+    fn line(&self, style: &cargobay_ui::metrics::TextStyle) -> cargobay_ui::metrics::LineMetrics {
         let line = METRICS.line(style);
-        tidepool_ui::metrics::LineMetrics {
+        cargobay_ui::metrics::LineMetrics {
             height: 2.0 * line.height,
             ..line
         }
     }
 
-    fn width(&self, text: &str, style: &tidepool_ui::metrics::TextStyle) -> f32 {
+    fn width(&self, text: &str, style: &cargobay_ui::metrics::TextStyle) -> f32 {
         METRICS.width(text, style)
     }
 }
@@ -1717,7 +1717,7 @@ fn events_a_modal_keeps_from_the_window_come_back_blocked() {
 // ---------- A press waits for the pointer to move (ADR-0055) ----------
 
 /// The kinds of the actions a response holds, by node.
-fn acted(response: &tidepool_ui::input::Response) -> Vec<(NodeId, ActionKind)> {
+fn acted(response: &cargobay_ui::input::Response) -> Vec<(NodeId, ActionKind)> {
     response
         .actions
         .iter()
@@ -1844,12 +1844,12 @@ fn a_press_waits_after_the_last_modal_closes_or_is_hidden_too() {
 /// `METRICS` for a window at scale 2: two device pixels to a unit.
 struct Scale2;
 
-impl tidepool_ui::metrics::TextMetrics for Scale2 {
-    fn line(&self, style: &tidepool_ui::metrics::TextStyle) -> tidepool_ui::metrics::LineMetrics {
+impl cargobay_ui::metrics::TextMetrics for Scale2 {
+    fn line(&self, style: &cargobay_ui::metrics::TextStyle) -> cargobay_ui::metrics::LineMetrics {
         METRICS.line(style)
     }
 
-    fn width(&self, text: &str, style: &tidepool_ui::metrics::TextStyle) -> f32 {
+    fn width(&self, text: &str, style: &cargobay_ui::metrics::TextStyle) -> f32 {
         METRICS.width(text, style)
     }
 

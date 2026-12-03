@@ -18,8 +18,8 @@
 use std::any::Any;
 use std::fmt;
 
-use tidepool_core::geom::{Point, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, TextLength};
+use cargobay_core::geom::{Point, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{Corners, DrawList, PaintContext};
@@ -124,12 +124,12 @@ use super::{
 /// [`Modal`](super::Modal)'s title is.
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_core::input::{InputEvent, Key, Modifiers};
-/// use tidepool_ui::input::{Action, ActionKind};
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::{Palette, Row};
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::Size;
+/// use cargobay_core::input::{InputEvent, Key, Modifiers};
+/// use cargobay_ui::input::{Action, ActionKind};
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::{Palette, Row};
+/// use cargobay_ui::Tree;
 ///
 /// let mut tree = Tree::new();
 /// let palette = Palette::new("Command palette").placeholder("Type a command").open(&mut tree)?;
@@ -152,7 +152,7 @@ use super::{
 /// assert_eq!(response.actions, [Action { node: palette, kind: ActionKind::Activate }]);
 /// assert_eq!(Palette::selected(&tree, palette), Some(1));
 /// tree.close_overlay(palette)?;
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 #[derive(Clone, PartialEq, Eq)]
 pub struct Palette {

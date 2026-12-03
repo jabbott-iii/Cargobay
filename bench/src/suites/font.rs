@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The suites of `tidepool-font`: the glyph atlas's fill that
+//! The suites of `cargobay-font`: the glyph atlas's fill that
 //! `docs/subsystems/rendering.md` → Tests lists (M2.5).
 //!
 //! - `font/atlas/fill_ascii/14px`: the 95 printable ASCII glyphs of the
@@ -27,10 +27,10 @@
 //! done the atlas holds every glyph, none evicted, each the image
 //! `atlas::rasterize` draws.
 
-use tidepool_font::atlas::{self, Atlas, GlyphKey, Subpixel};
-use tidepool_font::bundled::{self, Face};
-use tidepool_font::fallback::Faces;
-use tidepool_font::layout::PxSize;
+use cargobay_font::atlas::{self, Atlas, GlyphKey, Subpixel};
+use cargobay_font::bundled::{self, Face};
+use cargobay_font::fallback::Faces;
+use cargobay_font::layout::PxSize;
 
 use crate::{BenchError, Bencher, Suite};
 
@@ -87,7 +87,7 @@ fn fill_ascii(b: &mut Bencher) -> Result<(), BenchError> {
             for &key in &keys {
                 atlas.glyph(&faces, key)?;
             }
-            Ok::<Atlas, tidepool_font::FontError>(atlas)
+            Ok::<Atlas, cargobay_font::FontError>(atlas)
         },
     );
     Ok(())

@@ -16,7 +16,7 @@
 //! their ids, which the shell registers in a [`Registry`] (M3.4,
 //! ADR-0060; M4.6, ADR-0064).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # How the palette ranks commands
 //!
@@ -28,7 +28,7 @@
 
 use std::ops::Range;
 
-use tidepool_ui::draw::IconId;
+use cargobay_ui::draw::IconId;
 
 use crate::command::Registry;
 use crate::edit;
@@ -181,7 +181,7 @@ pub enum Command {
     ToggleSidePanel,
     /// Hides the bottom panel, or shows it (Ctrl+J).
     ToggleBottomPanel,
-    /// Closes the window, which ends Tidepool.
+    /// Closes the window, which ends Cargobay.
     CloseWindow,
     /// Opens the command palette (Ctrl+Shift+P or F1), unless it is open.
     OpenPalette,
@@ -261,8 +261,8 @@ impl Command {
 /// commands of it that the shell runs.
 ///
 /// ```
-/// use tidepool_editor::edit;
-/// use tidepool_editor::shell::commands::{Command, registry};
+/// use cargobay_editor::edit;
+/// use cargobay_editor::shell::commands::{Command, registry};
 ///
 /// let registry = registry();
 /// assert_eq!(registry.len(), Command::ALL.len() + edit::Command::ALL.len());
@@ -304,7 +304,7 @@ pub struct Ranked {
 /// shell's palette ranks them ([`Registry::rank`] over [`registry`]).
 ///
 /// ```
-/// use tidepool_editor::shell::commands::{Command, rank};
+/// use cargobay_editor::shell::commands::{Command, rank};
 ///
 /// let ranked = rank("tsp");
 /// assert_eq!(ranked[0].command, Command::ToggleSidePanel);

@@ -19,16 +19,16 @@
 //! the limits at their defaults; the file's errors; and a property test of
 //! the engine's bounds, which prints its seed when it fails.
 
-use tidepool_codec::toml::{self, Table};
-use tidepool_core::input::{InputEvent, Key, Modifiers};
-use tidepool_core::testing::check_sized;
-use tidepool_editor::EditorError;
-use tidepool_editor::command::Registry;
-use tidepool_editor::keymap::{
+use cargobay_codec::toml::{self, Table};
+use cargobay_core::input::{InputEvent, Key, Modifiers};
+use cargobay_core::testing::check_sized;
+use cargobay_editor::EditorError;
+use cargobay_editor::command::Registry;
+use cargobay_editor::keymap::{
     DEFAULT_TOML, Engine, FileError, Keymap, Layer, Limits, MAX_MODE_DEPTH, NotationErrorKind,
     Place, Problem, ProblemKind, Resolution, Sequence, Step,
 };
-use tidepool_editor::shell::commands;
+use cargobay_editor::shell::commands;
 
 /// A registry of a few commands, for keymaps of their own.
 fn registry() -> Registry {
@@ -58,7 +58,7 @@ fn read(text: &str) -> Keymap {
 
 /// `text`'s `keymap` table, as `settings.toml` gives the user's layer.
 fn user(text: &str) -> Table {
-    let root = toml::parse(text, tidepool_codec::Limits::DEFAULT).expect("TOML");
+    let root = toml::parse(text, cargobay_codec::Limits::DEFAULT).expect("TOML");
     root.get("keymap")
         .and_then(|keymap| keymap.as_table())
         .cloned()
@@ -190,7 +190,7 @@ fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_pr
     expected.sort();
     bound.sort();
     assert_eq!(bound, expected);
-    for command in tidepool_editor::edit::Command::ALL {
+    for command in cargobay_editor::edit::Command::ALL {
         assert!(
             keymap
                 .bindings("insert")
@@ -985,7 +985,7 @@ fn a_file_that_is_not_a_keymap_is_an_error() {
         );
     }
     let small = Limits {
-        toml: tidepool_codec::Limits {
+        toml: cargobay_codec::Limits {
             max_input_bytes: 16,
             ..Limits::DEFAULT.toml
         },

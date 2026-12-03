@@ -1,13 +1,13 @@
-# tidepool-agent
+# cargobay-agent
 
-The host for language agents speaking the Tidepool Agent Protocol:
-manifests, supervision, consent, the context Tidepool assembles for them
+The host for language agents speaking the Cargobay Agent Protocol:
+manifests, supervision, consent, the context Cargobay assembles for them
 (with the secret deny-list), offline predictive text, and the merging of
 suggestions.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`editor`'s AI completion, chat and proposals use it; it speaks TAP through
-`tidepool-rpc` and starts agents through `tidepool-toolchain`.
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`editor`'s AI completion, chat and proposals use it; it speaks CAP through
+`cargobay-rpc` and starts agents through `cargobay-toolchain`.
 
 Layer 3, language and tool features. It may use `core`, `codec`, `text`,
 `rpc`, `toolchain` and `workspace`, as its row of the dependency matrix in
@@ -23,23 +23,23 @@ the crate is only its doc comment, which names its spec.
 
 Not yet, with the roadmap task that adds it:
 
-- `manifest`, `host`, `tap`, `context` and `consent` — M9.3.
+- `manifest`, `host`, `cap`, `context` and `consent` — M9.3.
 - `predict` and `merge` — M9.4.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 
 ## Usage
 
-Nothing to use yet: `manifest`, `host`, `tap`, `context` and `consent` land
+Nothing to use yet: `manifest`, `host`, `cap`, `context` and `consent` land
 in M9.3.
 
 ## Documentation
 
 - Design: [`docs/subsystems/agents.md`](../../docs/subsystems/agents.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0009
-  (agents are processes speaking TAP, Proposed); ADR-0014 (trust,
+  (agents are processes speaking CAP, Proposed); ADR-0014 (trust,
   accepted for M4.7, ADR-0067).
-- API reference: `cargo doc -p tidepool-agent --open`
+- API reference: `cargo doc -p cargobay-agent --open`
 
 ## Rules
 
@@ -54,7 +54,7 @@ in M9.3.
 ## Checks
 
 ```bash
-cargo test -p tidepool-agent
+cargo test -p cargobay-agent
 ```
 
 `cargo xtask ci` runs the whole gate.

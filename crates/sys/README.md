@@ -1,11 +1,11 @@
-# tidepool-sys
+# cargobay-sys
 
-Hand-written raw FFI declarations for the OS APIs Tidepool calls: libc, X11,
+Hand-written raw FFI declarations for the OS APIs Cargobay calls: libc, X11,
 the Objective-C runtime and AppKit, Win32 and ConPTY. It declares and does
 nothing else.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`tidepool-platform` wraps what it calls in a safe API, and no other crate
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`cargobay-platform` wraps what it calls in a safe API, and no other crate
 may use it.
 
 Layer 0, foundations. It may use no workspace crate, as its row of the
@@ -43,7 +43,7 @@ Built, with the roadmap task that built it:
   owner and group of a new file, which a save checks — M4.10
   (ADR-0068).
 - `linux::evdev`, ported in part from Nadir: the kernel's 118 key codes
-  (`linux/input-event-codes.h`) that `tidepool-platform`'s key map gives a
+  (`linux/input-event-codes.h`) that `cargobay-platform`'s key map gives a
   `Key`, which an X server reports shifted by 8 (ADR-0039) — M2.2.
 - `linux::x11`, ported in part from Nadir: the Xlib types, constants and
   events (key, button, motion, focus, expose, configure, client message,
@@ -88,21 +88,21 @@ Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 
 ## Usage
 
-Only `tidepool-platform` depends on it
+Only `cargobay-platform` depends on it
 ([`docs/01-architecture.md`](../../docs/01-architecture.md), principle 2:
 nothing else touches an OS API), by path, and wraps what it calls in a
 safe API:
 
 ```toml
 [dependencies]
-tidepool-sys = { path = "../sys" }
+cargobay-sys = { path = "../sys" }
 ```
 
 A symbol table that is loaded from a library lacking some of its
 functions fails with one error that names them all:
 
 ```rust
-use tidepool_sys::dynlib::MissingSymbols;
+use cargobay_sys::dynlib::MissingSymbols;
 
 let error = MissingSymbols {
     names: vec!["XOpenDisplay", "XPending"],
@@ -111,16 +111,16 @@ assert_eq!(error.to_string(), "missing symbols: XOpenDisplay, XPending");
 ```
 
 On Linux, Xlib is loaded through a `Library` of the caller's own, as
-`tidepool-platform` loads it. Loading it opens no display:
+`cargobay-platform` loads it. Loading it opens no display:
 
 ```rust,no_run
 # #[cfg(target_os = "linux")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use core::ffi::{CStr, c_void};
 
-use tidepool_sys::dynlib::Library;
-use tidepool_sys::linux::libc::{RTLD_LOCAL, RTLD_NOW, dlopen, dlsym};
-use tidepool_sys::linux::x11::Xlib;
+use cargobay_sys::dynlib::Library;
+use cargobay_sys::linux::libc::{RTLD_LOCAL, RTLD_NOW, dlopen, dlsym};
+use cargobay_sys::linux::x11::Xlib;
 
 /// A library from `dlopen`, which is never closed.
 struct Loaded(*mut c_void);
@@ -155,7 +155,7 @@ let xlib = unsafe { Xlib::load(&Loaded(handle)) }?;
 - Platforms: [`docs/03-platforms.md`](../../docs/03-platforms.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0001 (no
   binding crates); ADR-0010 (X11 through `dlopen`).
-- API reference: `cargo doc -p tidepool-sys --open`
+- API reference: `cargo doc -p cargobay-sys --open`
 
 ## Rules
 
@@ -173,9 +173,9 @@ let xlib = unsafe { Xlib::load(&Loaded(handle)) }?;
 ## Checks
 
 ```bash
-cargo build -p tidepool-sys
-cargo test -p tidepool-sys
-cargo clippy -p tidepool-sys --all-targets --target aarch64-unknown-linux-gnu -- -D warnings
+cargo build -p cargobay-sys
+cargo test -p cargobay-sys
+cargo clippy -p cargobay-sys --all-targets --target aarch64-unknown-linux-gnu -- -D warnings
 cargo xtask unsafe-audit
 ```
 

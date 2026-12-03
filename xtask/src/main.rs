@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Project automation for the Tidepool repository: the checks behind
+//! Project automation for the Cargobay repository: the checks behind
 //! `cargo xtask ci`, `cargo xtask golden`, which compares the golden
 //! frames, `cargo xtask fuzz-smoke`, `cargo xtask site`, which builds the
 //! demo page, `cargo xtask bench`, which runs the benchmarks, and `cargo
@@ -23,12 +23,12 @@
 //! `cargo xtask <command>`; `cargo xtask --help` lists the commands.
 //!
 //! Ported in part from Nadir's `xtask` (same owner); each ported file says
-//! so in its header. Tidepool does not depend on Nadir.
+//! so in its header. Cargobay does not depend on Nadir.
 //!
 //! # What this tool may do
 //!
 //! `xtask` is dev-only tooling (layer 6 in `docs/01-architecture.md`): it
-//! is never shipped in Tidepool, and it never uploads, publishes, signs,
+//! is never shipped in Cargobay, and it never uploads, publishes, signs,
 //! reads secrets or calls the network (`docs/04-quality.md`). The files it
 //! writes in the repository are the generated Unicode tables, with `cargo
 //! xtask ucd` (without `--check`), and the golden references of the scenes
@@ -43,13 +43,13 @@
 //! fuzz-smoke` (`cargo test` of each fuzz target, ADR-0027), `cargo xtask
 //! site`, which runs the gate's
 //! steps and `cargo run --example` of two examples (ADR-0030), and `cargo
-//! xtask bench`, which runs `cargo run --release --quiet -p tidepool-bench`
+//! xtask bench`, which runs `cargo run --release --quiet -p cargobay-bench`
 //! with every argument after `bench` (ADR-0035); it reads the
 //! commit's facts from the environment or from `.git`, and never runs
 //! `git`. That is the documented role of `xtask`, so it spawns
 //! cargo itself, with `std::process::Command`, rather than through
-//! `tidepool-toolchain` (`AGENTS.md` rule 2), which manages the tools
-//! Tidepool drives and which the dependency matrix does not let `xtask`
+//! `cargobay-toolchain` (`AGENTS.md` rule 2), which manages the tools
+//! Cargobay drives and which the dependency matrix does not let `xtask`
 //! use. The cargo it runs is the one running it (the `CARGO` environment
 //! variable), or `cargo` on the `PATH`. Every spawn is an argument vector,
 //! never a shell; standard input is closed; and `CARGO_NET_OFFLINE=true` is
@@ -92,8 +92,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use tidepool_core::CoreError;
-use tidepool_core::cli::Args;
+use cargobay_core::CoreError;
+use cargobay_core::cli::Args;
 
 use crate::check::{CI, COMMANDS, LATER};
 use crate::error::Error;
@@ -120,7 +120,7 @@ fn main() -> ExitCode {
 /// Runs `command_line`, the arguments without the program's name, on the
 /// repository at `default_root`: `bench`, with every argument after it
 /// passed on unchanged, through `bench` (`--help` and `--root` included,
-/// which go to `tidepool-bench`), and any other command through [`run`].
+/// which go to `cargobay-bench`), and any other command through [`run`].
 /// Returns whether it passed.
 fn dispatch(
     command_line: Vec<String>,
@@ -288,7 +288,7 @@ fn usage() -> String {
             ),
             (
                 bench::NAME,
-                "Build tidepool-bench in release and run its suites, passing every argument \
+                "Build cargobay-bench in release and run its suites, passing every argument \
                  after bench on: [FILTER] [--save --machine NAME]; bench --help lists the \
                  suites (not a step of ci)",
             ),
@@ -318,7 +318,7 @@ fn usage() -> String {
          --help        Show this text\n\
          \n\
          Exit status: 0 if every check passed, 1 if a check failed or could not run,\n\
-         2 if the command line was not understood. bench exits 0 if tidepool-bench\n\
+         2 if the command line was not understood. bench exits 0 if cargobay-bench\n\
          succeeded and 1 otherwise, a bad argument to it included.\n",
     );
     text
@@ -434,7 +434,7 @@ mod tests {
         assert!(!later.contains("bench"), "{later}");
         assert!(
             text.contains(
-                "\n  bench         Build tidepool-bench in release and run its suites, passing \
+                "\n  bench         Build cargobay-bench in release and run its suites, passing \
                  every argument after bench on: [FILTER] [--save --machine NAME]; bench --help \
                  lists the suites (not a step of ci)\n"
             ),
@@ -444,7 +444,7 @@ mod tests {
         assert!(
             text.ends_with(
                 "\nExit status: 0 if every check passed, 1 if a check failed or could not run,\n\
-                 2 if the command line was not understood. bench exits 0 if tidepool-bench\n\
+                 2 if the command line was not understood. bench exits 0 if cargobay-bench\n\
                  succeeded and 1 otherwise, a bad argument to it included.\n"
             ),
             "{text}"
@@ -454,7 +454,7 @@ mod tests {
     /// The arguments a fake `bench` child was given, on this test's thread.
     fn fake_bench(root: &Path, rest: &[String]) -> Result<bool, Error> {
         BENCH_CALLS.with(|calls| calls.borrow_mut().push((root.to_path_buf(), rest.to_vec())));
-        // Like `tidepool-bench`, it fails for a filter that matches nothing.
+        // Like `cargobay-bench`, it fails for a filter that matches nothing.
         Ok(rest.first().map(String::as_str) != Some("nosuchsuite"))
     }
 

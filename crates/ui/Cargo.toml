@@ -1,14 +1,14 @@
 [package]
-name = "tidepool-ui"
+name = "cargobay-ui"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
-tidepool-core = { path = "../core" }
-tidepool-codec = { path = "../codec" }
-tidepool-text = { path = "../text" }
+cargobay-core = { path = "../core" }
+cargobay-codec = { path = "../codec" }
+cargobay-text = { path = "../text" }
 
 [lints]
 workspace = true

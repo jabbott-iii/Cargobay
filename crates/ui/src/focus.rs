@@ -15,7 +15,7 @@
 //! Keyboard focus: the [`Tree`] methods that read and move it, its tab
 //! order, and whether it shows.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! At most one node has focus. A node can take it if it is focusable, it
 //! and its ancestors are enabled and shown, and it is in a layer that

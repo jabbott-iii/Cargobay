@@ -1,13 +1,13 @@
-# tidepool-testkit
+# cargobay-testkit
 
 Dev-only test support: a fake LSP server that replays transcripts, fake
 binaries named like the real tools, and protocol transcripts. It never
 ships.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 the test plan has other crates' tests use it as a dev-dependency (today the
-matrix lets only `tidepool-bench` use it, and M5.1 decides the rest); its
-fake server speaks `tidepool-rpc`'s messages.
+matrix lets only `cargobay-bench` use it, and M5.1 decides the rest); its
+fake server speaks `cargobay-rpc`'s messages.
 
 Layer 6, tools (dev-only). It may use `core`, `codec` and `rpc`; another
 crate may use it only as a dev-dependency, as its row of the dependency
@@ -36,7 +36,7 @@ Nothing to use yet: fake tools land in M5.1.
 
 - Design: [`docs/04-quality.md`](../../docs/04-quality.md) ("Fakes")
 - Decisions: none yet; M5.1 asks which crates may use it.
-- API reference: `cargo doc -p tidepool-testkit --open`
+- API reference: `cargo doc -p cargobay-testkit --open`
 
 ## Rules
 
@@ -50,7 +50,7 @@ Nothing to use yet: fake tools land in M5.1.
 ## Checks
 
 ```bash
-cargo test -p tidepool-testkit
+cargo test -p cargobay-testkit
 ```
 
 `cargo xtask ci` runs the whole gate.

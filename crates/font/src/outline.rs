@@ -16,14 +16,14 @@
 //! contours in font units, and [`rasterize`], which turns it into a
 //! [`Bitmap`] of 8-bit coverage, grayscale and unhinted.
 //!
-//! New in Tidepool; not ported (Nadir draws text with OpenGL). The
-//! coverage accumulation is the same algorithm as `tidepool_gfx::raster`'s
+//! New in Cargobay; not ported (Nadir draws text with OpenGL). The
+//! coverage accumulation is the same algorithm as `cargobay_gfx::raster`'s
 //! polygon fill, ported here because this crate may depend only on
-//! `tidepool-core`.
+//! `cargobay-core`.
 //!
 //! ```
-//! use tidepool_font::Limits;
-//! use tidepool_font::outline::{self, Outline, OutlinePoint};
+//! use cargobay_font::Limits;
+//! use cargobay_font::outline::{self, Outline, OutlinePoint};
 //!
 //! // A 2 × 1 rectangle in font units, drawn at one pixel a unit.
 //! let corner = |x, y| OutlinePoint { x, y, on_curve: true };
@@ -32,7 +32,7 @@
 //! let bitmap = outline::rasterize(&outline, 1.0, 0.0, Limits::DEFAULT)?;
 //! assert_eq!((bitmap.left, bitmap.top, bitmap.width, bitmap.height), (0, -1, 2, 1));
 //! assert_eq!(bitmap.pixels, [255, 255]);
-//! # Ok::<(), tidepool_font::FontError>(())
+//! # Ok::<(), cargobay_font::FontError>(())
 //! ```
 //!
 //! # Outlines
@@ -57,7 +57,7 @@
 //! `[left + c, left + c + 1)` and y in `[top + r, top + r + 1)`, where the
 //! glyph's origin (the pen, on the baseline) is (0, 0): so `top` is
 //! negative for a glyph above the baseline. That is the layout of
-//! `tidepool_gfx::glyph::Mask`: one byte a pixel, 0 for none and 255 for
+//! `cargobay_gfx::glyph::Mask`: one byte a pixel, 0 for none and 255 for
 //! full, rows from the top, `width` bytes apart.
 //!
 //! Each side is at most [`Limits::max_bitmap_dimension`], and the work of

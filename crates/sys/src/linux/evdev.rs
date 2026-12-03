@@ -18,9 +18,9 @@
 //! Ported in part from nadir-sys `linux/evdev.rs`: its key codes, with
 //! their names, values and type. Left out: the event types, the
 //! synchronization codes, a gamepad's buttons and axes, `struct
-//! input_event` and the `ioctl` requests, since Tidepool reads no input
-//! device; the codes are those `tidepool-platform`'s key table maps to a
-//! `tidepool_core::input::Key` (M2.2), every one of them, and no others.
+//! input_event` and the `ioctl` requests, since Cargobay reads no input
+//! device; the codes are those `cargobay-platform`'s key table maps to a
+//! `cargobay_core::input::Key` (M2.2), every one of them, and no others.
 //!
 //! Source: `<linux/input-event-codes.h>`, from the kernel's uapi headers.
 //! Each code quotes its `#define`, with the header's tabs as one space,
@@ -34,7 +34,7 @@
 //! `libinput` drivers, XWayland and Xvfb) reports a key as one of these
 //! codes plus 8, in [`XKeyEvent::keycode`](super::x11::XKeyEvent::keycode).
 //! The code names a physical key, whatever the keyboard layout. The
-//! names follow a US keyboard, as `tidepool_core::input::Key`'s do, though
+//! names follow a US keyboard, as `cargobay_core::input::Key`'s do, though
 //! some differ: `KEY_102ND` is the extra key of an ISO keyboard, between
 //! the left Shift and `Z`; `KEY_COMPOSE` is the menu key; `KEY_SYSRQ` is
 //! Print Screen; and `KEY_LEFTMETA` and `KEY_RIGHTMETA` are the two Super

@@ -7,9 +7,9 @@ packaging. It never
 ships, never uploads, publishes or signs, reads no secrets, and opens no
 sockets.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool)'s
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay)'s
 development tooling, where CI and the Claude Code hook run it; it links only
-`tidepool-core` and `tidepool-codec`, and the one program it starts is
+`cargobay-core` and `cargobay-codec`, and the one program it starts is
 `cargo`.
 
 Layer 6, tools (dev-only). It may use `core` and `codec`, as its row of the
@@ -26,7 +26,7 @@ Built, with the roadmap task that built it:
 - `deps`, `layers`, `unsafe-audit` and `ci`; the Claude Code hook builds and
   runs it — M0.3.
 - `unsafe-audit`'s rules for doc tests and macros: the crate root of every
-  library but `tidepool-sys`'s and `tidepool-platform`'s forbids `unsafe`
+  library but `cargobay-sys`'s and `cargobay-platform`'s forbids `unsafe`
   in its doc tests with `#![doc(test(attr(forbid(unsafe_code))))]`, written
   exactly so (ADR-0036); no proc-macro crate; no `unsafe` in any code block
   of the documentation outside those two crates, which it reads from doc
@@ -37,7 +37,7 @@ Built, with the roadmap task that built it:
   macro, and no `include_str` of a crate's own, with the documentation
   reader kept as a second layer (ADR-0038); and a lexer that skips a
   shebang line and reads white space and words as rustc does — M0.15.
-- `ucd [--check]`, which generates `tidepool-text`'s grapheme tables — M1.1.
+- `ucd [--check]`, which generates `cargobay-text`'s grapheme tables — M1.1.
 - `headers`, which checks the license header of the source files — M0.7;
   of HTML, CSS and JavaScript files too — M0.14.
 - Paths shown with their control characters escaped, and symbolic links
@@ -68,23 +68,23 @@ Built, with the roadmap task that built it:
 - `site [--out DIR]`, which builds the demo page into `target/site`: it
   checks the features, runs the gate in-process with `ci`'s steps and
   runner, keeping each step's verdict and time and the tests libtest
-  counted, runs `tidepool-codec`'s example `formats` and `tidepool-text`'s
+  counted, runs `cargobay-codec`'s example `formats` and `cargobay-text`'s
   `editing`, and fills `site/`; the commit's facts come from the
-  `TIDEPOOL_SITE_*` variables, or HEAD's hash from `.git`; ported from
+  `CARGOBAY_SITE_*` variables, or HEAD's hash from `.git`; ported from
   Nadir — M0.14, which is not finished: Pages has yet to be switched to
   GitHub Actions and the page published.
 - `bench [args]`, which runs `cargo run --release --quiet -p
-  tidepool-bench` with every argument after `bench` passed on unchanged,
+  cargobay-bench` with every argument after `bench` passed on unchanged,
   `--help` and `--root` included, and exits with its success; not a step
   of `ci` — M1.9.
 - `golden [--bless <scene>...]`, a step of `ci` after `test`: it finds
   the drawing crates with `cargo metadata`, the members with a test target
   named `golden`, each with its row and tolerance in `SCENES` in
-  `src/golden.rs` (`tidepool-gfx`, exactly; `tidepool-font`, within
-  1, from M2.5; and `tidepool-gui`, exactly, from M3.5), and runs `cargo
+  `src/golden.rs` (`cargobay-gfx`, exactly; `cargobay-font`, within
+  1, from M2.5; and `cargobay-gui`, exactly, from M3.5), and runs `cargo
   test --package
   <crate> --test golden` of each with
-  `TIDEPOOL_GOLDEN_DIR` naming where the scenes write their PAM files,
+  `CARGOBAY_GOLDEN_DIR` naming where the scenes write their PAM files,
   compares each with `tests/golden/<scene>.qoi` within its crate's
   tolerance, writes `actual` and `diff` images of a failing scene to
   `target/golden/`, and with `--bless` writes the references of the
@@ -95,7 +95,7 @@ Built, with the roadmap task that built it:
   (4.5:1, or 3:1 for large text), when a `solid` value is not its value
   over `bg`, within a level a channel, or when the file breaks the rules
   of those tables; it reads the files with `codec::toml`, not with
-  `tidepool-ui`, which the matrix keeps from it (ADR-0047) — M3.2.
+  `cargobay-ui`, which the matrix keeps from it (ADR-0047) — M3.2.
 
 Not yet, with the roadmap task that adds it:
 
@@ -112,7 +112,7 @@ cargo xtask deps            # no package outside the repository unless approved
 cargo xtask layers          # each crate uses only what the dependency matrix allows
 cargo xtask crates          # the members' manifests and READMEs
 cargo xtask features        # every ticked roadmap task belongs to a feature in docs/features.jsonc
-cargo xtask unsafe-audit    # `unsafe` only in tidepool-sys and tidepool-platform, each use documented
+cargo xtask unsafe-audit    # `unsafe` only in cargobay-sys and cargobay-platform, each use documented
 cargo xtask headers         # every source file starts with the license header
 cargo xtask workflows       # the CI workflows' actions, pins and token permissions
 cargo xtask theme           # each theme's contrast table, and WCAG AA for the pairs it uses for text
@@ -120,13 +120,13 @@ cargo xtask golden [--bless <scene>...]    # draw the golden scenes and compare 
 cargo xtask ucd [--check]   # write the grapheme tables, or with --check compare them
 cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]    # fuzz each target, 60 s by default
 cargo xtask site [--out DIR]    # build the demo page into target/site, running the gate first
-cargo xtask bench [FILTER] [--save --machine NAME]    # the benchmarks, in release (tidepool-bench)
+cargo xtask bench [FILTER] [--save --machine NAME]    # the benchmarks, in release (cargobay-bench)
 cargo xtask --help          # the commands and their options
 ```
 
 A command exits 0 when its checks pass, 1 when one fails or cannot run, and
 2 when the command line is not understood; `bench` exits 0 when
-`tidepool-bench` succeeded and 1 otherwise. `tools` (M5.1) and `package
+`cargobay-bench` succeeded and 1 otherwise. `tools` (M5.1) and `package
 <os>` (M11.6, M12.4, M14.4) are planned; until its task lands, each exits
 1 with "not yet implemented".
 
@@ -143,7 +143,7 @@ A command exits 0 when its checks pass, 1 when one fails or cannot run, and
   child is `cargo test`); ADR-0030 (the demo page that `site` builds and
   `.github/workflows/pages.yml` publishes, and the features file that
   `features` checks); ADR-0035 (`bench`'s child, `cargo run --release
-  --quiet -p tidepool-bench`); ADR-0036 (doc tests forbid `unsafe_code`,
+  --quiet -p cargobay-bench`); ADR-0036 (doc tests forbid `unsafe_code`,
   which `unsafe-audit` checks in each library's crate root); ADR-0037 (no
   proc-macro crates, and `unsafe-audit` reads the doc-test code of every
   crate but `sys` and `platform` for `unsafe`); ADR-0038 (the macro shape
@@ -170,8 +170,8 @@ A command exits 0 when its checks pass, 1 when one fails or cannot run, and
   HEAD's hash from `.git` itself, following no link. What it fills into
   the page is escaped, and the gate's tab shows the summary's verdicts,
   times and counts, never a line that cargo or a test printed. It writes
-  only `index.html`, `llms.txt`, `tidepool.css`, `tidepool.js` and the
-  mark `.tidepool-site`, into a directory that is new, empty or marked.
+  only `index.html`, `llms.txt`, `cargobay.css`, `cargobay.js` and the
+  mark `.cargobay-site`, into a directory that is new, empty or marked.
 - It links only `core` and `codec`: the parsers that `fuzz-smoke` fuzzes
   run in their own crates' test processes, never in `xtask`. A new target
   adds its row to `TARGETS` in `src/fuzz.rs`, which must agree with

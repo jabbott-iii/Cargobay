@@ -15,16 +15,16 @@
 //! The draw-list painter: [`Painter`] paints `ui`'s [`Frame`]s into a
 //! framebuffer with `gfx` and `font`, the damage only (M3.5, ADR-0048).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! ```
-//! use tidepool_core::color::Color;
-//! use tidepool_core::geom::{DevicePoint, DeviceSize, Rect, Scale, Size};
-//! use tidepool_gfx::framebuffer::Framebuffer;
-//! use tidepool_gui::Painter;
-//! use tidepool_ui::draw::{DrawList, PaintContext};
-//! use tidepool_ui::layout::Style;
-//! use tidepool_ui::{Node, Tree, Widget};
+//! use cargobay_core::color::Color;
+//! use cargobay_core::geom::{DevicePoint, DeviceSize, Rect, Scale, Size};
+//! use cargobay_gfx::framebuffer::Framebuffer;
+//! use cargobay_gui::Painter;
+//! use cargobay_ui::draw::{DrawList, PaintContext};
+//! use cargobay_ui::layout::Style;
+//! use cargobay_ui::{Node, Tree, Widget};
 //!
 //! /// Fills its bounds in teal.
 //! struct Fill;
@@ -152,23 +152,23 @@
 
 use std::collections::BTreeMap;
 
-use tidepool_core::color::{Color, PremultipliedColor};
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Point, Rect, Scale};
-use tidepool_font::atlas::{self, Atlas, GlyphKey, Subpixel};
-use tidepool_font::bundled;
-use tidepool_font::fallback::Faces;
-use tidepool_font::layout::{Line, Style};
-use tidepool_font::outline::Bitmap;
-use tidepool_gfx::blend;
-use tidepool_gfx::clip::{self, ClipStack, SPACE};
-use tidepool_gfx::damage::Damage;
-use tidepool_gfx::framebuffer::{Framebuffer, View};
-use tidepool_gfx::glyph::{self, Mask};
-use tidepool_gfx::image::{self, Filter};
-use tidepool_gfx::raster::{self, Vertex};
-use tidepool_ui::draw::{Command, Corners, Frame, IconId, ImageId};
-use tidepool_ui::layout::MAX_EXTENT;
-use tidepool_ui::metrics::{LineMetrics, TextMetrics, TextStyle};
+use cargobay_core::color::{Color, PremultipliedColor};
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Point, Rect, Scale};
+use cargobay_font::atlas::{self, Atlas, GlyphKey, Subpixel};
+use cargobay_font::bundled;
+use cargobay_font::fallback::Faces;
+use cargobay_font::layout::{Line, Style};
+use cargobay_font::outline::Bitmap;
+use cargobay_gfx::blend;
+use cargobay_gfx::clip::{self, ClipStack, SPACE};
+use cargobay_gfx::damage::Damage;
+use cargobay_gfx::framebuffer::{Framebuffer, View};
+use cargobay_gfx::glyph::{self, Mask};
+use cargobay_gfx::image::{self, Filter};
+use cargobay_gfx::raster::{self, Vertex};
+use cargobay_ui::draw::{Command, Corners, Frame, IconId, ImageId};
+use cargobay_ui::layout::MAX_EXTENT;
+use cargobay_ui::metrics::{LineMetrics, TextMetrics, TextStyle};
 
 use crate::GuiError;
 use crate::icon::Icon;

@@ -17,7 +17,7 @@
 //! text inside those can neither hide nor fake a keyword.
 //!
 //! Ported from nadir xtask `unsafe_audit.rs` (the scanner). Adapted for
-//! Tidepool: literals are kept as tokens of their own kind (so the audit can
+//! Cargobay: literals are kept as tokens of their own kind (so the audit can
 //! see the ABI string of `extern "C"` and the text of `#[doc = "..."]`), and
 //! every comment is kept with its kind and whether it is a doc comment,
 //! and raw identifiers (`r#name`) are tokens of their own kind, so they are
@@ -551,7 +551,7 @@ impl Lexer<'_> {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::testing;
+    use cargobay_core::testing;
 
     use super::*;
 

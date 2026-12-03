@@ -17,7 +17,7 @@
 //! opacity and visibility), and the [`Tree`] methods that lay the tree out
 //! and scroll it.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! # Sanitizing
 //!
@@ -121,7 +121,7 @@
 
 mod arrange;
 
-use tidepool_core::geom::{Point, Rect, Size};
+use cargobay_core::geom::{Point, Rect, Size};
 
 use crate::error::UiError;
 use crate::metrics::TextMetrics;
@@ -250,7 +250,7 @@ impl Insets {
 /// builders change one thing each:
 ///
 /// ```
-/// use tidepool_ui::layout::{Align, Insets, Length, Style};
+/// use cargobay_ui::layout::{Align, Insets, Length, Style};
 ///
 /// let toolbar = Style::row()
 ///     .width(Length::Fill(1.0))

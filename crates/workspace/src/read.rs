@@ -15,7 +15,7 @@
 //! Reading the small files this crate reads: ignore files, settings and
 //! the trust store, each a regular file of bounded size.
 //!
-//! New in Tidepool (M4.7, ADR-0067).
+//! New in Cargobay (M4.7, ADR-0067).
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn regular_files_are_read_within_their_limit() {
-        let dir = std::env::temp_dir().join(format!("tidepool-read-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cargobay-read-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a.toml");

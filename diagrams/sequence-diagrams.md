@@ -1,11 +1,11 @@
 # UML sequence diagrams
 
-These diagrams follow Tidepool's flows through time: who calls whom, in
+These diagrams follow Cargobay's flows through time: who calls whom, in
 what order, and what comes back. Sections 1 to 7 are read from the code:
 `cargo xtask ci` and its `golden` step, `cargo xtask fuzz-smoke` and its
 engine, and loading,
-saving, editing and undoing text in `tidepool-text`, with a buffer's save
-in `tidepool-workspace`, which looks before it renames (6.2), and so are 8.2 and
+saving, editing and undoing text in `cargobay-text`, with a buffer's save
+in `cargobay-workspace`, which looks before it renames (6.2), and so are 8.2 and
 8.3, the main loop to the first frame, with the settings of 8.1, and so
 is section 14, a tooltip's delay, which the shell times. Sections 9 to 13
 are the flows the specs plan, from a keystroke to signing an Android
@@ -94,7 +94,7 @@ sequenceDiagram
         Cargo-->>Ci: exit status, and the lines that<br/>start with SKIPPED (Skips)
         Ci->>Dev: a skipped line for each,<br/>then test: ok (N SKIPPED)
         Ci->>Own: golden::check(root):<br/>the scenes drawn and<br/>compared (section 1.1)
-        Own->>Cargo: cargo metadata --no-deps,<br/>then cargo test --package<br/>PACKAGE --test golden for each<br/>of SCENES, TIDEPOOL_GOLDEN_DIR set
+        Own->>Cargo: cargo metadata --no-deps,<br/>then cargo test --package<br/>PACKAGE --test golden for each<br/>of SCENES, CARGOBAY_GOLDEN_DIR set
         Cargo-->>Own: exit status, and each<br/>scene has written<br/>its PAM file
         Own-->>Ci: a Report
         Ci->>Dev: a line for each scene,<br/>then golden: ok
@@ -156,10 +156,10 @@ sequenceDiagram
     Gold->>Cargo: cargo metadata<br/>--offline --no-deps
     Cargo-->>Gold: the members: those with a<br/>golden test, each with a row<br/>in SCENES, or a violation
     Gold->>Out: refuse links, empty it,<br/>make rendered/PACKAGE for each<br/>(left as it is when no crate draws)
-    loop each crate with scenes, in SCENES order: tidepool-gfx, tolerance 0, tidepool-font, 1, tidepool-gui, 0, and tidepool, 0
-        Gold->>Cargo: cargo test --package PACKAGE<br/>--test golden, TIDEPOOL_GOLDEN_DIR=<br/>target/golden/rendered/PACKAGE
+    loop each crate with scenes, in SCENES order: cargobay-gfx, tolerance 0, cargobay-font, 1, cargobay-gui, 0, and cargobay, 0
+        Gold->>Cargo: cargo test --package PACKAGE<br/>--test golden, CARGOBAY_GOLDEN_DIR=<br/>target/golden/rendered/PACKAGE
         Note over Gold,Cargo: run_with_env: an argv vector,<br/>stdin closed, CARGO_NET_OFFLINE=true,<br/>its output straight to the terminal
-        Cargo->>Test: build, run its scene tests: gfx's 14,<br/>font's 8, gui's 61, 16 of them<br/>the controls' (M3.6), 14 the<br/>M3.7 components' and 8 the<br/>overlays' (M3.3), and tidepool's<br/>4, the shell's (M3.4)
+        Cargo->>Test: build, run its scene tests: gfx's 14,<br/>font's 8, gui's 61, 16 of them<br/>the controls' (M3.6), 14 the<br/>M3.7 components' and 8 the<br/>overlays' (M3.3), and cargobay's<br/>4, the shell's (M3.4)
         Test->>Out: each scene draws into a Framebuffer<br/>and writes SCENE.pam: premultiplied<br/>RGBA, rows from the top
         Test-->>Cargo: exit status
         Cargo-->>Gold: exit status, a failure<br/>being a violation
@@ -188,7 +188,7 @@ sequenceDiagram
 ```
 
 - `ci` draws each scene twice: `test` runs the same tests with
-  `TIDEPOOL_GOLDEN_DIR` unset, so they draw and write nothing, and then
+  `CARGOBAY_GOLDEN_DIR` unset, so they draw and write nothing, and then
   `golden` draws them again and compares.
 - A run whose drawing crates drew nothing, with no references, fails: it
   compared nothing. A workspace with no drawing crate and no references,
@@ -200,8 +200,8 @@ sequenceDiagram
 runs each target's test in its own `cargo test`, and reads the one result
 line the test prints (`xtask/src/fuzz.rs`). The parsers run in those test
 processes, never in `xtask`. The targets run in table order: `json`,
-`toml` and `qoi` (`tidepool-codec`), then `encoding` (`tidepool-text`),
-then `ttf` (`tidepool-font`), then `theme` (`tidepool-ui`, M3.2).
+`toml` and `qoi` (`cargobay-codec`), then `encoding` (`cargobay-text`),
+then `ttf` (`cargobay-font`), then `theme` (`cargobay-ui`, M3.2).
 
 ```mermaid
 sequenceDiagram
@@ -220,8 +220,8 @@ sequenceDiagram
         Smoke->>Dev: fuzz-smoke: 7 targets, 60 s<br/>each, the seed, and how<br/>to pass it again
         loop each target, in table order
             Smoke->>Dev: == json: the variables<br/>and the command line
-            Smoke->>Cargo: cargo test --profile fuzz<br/>-p tidepool-codec --test fuzz<br/>-- --exact json --nocapture
-            Note over Smoke,Cargo: An argv vector, stdin closed,<br/>CARGO_NET_OFFLINE=true,<br/>CARGO_TERM_COLOR=never, and<br/>TIDEPOOL_FUZZ_SECS, TIDEPOOL_FUZZ_SEED<br/>and TIDEPOOL_FUZZ_REPLAY
+            Smoke->>Cargo: cargo test --profile fuzz<br/>-p cargobay-codec --test fuzz<br/>-- --exact json --nocapture
+            Note over Smoke,Cargo: An argv vector, stdin closed,<br/>CARGO_NET_OFFLINE=true,<br/>CARGO_TERM_COLOR=never, and<br/>CARGOBAY_FUZZ_SECS, CARGOBAY_FUZZ_SEED<br/>and CARGOBAY_FUZZ_REPLAY
             Cargo->>Test: build in the fuzz profile,<br/>run the one test json
             Test->>Test: the engine runs the<br/>target (section 3)
             Test-)Smoke: fuzz-result: target=json seed=...<br/>inputs=... findings=... stopped=...,<br/>on the pipe xtask reads
@@ -251,7 +251,7 @@ Inside the test process, `Target::run_with` reads the saved crashes and the
 seeds, and `engine::run` feeds them to the target on a thread of its own
 while the test's thread watches the clock (`crates/core/src/testing/fuzz.rs`,
 `fuzz/engine.rs`). A plain `cargo test` runs the same test with no
-`TIDEPOOL_FUZZ_SECS`: only the unchanged inputs, so every saved crash is a
+`CARGOBAY_FUZZ_SECS`: only the unchanged inputs, so every saved crash is a
 regression test.
 
 ```mermaid
@@ -264,18 +264,18 @@ sequenceDiagram
     participant Fz as fuzz directory
 
     Test->>Tgt: Target::new(ROOT,<br/>json, parse_json),<br/>seeds_in, dictionary,<br/>memory_cap, then run()
-    Tgt->>Tgt: Config::from_env reads<br/>TIDEPOOL_FUZZ_SECS,<br/>TIDEPOOL_FUZZ_SEED and<br/>TIDEPOOL_FUZZ_REPLAY
+    Tgt->>Tgt: Config::from_env reads<br/>CARGOBAY_FUZZ_SECS,<br/>CARGOBAY_FUZZ_SEED and<br/>CARGOBAY_FUZZ_REPLAY
     Tgt->>Tgt: take the lock RUN:<br/>one target of a<br/>process at a time
     Tgt->>Fz: read fuzz/crashes/json/, then<br/>fuzz/corpus/json/, then the seeds_in<br/>tree, in name order, links refused,<br/>at most 1 MiB a file
     Tgt->>Wd: engine::run(Plan)
     Wd-)Th: spawn with<br/>STACK_SIZE, whatever<br/>RUST_MIN_STACK says
     par the target thread
-        Th->>Mem: Probe::start: the<br/>baselines of VmHWM,<br/>and of VmSize when<br/>TIDEPOOL_FUZZ_SECS<br/>is set
+        Th->>Mem: Probe::start: the<br/>baselines of VmHWM,<br/>and of VmSize when<br/>CARGOBAY_FUZZ_SECS<br/>is set
         loop each saved crash, then each seed, unchanged
             Th->>Th: run_target:<br/>catch_unwind around<br/>the target, a panic<br/>kept with its place
             Th->>Mem: read after every<br/>unchanged input
         end
-        loop mutated inputs, until TIDEPOOL_FUZZ_SECS have passed
+        loop mutated inputs, until CARGOBAY_FUZZ_SECS have passed
             Th->>Th: Pcg32 from the seed,<br/>the name and the input<br/>number: a seed with 1<br/>to 16 changes, at<br/>most 64 KiB
             Th->>Th: run_target
             Th->>Mem: read once enough of<br/>the target's time has<br/>passed, after every<br/>input in a replay
@@ -323,7 +323,7 @@ sequenceDiagram
     participant Fz as fuzz/crashes/json/
 
     Dev->>Smoke: cargo xtask fuzz-smoke
-    Smoke->>Cargo: cargo test for json,<br/>TIDEPOOL_FUZZ_REPLAY=0
+    Smoke->>Cargo: cargo test for json,<br/>CARGOBAY_FUZZ_REPLAY=0
     Cargo->>Test: run the test json
     Test->>Test: an input aborts the<br/>process, or overflows<br/>the stack
     Cargo-->>Smoke: process didn't exit<br/>successfully, how it ended,<br/>and no result line
@@ -334,7 +334,7 @@ sequenceDiagram
     opt a .last-input left by an earlier replay
         Smoke->>Fz: read it, and print its size, its hash and<br/>the mv command that keeps it by hand
     end
-    Smoke->>Cargo: cargo test for json,<br/>TIDEPOOL_FUZZ_REPLAY=1
+    Smoke->>Cargo: cargo test for json,<br/>CARGOBAY_FUZZ_REPLAY=1
     Cargo->>Test: run the test json
     Test->>Fz: write a leftover .last-input<br/>whole under a hidden name,<br/>rename it over the old one,<br/>run it first
     loop the same inputs as the<br/>run it replays, time<br/>counted only inside<br/>the target
@@ -363,7 +363,7 @@ sequenceDiagram
     end
 ```
 
-## 5. Loading a file into `tidepool-text`
+## 5. Loading a file into `cargobay-text`
 
 `text::file::load` reads a regular file in 64 KiB blocks into a streaming
 `Decoder`, which picks the encoding from a byte-order mark alone
@@ -443,7 +443,7 @@ sequenceDiagram
         Save->>Fs: open it for writing,<br/>without creating or truncating it
         Fs-->>Save: ok, or TextError::NotWritable
     end
-    Save->>Fs: create_new a temp file named<br/>.tidepool-save- and a fixed-length<br/>suffix, in the target's directory
+    Save->>Fs: create_new a temp file named<br/>.cargobay-save- and a fixed-length<br/>suffix, in the target's directory
     Note over Save,Fs: Mode 0600 on Unix for an existing<br/>target, so no other process opens it<br/>first: the one cfg(unix) in the library<br/>of text. Up to 16 names are tried.
     Save->>Fs: encode(text, format) through a<br/>64 KiB BufWriter, the BOM first<br/>if the format has one
     opt save, not prepare
@@ -481,7 +481,7 @@ its own temporary file between the two steps, and stops to ask when the
 rename would change the file's links, owner or group, or it cannot tell
 (ADR-0068, ADR-0069). The answer is for the file asked about: before it
 writes, the job compares that file's identity with the one the path
-reaches now (M4.12, ADR-0070). The tests of `tidepool-workspace` own the `Buffers`
+reaches now (M4.12, ADR-0070). The tests of `cargobay-workspace` own the `Buffers`
 and run each job on a thread of their own; the binary's main loop, its
 workers and the channel back are planned (M4.3), and the dialog that
 asks the user (M4.13).
@@ -641,7 +641,7 @@ sequenceDiagram
 
 ## 8. Startup to the first frame
 
-From `cargo tp` to the first frame. 8.1 draws the settings, read since
+From `cargo cb` to the first frame. 8.1 draws the settings, read since
 the shell (M3.4, ADR-0060), and the choice of a frontend, which the
 terminal UI brings (M7.1). 8.2 and 8.3 draw what the binary does today,
 read from the code: the event-driven main loop (M3.8, ADR-0012,
@@ -658,12 +658,12 @@ the painter calls: drawn as one participant.
 ```mermaid
 sequenceDiagram
     actor User
-    participant Cli as tidepool main<br/>(built, M3.8)
+    participant Cli as cargobay main<br/>(built, M3.8)
     participant Cfg as app settings (built, M3.4),<br/>through workspace settings (built, M4.7)
     participant Fe as gui Gui (built, M3.8),<br/>tui Terminal (M7.1)
 
     Note over User,Fe: The settings are built (M3.4, M4.7), read-only,<br/>and the TUI is planned (M7.1). Built: core's Args<br/>(M0.2), and the loop and Gui::open of 8.2 (M3.8).
-    User->>Cli: cargo tp, or tidepool
+    User->>Cli: cargo cb, or cargobay
     Cli->>Cli: Args::from_env,<br/>core cli (built)
     Cli->>Cfg: settings::load()
     Cfg->>Cfg: platform user_dirs: the<br/>config folder's settings.toml,<br/>SettingsFile::user, at most<br/>1 MiB, Settings::resolve
@@ -677,7 +677,7 @@ sequenceDiagram
 
 ### 8.2 Opening the window and building the backdrop (M3.8)
 
-Read from the code: `crates/app/src/main.rs` and `tidepool-gui`'s
+Read from the code: `crates/app/src/main.rs` and `cargobay-gui`'s
 `frontend.rs` (ADR-0059). The backdrop is built off the main thread, at
 most two builds at once; until the one of the window's size arrives the
 base is the flat `bg`, and the first present waits for it, at most 250 ms
@@ -686,17 +686,17 @@ after the window opened.
 ```mermaid
 sequenceDiagram
     actor User
-    participant Main as tidepool main
+    participant Main as cargobay main
     participant Gui as gui Gui
     participant Plat as platform window<br/>and events
     participant Disp as X server,<br/>through XWayland
     participant Build as backdrop builder<br/>threads, at most 2
     participant Draw as gfx and font
 
-    User->>Main: cargo tp -- --print-startup-time
+    User->>Main: cargo cb -- --print-startup-time
     Main->>Main: Instant::now, then<br/>Args::from_env, the flag,<br/>finish: any other<br/>argument exits 2
     Main->>Gui: Gui::open(WindowConfig::default())
-    Gui->>Plat: Window::open: Tidepool,<br/>1280 x 800 logical px
+    Gui->>Plat: Window::open: Cargobay,<br/>1280 x 800 logical px
     Plat->>Disp: one Display over unix/:N,<br/>XCreateWindow, mapped
     Plat->>Plat: the scale<br/>from Xft.dpi
     Gui->>Draw: Painter::new: the bundled<br/>faces and an atlas
@@ -713,8 +713,8 @@ sequenceDiagram
 
 ### 8.3 The main loop (M3.8)
 
-Read from the code: `crates/app/src/main.rs`, `tidepool-gui`'s
-`frontend.rs` (ADR-0012, ADR-0059) and `tidepool-editor`'s `shell.rs`
+Read from the code: `crates/app/src/main.rs`, `cargobay-gui`'s
+`frontend.rs` (ADR-0012, ADR-0059) and `cargobay-editor`'s `shell.rs`
 (ADR-0060). There is no worker of the app's yet, and no theme file is read
 from disk: the theme is compiled into `ui`. Before the loop, `main` reads
 the settings (8.1), opens the window (8.2), registers the activity bar's
@@ -724,7 +724,7 @@ six icons with `Gui::set_icon` and builds the shell in a tree with
 ```mermaid
 sequenceDiagram
     actor User
-    participant Main as tidepool main
+    participant Main as cargobay main
     participant Shell as editor Shell
     participant Tree as ui Tree
     participant Gui as gui Gui
@@ -1011,8 +1011,8 @@ sequenceDiagram
 
 ## 12. An agent's edit proposal (planned)
 
-An edit proposal from a language agent over TAP (ADR-0009, Proposed until
-M9.1; `docs/subsystems/agents.md`). Tidepool assembles every byte the agent
+An edit proposal from a language agent over CAP (ADR-0009, Proposed until
+M9.1; `docs/subsystems/agents.md`). Cargobay assembles every byte the agent
 sees, the agent can only propose, and the user reviews the proposal as a
 diff before it touches the buffer. The flow is planned in M5.2, M6.1,
 M9.3, M9.5 and M9.6; the agent was spawned through `toolchain`'s sessions
@@ -1024,7 +1024,7 @@ and sent `initialize` with `tapVersion` 0.1.
 sequenceDiagram
     actor User
     participant Chat as editor chat panel<br/>and proposals (M9.5)
-    participant Host as agent host<br/>and tap (M9.3)
+    participant Host as agent host<br/>and cap (M9.3)
     participant Cons as agent consent<br/>(M9.3)
     participant Ctx as agent context<br/>(M9.3)
 
@@ -1041,7 +1041,7 @@ sequenceDiagram
     end
     Host->>Ctx: build the request's<br/>context
     Ctx->>Ctx: prefix and suffix windows,<br/>open buffers and symbols<br/>only when granted, size caps
-    Ctx->>Ctx: leave out what<br/>.tidepoolignore or<br/>the deny-list matches
+    Ctx->>Ctx: leave out what<br/>.cargobayignore or<br/>the deny-list matches
     Note over Ctx: Deny-list: .env*, *.pem, *.key,<br/>*.jks, *.keystore, *.p12, *.p8,<br/>*.mobileprovision, id_*,<br/>keystore.properties, .git/, and<br/>files the user marks private.<br/>An untrusted workspace (ADR-0014)<br/>sends only the focused buffer,<br/>with consent.
     Ctx-->>Host: the context (12.2)
 ```
@@ -1052,13 +1052,13 @@ sequenceDiagram
 sequenceDiagram
     actor User
     participant Chat as editor chat panel<br/>and proposals (M9.5)
-    participant Host as agent host<br/>and tap (M9.3)
+    participant Host as agent host<br/>and cap (M9.3)
     participant Rpc as rpc JSON-RPC<br/>(M6.1)
-    participant Agt as agent process, such<br/>as tp-agent-claude (M9.6)
+    participant Agt as agent process, such<br/>as cb-agent-claude (M9.6)
     participant Hist as text History<br/>(built)
 
     Note over User,Hist: planned M5.2, M6.1, M9.3, M9.5, M9.6.<br/>History is built (M1.2).
-    Host->>Rpc: tap/proposeEdits with<br/>instruction, uri and range
+    Host->>Rpc: cap/proposeEdits with<br/>instruction, uri and range
     Rpc->>Agt: Content-Length framed,<br/>on the agent's stdin
     Agt-->>Rpc: an LSP-shaped<br/>WorkspaceEdit
     Rpc-->>Host: the parsed result
@@ -1098,7 +1098,7 @@ sequenceDiagram
 
     Note over User,Sdk: planned M5.2, M10.1, M10.2, M10.3, M10.5, M10.6
     User->>Panel: build a release APK
-    Panel->>Direct: run the pipeline of<br/>tidepool-android.toml
+    Panel->>Direct: run the pipeline of<br/>cargobay-android.toml
     Direct->>Proc: aapt2 compile the resources,<br/>aapt2 link against android.jar
     Proc->>Sdk: argv vectors
     Direct->>Proc: javac, then d8. A Rust app:<br/>cargo build --release with<br/>the NDK's clang as linker
@@ -1135,7 +1135,7 @@ sequenceDiagram
     Sdk-->>Proc: the verifier's<br/>output and status
     Proc-->>Sign: the result
     Sign-->>Panel: the signed APK and<br/>its verification
-    Note over User,Sdk: Tidepool never reads the keystore. A test checks<br/>that no constructed argv holds a secret (M10.3).
+    Note over User,Sdk: Cargobay never reads the keystore. A test checks<br/>that no constructed argv holds a secret (M10.3).
 ```
 
 ## 14. A tooltip's delay and its owner's timer (M3.4)
@@ -1219,7 +1219,7 @@ sequenceDiagram
 - `crates/gui/src/frontend.rs`, `first_frame.rs`, `paint.rs`
 - `crates/ui/src/input.rs`, `draw.rs`, `tree.rs`, `theme.rs`,
   `overlay.rs`, `widgets/tooltip.rs`, `widgets/toast.rs`;
-  `themes/tidepool-dark.toml`
+  `themes/cargobay-dark.toml`
 - `AGENTS.md` (rules 2, 6, 7 and 8)
 - `docs/00-overview.md` → "Performance budgets"
 - `docs/01-architecture.md` → "Dependency matrix", "The main loop", "Data

@@ -18,8 +18,8 @@
 use std::any::Any;
 use std::fmt;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, TextLength};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -157,10 +157,10 @@ impl ToastKind {
 /// its text.
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::{Toast, ToastKind};
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::Size;
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::{Toast, ToastKind};
+/// use cargobay_ui::Tree;
 ///
 /// let mut tree = Tree::new();
 /// let toast = Toast::new("rust-analyzer is up to date.").action("Release notes").show(&mut tree)?;
@@ -170,7 +170,7 @@ impl ToastKind {
 /// assert_eq!(Toast::toasts(&tree), [toast]);
 /// Toast::close(&mut tree, toast)?;
 /// assert_eq!(tree.overlays(), []);
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 #[derive(Clone, PartialEq, Eq)]
 pub struct Toast {

@@ -16,7 +16,7 @@
 //! [`NodeId`]), the [`Widget`] trait a node's code implements, and each
 //! node's interaction state ([`NodeState`]).
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! A tree always has a root, which fills the window. Each node has a
 //! [`Style`] (how it is laid out), [`Semantics`] (what assistive technology
@@ -58,8 +58,8 @@ use std::any::Any;
 use std::fmt;
 use std::sync::Arc;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::InputEvent;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::InputEvent;
 
 use crate::a11y::Semantics;
 use crate::draw::{Command, DrawList, PaintContext};
@@ -119,9 +119,9 @@ impl fmt::Display for NodeId {
 /// widget.
 ///
 /// ```
-/// use tidepool_ui::a11y::{Role, Semantics};
-/// use tidepool_ui::layout::Style;
-/// use tidepool_ui::{Node, Tree};
+/// use cargobay_ui::a11y::{Role, Semantics};
+/// use cargobay_ui::layout::Style;
+/// use cargobay_ui::{Node, Tree};
 ///
 /// let mut tree = Tree::new();
 /// let save = Node::new(Style::stack().fixed(96.0, 30.0))
@@ -129,7 +129,7 @@ impl fmt::Display for NodeId {
 ///     .focusable();
 /// let id = tree.insert(tree.root(), save)?;
 /// assert_eq!(tree.focusable(id), Some(true));
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 pub struct Node {
     /// How it is laid out.
@@ -1128,7 +1128,7 @@ mod tests {
 
     #[test]
     fn the_paint_queue_and_pending_damage_stay_bounded_between_frames() {
-        use tidepool_core::color::Color;
+        use cargobay_core::color::Color;
 
         /// Fills its bounds with its color.
         struct Fill(Color);

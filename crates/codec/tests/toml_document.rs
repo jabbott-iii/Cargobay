@@ -19,11 +19,11 @@
 //! ("Editing") is the specification; toml-test's cases and generated
 //! documents are edited in `tests/toml.rs`.
 
-use tidepool_codec::toml::{
+use cargobay_codec::toml::{
     self, Array, Date, Datetime, Document, EditErrorKind, ErrorKind, Offset, Step, Table, Time,
     Value, ValueKind,
 };
-use tidepool_codec::{CodecError, Limits};
+use cargobay_codec::{CodecError, Limits};
 
 fn int(value: i64) -> ValueKind {
     ValueKind::Integer(value)
@@ -89,7 +89,7 @@ fn crlf(text: &str) -> String {
 /// A settings file written by hand, with comments everywhere, blank lines,
 /// odd spacing, quoted keys, hex and underscored numbers, literal strings,
 /// a multi-line array and an array of tables.
-const SETTINGS: &str = r#"# Tidepool settings.
+const SETTINGS: &str = r#"# Cargobay settings.
 #   Edited by hand; comments everywhere.
 
 version   =   1   # the format
@@ -104,7 +104,7 @@ version   =   1   # the format
 
 # Themes below.
 [theme]
-name = "tidepool-dark" # default
+name = "cargobay-dark" # default
 'path with spaces' = 'C:\themes\mine.toml'
 
 [[keymap]]
@@ -708,7 +708,7 @@ fn twenty_edits_in_a_row() {
         ),
         (
             vec!["theme".into(), "name".into()],
-            string("tidepool-light"),
+            string("cargobay-light"),
         ),
         (
             vec!["theme".into(), "path with spaces".into()],
@@ -761,7 +761,7 @@ fn twenty_edits_in_a_row() {
     }
     assert_eq!(
         document.as_str(),
-        r#"# Tidepool settings.
+        r#"# Cargobay settings.
 #   Edited by hand; comments everywhere.
 
 version   =   2   # the format
@@ -781,7 +781,7 @@ shape = "bar"
 
 # Themes below.
 [theme]
-name = "tidepool-light" # default
+name = "cargobay-light" # default
 'path with spaces' = 'D:\themes'
 contrast = 1.5
 extra = { keys = "ctrl+q" }

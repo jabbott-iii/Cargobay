@@ -5,14 +5,14 @@
 The project rules are in `AGENTS.md` (imported above), shared with any other
 coding agent. This section covers only what is specific to Claude Code.
 
-**Project skills** (in `.claude/skills`). Tidepool's own:
+**Project skills** (in `.claude/skills`). Cargobay's own:
 
 | Skill | Use it to… |
 | :- | :- |
 | `/verify` | Run the full verification suite and report exact results |
 | `/record-decision <title>` | Append an ADR to `docs/decisions.md`, or accept or supersede one |
 | `/evaluate-dependency <crate> <need>` | Run the build-vs-buy evaluation before anyone proposes a third-party crate |
-| `/add-ffi-binding <os> <api>` | Add OS bindings to `tidepool-sys` and wrap them safely in `tidepool-platform` |
+| `/add-ffi-binding <os> <api>` | Add OS bindings to `cargobay-sys` and wrap them safely in `cargobay-platform` |
 | `/add-managed-tool <tool>` | Add or update a managed tool: descriptor, detection, install plan, tests, panel row |
 
 And exact copies of [Doctrina](https://github.com/jabbott-iii/Doctrina)'s
@@ -27,10 +27,10 @@ Doctrina and copy them over again, never here:
 | `/simplify-code [path, area or Git range]` | Find functions and modules longer or more convoluted than needed, and simplify the approved ones without losing behavior |
 | `/fix-doc-drift [path, area or Git range]` | Find statements in the docs that no longer match the code or the records, and correct them, asking first where the docs may be right |
 | `/draw-diagrams [file or view]` | Draw or rebuild the Mermaid diagrams in `diagrams/` |
-| `/phase-gates [plan \| phase]` | Cluster roadmap tasks into gated phases, or evaluate a gate; Tidepool's **Gate evidence** is "none" |
-| `/build-language-packs [languages] [area]` | Translate the user-facing text into nine languages as checked language packs; Tidepool is "English only" today |
+| `/phase-gates [plan \| phase]` | Cluster roadmap tasks into gated phases, or evaluate a gate; Cargobay's **Gate evidence** is "none" |
+| `/build-language-packs [languages] [area]` | Translate the user-facing text into nine languages as checked language packs; Cargobay is "English only" today |
 | `/set-up-github [pieces]` | Set up or review CodeQL, Dependabot, `SECURITY.md`, `CONTRIBUTING.md`, the templates, `CODEOWNERS` and `.gitignore` |
-| `/build-course [what to teach]` | Build a course; it needs `teaching-materials.md`, which Tidepool has not adopted, and says so |
+| `/build-course [what to teach]` | Build a course; it needs `teaching-materials.md`, which Cargobay has not adopted, and says so |
 
 **Subagents** (in `.claude/agents`):
 
@@ -41,7 +41,7 @@ Doctrina and copy them over again, never here:
 | `platform-ui` | `sys`, `platform`, `gfx`, `font`, `ui`, `gui`, `tui`, `term`, the jabbott.dev theme |
 | `language-support` | `syntax`, `markdown`, `rpc`, `lang`, language packs |
 | `mobile-toolchain` | `toolchain` (all managed tools), `mobile` |
-| `ai-agents` | `agent`, TAP, predictive text, `agents/` |
+| `ai-agents` | `agent`, CAP, predictive text, `agents/` |
 | `test-engineer` | `testkit`, harnesses, `xtask`, `bench`, CI workflows, the demo page (`site/`, `pages.yml`) |
 | `security-reviewer` | Read-only review; mandatory for `sys`/`platform`, `toolchain`, `mobile`, `vcs`, `agent`, parser and workflow changes |
 
@@ -50,14 +50,14 @@ Each owner also keeps the `README.md` of the crates it changes true
 
 **Rules** in `.claude/rules`. Six are copies of Doctrina's portable rules
 (ADR-0071): their general text stays exactly as Doctrina has it, and only
-their "Project details" are Tidepool's. Four of them load in every
+their "Project details" are Cargobay's. Four of them load in every
 session:
 
 | Rule file | Covers |
 | :- | :- |
 | `writing.md` | Everything written for people to read: docs, READMEs, comments, doc comments, user-facing text, commit messages and pull requests |
 | `commits.md` | Commit messages (Conventional Commits, in the imperative), one change per commit, read-only Git, pull requests |
-| `dependencies.md` | Everything Tidepool uses that it didn't write; first party is only `https://github.com/jabbott-iii` |
+| `dependencies.md` | Everything Cargobay uses that it didn't write; first party is only `https://github.com/jabbott-iii` |
 | `testing.md` | Strict tests: never weakened to pass, every behavior covered, budgets and security checks |
 
 The others load automatically when you open matching files:
@@ -76,7 +76,7 @@ The others load automatically when you open matching files:
 **Permissions and hooks:**
 
 - `.claude/settings.json` pre-approves routine `cargo` commands, including
-  `cargo xtask` and `cargo tp`, and read-only `git` commands.
+  `cargo xtask` and `cargo cb`, and read-only `git` commands.
 - It denies `git commit --amend` and the Git operations that publish or
   rewrite history, `cargo publish` and `cargo login`, and reading signing
   material and `.env` files.

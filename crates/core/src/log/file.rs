@@ -15,7 +15,7 @@
 //! The rotating log file.
 //!
 //! Ported from nadir-core `log.rs` (`FileConfig`, `RotatingFile` and the
-//! rotation helpers). Adapted for Tidepool: the file is opened on the
+//! rotation helpers). Adapted for Cargobay: the file is opened on the
 //! caller's thread but written only by the log writer thread
 //! ([`super::writer`]), so writes and rotations never run on the thread that
 //! logs.
@@ -40,7 +40,7 @@ pub struct FileConfig {
 }
 
 impl Default for FileConfig {
-    /// 4 MiB per file, 3 rotated files (`tidepool.log.1` to `.3`),
+    /// 4 MiB per file, 3 rotated files (`cargobay.log.1` to `.3`),
     /// appending on open.
     fn default() -> Self {
         Self {
@@ -179,12 +179,12 @@ mod tests {
     #[test]
     fn rotated_files_are_numbered_after_the_full_file_name() {
         assert_eq!(
-            numbered(Path::new("logs/tidepool.log"), 1),
-            Path::new("logs/tidepool.log.1")
+            numbered(Path::new("logs/cargobay.log"), 1),
+            Path::new("logs/cargobay.log.1")
         );
         assert_eq!(
-            numbered(Path::new("tidepool.log"), 12),
-            Path::new("tidepool.log.12")
+            numbered(Path::new("cargobay.log"), 12),
+            Path::new("cargobay.log.12")
         );
     }
 

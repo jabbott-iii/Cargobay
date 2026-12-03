@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tidepool_core::log::{self, FileConfig, Level, debug, error, info, trace, warn};
+use cargobay_core::log::{self, FileConfig, Level, debug, error, info, trace, warn};
 
 static LOGGER_LOCK: Mutex<()> = Mutex::new(());
 
@@ -75,7 +75,7 @@ impl Deref for Scratch {
 /// one target directory) out of each other's way.
 fn scratch_dir(test: &str) -> Scratch {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("tidepool-core-log")
+        .join("cargobay-core-log")
         .join(format!("{test}-{}", std::process::id()));
     if dir.exists() {
         fs::remove_dir_all(&dir).expect("remove the previous run's directory");
@@ -232,11 +232,11 @@ fn records_logged_while_formatting_are_redacted_and_reach_every_sink() {
 
     let _guard = exclusive_logger();
     let dir = scratch_dir("nested");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     log::set_stderr(true);
     log::__capture_stderr(true);
-    let secret = "tp-nested-5e1f";
+    let secret = "cb-nested-5e1f";
     log::register_secret(secret);
 
     info!("outer sees {}", Leaky(secret));
@@ -260,20 +260,20 @@ fn records_logged_while_formatting_are_redacted_and_reach_every_sink() {
     }
 }
 
-/// Text Tidepool does not control, such as a file name from an untrusted
+/// Text Cargobay does not control, such as a file name from an untrusted
 /// workspace, cannot send escape sequences to the terminal or forge a
 /// record in the file.
 #[test]
 fn control_characters_never_reach_stderr_or_the_file() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("controls");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     log::set_stderr(true);
     log::__capture_stderr(true);
 
     let name =
-        "evil\u{1b}]52;c;aGk=\u{7}\r\u{9b}2J\n2026-01-01T00:00:00.000Z ERROR tidepool: forged";
+        "evil\u{1b}]52;c;aGk=\u{7}\r\u{9b}2J\n2026-01-01T00:00:00.000Z ERROR cargobay: forged";
     warn!("cannot read {name}");
     info!("next");
 
@@ -301,7 +301,7 @@ fn control_characters_never_reach_stderr_or_the_file() {
         );
         // The continuation line is indented, so it is no record of its own.
         assert_eq!(
-            lines[1], "  2026-01-01T00:00:00.000Z ERROR tidepool: forged",
+            lines[1], "  2026-01-01T00:00:00.000Z ERROR cargobay: forged",
             "{sink}"
         );
         assert_record_start(lines[2], "INFO");
@@ -312,7 +312,7 @@ fn control_characters_never_reach_stderr_or_the_file() {
 fn logging_works_from_several_threads() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("threads");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     std::thread::scope(|scope| {
         for thread in 0..4 {
@@ -354,7 +354,7 @@ fn stderr_gets_every_line_in_order() {
 fn flush_with_a_timeout_succeeds_when_the_writer_keeps_up() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("flush_timeout");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     info!("flushed in time");
     assert!(log::flush_timeout(Duration::from_secs(10)));
@@ -370,14 +370,14 @@ fn flush_with_a_timeout_succeeds_when_the_writer_keeps_up() {
 fn a_registered_secret_never_appears_in_any_sink() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("redaction");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     log::set_stderr(true);
     log::__capture_stderr(true);
     log::set_target_level(module_path!(), Some(Level::Trace));
 
-    let password = "tp-pw-7f3a\"q\\uote";
-    let api_key = "tp-key-c0ffee-é\u{301}";
+    let password = "cb-pw-7f3a\"q\\uote";
+    let api_key = "cb-key-c0ffee-é\u{301}";
     log::register_secret(password);
     log::register_secret(api_key);
 
@@ -446,7 +446,7 @@ fn a_registered_secret_never_appears_in_any_sink() {
 #[test]
 fn registering_a_secret_rescrubs_the_ring_buffer() {
     let _guard = exclusive_logger();
-    let secret = "tp-late-secret-91b2";
+    let secret = "cb-late-secret-91b2";
     info!("logged before registration: {secret}");
     assert!(log::tail(1)[0].contains(secret));
 
@@ -476,12 +476,12 @@ fn registering_a_secret_rescrubs_the_ring_buffer() {
 fn a_secret_that_ends_with_a_line_break_never_appears_in_any_sink() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("trailing_newline");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     log::set_stderr(true);
     log::__capture_stderr(true);
 
-    let token = "tp-tok-5a5a5a\n";
+    let token = "cb-tok-5a5a5a\n";
     log::register_secret(token);
     info!("using token {}", token.trim_end());
     info!("next record");
@@ -515,10 +515,10 @@ fn a_secret_that_ends_with_a_line_break_never_appears_in_any_sink() {
 fn a_secret_in_nested_debug_output_never_appears_in_any_sink() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("nested_debug");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
 
-    let pw = "pa\"ss\\word-tp";
+    let pw = "pa\"ss\\word-cb";
     log::register_secret(pw);
     let err: Result<(), String> = Err(format!("bad password {pw:?}"));
     error!("login: {err:?}");
@@ -527,7 +527,7 @@ fn a_secret_in_nested_debug_output_never_appears_in_any_sink() {
     let file = read(&path);
     // First, and printing nothing of the file: the check after it prints
     // the file, which this shows holds none of the password.
-    assert!(!file.contains("word-tp"), "the file has the password");
+    assert!(!file.contains("word-cb"), "the file has the password");
     assert_eq!(
         messages(&file),
         [r#"login: Err("bad password \"[REDACTED]\"")"#],
@@ -579,13 +579,13 @@ fn registering_a_secret_rescrubs_a_ring_line_cut_through_it() {
 fn registering_a_secret_rescrubs_lines_queued_for_stderr_and_the_file() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("queued");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     log::set_stderr(true);
     log::__capture_stderr(true);
     assert!(log::flush());
 
-    let secret = "tp-queued-77c1";
+    let secret = "cb-queued-77c1";
     // Held, the writer leaves these lines in its queue.
     log::__hold_writer(true);
     info!("early {secret}");
@@ -623,7 +623,7 @@ fn a_huge_record_does_not_hold_up_other_threads() {
 
     let _guard = exclusive_logger();
     // Something to search for, so that redaction has work to do.
-    log::register_secret("tp-latency-0d15");
+    log::register_secret("cb-latency-0d15");
     let huge = "z".repeat(16 * 1024 * 1024);
     let done = AtomicBool::new(false);
     let (slowest_small, fastest_huge) = std::thread::scope(|scope| {
@@ -665,7 +665,7 @@ fn a_huge_record_does_not_hold_up_other_threads() {
 fn a_line_that_cannot_be_made_safe_is_withheld_everywhere() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("withheld");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
     // Replacing the first occurrence with "[REDACTED]" would form the
     // secret again across the marker's last two characters. (A secret
@@ -685,7 +685,7 @@ fn a_line_that_cannot_be_made_safe_is_withheld_everywhere() {
 fn the_file_rotates_by_size_and_keeps_three_copies() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("rotate_by_size");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     let config = FileConfig {
         max_bytes: 400,
         keep: 3,
@@ -701,10 +701,10 @@ fn the_file_rotates_by_size_and_keeps_three_copies() {
     assert_eq!(
         file_names(&dir),
         [
-            "tidepool.log",
-            "tidepool.log.1",
-            "tidepool.log.2",
-            "tidepool.log.3"
+            "cargobay.log",
+            "cargobay.log.1",
+            "cargobay.log.2",
+            "cargobay.log.3"
         ]
     );
 
@@ -721,7 +721,7 @@ fn the_file_rotates_by_size_and_keeps_three_copies() {
             .expect("stat a log file")
             .len();
         assert!(size <= config.max_bytes, "{name} is {size} bytes");
-        if name != "tidepool.log" {
+        if name != "cargobay.log" {
             assert!(
                 size + line_len > config.max_bytes,
                 "{name} was rotated early, at {size} bytes"
@@ -732,10 +732,10 @@ fn the_file_rotates_by_size_and_keeps_three_copies() {
     // Oldest to newest, the files hold a gapless run of records that ends
     // with the last one written.
     let texts = [
-        "tidepool.log.3",
-        "tidepool.log.2",
-        "tidepool.log.1",
-        "tidepool.log",
+        "cargobay.log.3",
+        "cargobay.log.2",
+        "cargobay.log.1",
+        "cargobay.log",
     ]
     .map(|name| read(&dir.join(name)));
     let kept: Vec<&str> = texts.iter().flat_map(|text| messages(text)).collect();
@@ -756,7 +756,7 @@ fn the_file_rotates_by_size_and_keeps_three_copies() {
 fn opening_appends_by_default() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("append");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     fs::write(&path, "from an earlier run\n").expect("seed the log file");
 
     log::open_file(&path, FileConfig::default()).expect("open the log file");
@@ -768,14 +768,14 @@ fn opening_appends_by_default() {
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0], "from an earlier run");
     assert!(lines[1].ends_with("from this run"));
-    assert_eq!(file_names(&dir), ["tidepool.log"]);
+    assert_eq!(file_names(&dir), ["cargobay.log"]);
 }
 
 #[test]
 fn rotate_on_open_starts_every_run_with_a_fresh_file() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("rotate_on_open");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     let config = FileConfig {
         rotate_on_open: true,
         ..FileConfig::default()
@@ -794,23 +794,23 @@ fn rotate_on_open_starts_every_run_with_a_fresh_file() {
     assert_eq!(
         file_names(&dir),
         [
-            "tidepool.log",
-            "tidepool.log.1",
-            "tidepool.log.2",
-            "tidepool.log.3"
+            "cargobay.log",
+            "cargobay.log.1",
+            "cargobay.log.2",
+            "cargobay.log.3"
         ]
     );
     assert_eq!(messages(&read(&path)), ["run 4"]);
-    assert_eq!(messages(&read(&dir.join("tidepool.log.1"))), ["run 3"]);
-    assert_eq!(messages(&read(&dir.join("tidepool.log.2"))), ["run 2"]);
-    assert_eq!(messages(&read(&dir.join("tidepool.log.3"))), ["run 1"]);
+    assert_eq!(messages(&read(&dir.join("cargobay.log.1"))), ["run 3"]);
+    assert_eq!(messages(&read(&dir.join("cargobay.log.2"))), ["run 2"]);
+    assert_eq!(messages(&read(&dir.join("cargobay.log.3"))), ["run 1"]);
 }
 
 #[test]
 fn keeping_no_copies_truncates_instead_of_rotating() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("keep_zero");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(
         &path,
         FileConfig {
@@ -825,7 +825,7 @@ fn keeping_no_copies_truncates_instead_of_rotating() {
     }
     close_and_flush();
 
-    assert_eq!(file_names(&dir), ["tidepool.log"]);
+    assert_eq!(file_names(&dir), ["cargobay.log"]);
     let text = read(&path);
     assert!(text.len() <= 200, "{} bytes", text.len());
     assert_eq!(messages(&text).last(), Some(&"record 019"));
@@ -835,7 +835,7 @@ fn keeping_no_copies_truncates_instead_of_rotating() {
 fn an_oversized_record_is_written_whole() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("oversized");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(
         &path,
         FileConfig {
@@ -852,9 +852,9 @@ fn an_oversized_record_is_written_whole() {
 
     // The long record went into the empty first file without rotating, and
     // the next record rotated it out.
-    assert_eq!(file_names(&dir), ["tidepool.log", "tidepool.log.1"]);
+    assert_eq!(file_names(&dir), ["cargobay.log", "cargobay.log.1"]);
     assert_eq!(
-        messages(&read(&dir.join("tidepool.log.1"))),
+        messages(&read(&dir.join("cargobay.log.1"))),
         [long.as_str()]
     );
     assert_eq!(messages(&read(&path)), ["after"]);
@@ -864,11 +864,11 @@ fn an_oversized_record_is_written_whole() {
 fn a_failed_rotation_keeps_logging_to_the_current_file() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("rotation_fails");
-    let path = dir.join("tidepool.log");
-    // A non-empty directory where `tidepool.log.1` should go makes the
+    let path = dir.join("cargobay.log");
+    // A non-empty directory where `cargobay.log.1` should go makes the
     // rename fail.
-    fs::create_dir(dir.join("tidepool.log.1")).expect("create the obstacle");
-    fs::write(dir.join("tidepool.log.1").join("occupied"), "x").expect("fill the obstacle");
+    fs::create_dir(dir.join("cargobay.log.1")).expect("create the obstacle");
+    fs::write(dir.join("cargobay.log.1").join("occupied"), "x").expect("fill the obstacle");
 
     log::open_file(
         &path,
@@ -894,10 +894,10 @@ fn a_failed_rotation_keeps_logging_to_the_current_file() {
 fn opening_a_file_in_a_missing_directory_fails_and_keeps_the_old_sink() {
     let _guard = exclusive_logger();
     let dir = scratch_dir("open_fails");
-    let path = dir.join("tidepool.log");
+    let path = dir.join("cargobay.log");
     log::open_file(&path, FileConfig::default()).expect("open the log file");
 
-    let missing = dir.join("no").join("such").join("dir").join("tidepool.log");
+    let missing = dir.join("no").join("such").join("dir").join("cargobay.log");
     assert!(log::open_file(&missing, FileConfig::default()).is_err());
 
     info!("still going to the first file");

@@ -5,14 +5,14 @@
 | Layer | Where | What it proves |
 | :- | :- | :- |
 | Unit | `#[cfg(test)] mod tests` beside the code | Functions and types behave as documented |
-| Property | Unit tests using `tidepool_core::testing` | Invariants hold for generated inputs (rope vs `String` model, position round-trips, undo/redo) |
+| Property | Unit tests using `cargobay_core::testing` | Invariants hold for generated inputs (rope vs `String` model, position round-trips, undo/redo) |
 | Integration | `crates/<name>/tests/` | A crate's public API works end to end |
 | Golden frames | `tests/golden/*.qoi`, compared by `cargo xtask golden` | `gfx`, `font`, `ui`, and `editor` render what they rendered when blessed |
 | TUI snapshots | `tests/golden/tui/*.txt` | The TUI's cell grid (text + style codes) for a scripted session |
-| Protocol transcripts | `crates/testkit/transcripts/` | LSP, DAP and TAP clients send and accept exactly the recorded messages |
+| Protocol transcripts | `crates/testkit/transcripts/` | LSP, DAP and CAP clients send and accept exactly the recorded messages |
 | Fake tools | `crates/testkit/fake-tools/` | `toolchain`, `vcs` and `mobile` handle real output formats and exit codes without the real tools |
-| Real-tool | Gated by `TIDEPOOL_IT_RA`, `TIDEPOOL_IT_GIT`, `TIDEPOOL_IT_ANDROID`, `TIDEPOOL_IT_IOS` | Integration with the actual installed tool |
-| Window | `#[cfg(test)]` tests in `platform`'s library, and `gui`'s `tests/window.rs` (M2.6), gated by `TIDEPOOL_IT_X11`, run under `xvfb-run`, by hand and in Linux CI's gate (ADR-0039, ADR-0041) | A real X server shows the window, presents its pixels and delivers its events, and the GUI presents its first frame |
+| Real-tool | Gated by `CARGOBAY_IT_RA`, `CARGOBAY_IT_GIT`, `CARGOBAY_IT_ANDROID`, `CARGOBAY_IT_IOS` | Integration with the actual installed tool |
+| Window | `#[cfg(test)]` tests in `platform`'s library, and `gui`'s `tests/window.rs` (M2.6), gated by `CARGOBAY_IT_X11`, run under `xvfb-run`, by hand and in Linux CI's gate (ADR-0039, ADR-0041) | A real X server shows the window, presents its pixels and delivers its events, and the GUI presents its first frame |
 | Fuzz smoke | Each parser crate's `tests/fuzz.rs`; mutated by `cargo xtask fuzz-smoke` | No parser panics, hangs or over-allocates on its seeds, its saved crashes or mutated input |
 | Responsiveness | `bench` latency suite | Keystroke-to-frame stays within budget with slow fakes attached |
 | Vim conformance | `crates/editor/tests/vim/` | Each supported command in `docs/subsystems/vim-mode.md` behaves as in Vim on a fixture |
@@ -22,12 +22,12 @@ as a pass.
 
 ## Own harnesses
 
-### Property testing — `tidepool_core::testing`
+### Property testing — `cargobay_core::testing`
 
 - `check(name, cases, |rng| ...)` runs generated cases from a seeded
   `Pcg32`; `check_sized` adds size-directed shrinking.
 - A failure prints the seed and the minimal case:
-  `TIDEPOOL_SEED=0x… cargo test -p tidepool-text rope_matches_model`.
+  `CARGOBAY_SEED=0x… cargo test -p cargobay-text rope_matches_model`.
 - Port the harness design from Nadir's `nadir-core::testing` rather than
   inventing a new one.
 
@@ -61,7 +61,7 @@ authoritative, and this summarizes it.
   modal dialog, tooltip, toast, and command palette (M3.3,
   `crates/gui/tests/overlays/mod.rs`), each a grid of a row for each
   variant and a column for each state it has, at scale 1 and 2. The
-  `tidepool` binary's 9 scenes are `editor`'s, painted by `gui`'s
+  `cargobay` binary's 9 scenes are `editor`'s, painted by `gui`'s
   painter in the binary's `tests/golden.rs`, since its row of the matrix
   allows both: 4 of the shell over jabbott.dev's backdrop, at 1280 × 800
   and 1920 × 1080, with the command palette open, and at scale 2 (M3.4,
@@ -72,7 +72,7 @@ authoritative, and this summarizes it.
   800 × 480 with soft wrap off and on and at 400 × 240 at scale 2; 10,000
   lines scrolled to their end and sideways; and a line past 10,000 bytes
   scrolled to the marker where it is cut.
-- **`TIDEPOOL_GOLDEN_DIR`.** When it names a directory, each scene writes
+- **`CARGOBAY_GOLDEN_DIR`.** When it names a directory, each scene writes
   what it drew there as `<scene>.pam` (Netpbm PAM, RGBA, rows from the
   top): the framebuffer's premultiplied bytes, unchanged. Unset, the
   scenes draw and write nothing; `xtask` removes it from every cargo child
@@ -117,13 +117,13 @@ authoritative, and this summarizes it.
   written before it. Removing a reference is done by hand.
 - A translucent pixel is stored premultiplied, so a viewer shows it darker
   than it is; `gfx_image` keeps some on purpose.
-- Theme changes (`themes/tidepool-dark.toml`) must re-bless with review.
+- Theme changes (`themes/cargobay-dark.toml`) must re-bless with review.
 
 ### Fakes
 
 - **Fake LSP server** (`testkit`): replays a transcript, can delay, drop,
   reorder or corrupt messages, and crash on cue.
-- **Mock agent** (`agents/tp-agent-mock`): deterministic TAP responses,
+- **Mock agent** (`agents/cb-agent-mock`): deterministic CAP responses,
   latency injection, malformed output modes.
 - **Fake tools**: tiny Rust binaries in `testkit` named like the real tools
   (`git`, `rustup`, `sdkmanager`, `apksigner`, `xcodebuild`...) that print
@@ -133,7 +133,7 @@ authoritative, and this summarizes it.
 ### Fuzz smoke (stable Rust, no dependencies)
 
 The design is ADR-0027's; the engine's rustdoc
-(`tidepool_core::testing::fuzz`) is authoritative, and this summarizes it.
+(`cargobay_core::testing::fuzz`) is authoritative, and this summarizes it.
 
 - **Targets** are tests. Each crate with a parser has a dev-only
   integration test, `tests/fuzz.rs`, with one `#[test]` per target, named
@@ -181,12 +181,12 @@ The design is ADR-0027's; the engine's rustdoc
   | `ttf` | `font` | `ttf::Font::parse`; for a font that parses, its first 64 glyphs and its last: their metrics and outlines, and `outline::rasterize` of each at 12 px and at 40 px shifted 0.75 px; `glyph_index`, `kerning`, the names and `OS/2` | a parse error's offset is in the input, where its kind says (inside the table its record gives, or at the directory record), and a limit's error names that limit; a glyph's error names a glyph that exists, at an offset in the input; an outline has at most the limit's points and its contours end at its point count; a bitmap is within the limit, `width × height` bytes whose four edges are the scaled control box rounded outwards, the same twice, or is refused for its size or its work alone; characters map only to glyphs that exist and are not `.notdef`; kerning is 0 past the glyph count | — |
   | `theme` | `ui` | `theme::Theme::parse` of the input, or of its lossy decoding when it is not UTF-8 | a theme that reads keeps the format's rules (`bg` opaque; a `solid` opaque and only for a translucent value; every token's solid color opaque; `cut` from 0 to 64; the name and fonts one line of plain text, not blank, of at most 64 bytes) and reads again the same; a refusal names a key, on a line of the input, in a message with nothing unescaped that `xtask` escapes; nothing but those and `codec`'s errors is returned | `themes/` (ADR-0047) |
   | `keymap` | `editor` | `keymap::Keymap::read` of the input, or of its lossy decoding, as a keymap file; its `keymap` table, if it has one, parsed with `codec`'s default limits as the binary parses `settings.toml`, as the user's layer over the default keymap; `keymap::Sequence::parse` of each of its first 64 lines; and a `keymap::Engine` over each keymap read, given up to 256 presses that the input's bytes choose, three bytes each: any key with any modifiers, or a whole binding's steps or one step of the keymap's own, so that chords finish and modes change | a keymap that reads starts in one of its modes, whose names are mode names, each once; each mode's bindings are sorted, none starting another's, of 1 to 8 steps, naming a registered command or an engine command of a mode it has, their keys reading back as shown, within the limits for two layers; every problem is of its kind, and each layer gives at most `max_modes + 1` about its modes and `2 × max_bindings + 1` about its bindings, however many entries its tables have; reading again gives the same keymap; the engine's stack holds 1 to 32 modes of the keymap and fewer than 8 steps pending, and it resolves only to registered commands with the key's repeat flag; keys that read show in a form that reads back the same, twice, and keys that do not give an offset at a character boundary; no message shows unescaped what `xtask` escapes; nothing but those and `codec`'s errors is returned | `keymaps/` (ADR-0064) |
-  | `ignore` | `workspace` | `folder::IgnoreFile::parse` of the input; for a file that parses, `folder::Ignore::is_ignored` of each of the input's first 32 lines as a path, as a file and as a folder, with the file as the root's `.gitignore` and as a `.tidepoolignore`; and the input's first line as a pattern against its other lines, with a port of Git's `wildmatch` | a file that parses has at most the limit's patterns, and a refusal is one of the three limits', naming a line the input has; `is_ignored` is exactly "a name is `.git`, or a folder above the path or the path itself is matched to be ignored", the same twice and the same for both kinds of file; the matcher agrees with `wildmatch` wherever the pattern and the path are small enough for backtracking (40 and 64 bytes, at most 6 `*`); no message shows unescaped what `xtask` escapes | — |
+  | `ignore` | `workspace` | `folder::IgnoreFile::parse` of the input; for a file that parses, `folder::Ignore::is_ignored` of each of the input's first 32 lines as a path, as a file and as a folder, with the file as the root's `.gitignore` and as a `.cargobayignore`; and the input's first line as a pattern against its other lines, with a port of Git's `wildmatch` | a file that parses has at most the limit's patterns, and a refusal is one of the three limits', naming a line the input has; `is_ignored` is exactly "a name is `.git`, or a folder above the path or the path itself is matched to be ignored", the same twice and the same for both kinds of file; the matcher agrees with `wildmatch` wherever the pattern and the path are small enough for backtracking (40 and 64 bytes, at most 6 `*`); no message shows unescaped what `xtask` escapes | — |
   | `settings` | `workspace` | `settings::SettingsFile::from_bytes` of the input as a user's file, `settings::Settings::resolve` of it alone, under the same bytes as a trusted folder's (one in the system's temporary folder, trusted once a run), and as a workspace's file no trusted folder gave, `SettingsFile::set` of each of five scalars to a value a hash of the input picks, and `trust::parse` of the input | every setting holds a value of its kind, in its range and among its choices, from the default or a layer given, the same when resolved again; the untrusted workspace's file gives only the defaults and one warning; the warnings are at most one for the file and two a setting; an edit either fails as `Edit` and leaves the file as it was, or gives settings holding the value from the user's layer, with every other setting as it was; a trust file gives at most 4,096 grants, sorted, each once, absolute and spelled as its names join; no message shows unescaped what `xtask` escapes | — |
   | `session` | `workspace` | `session::parse` of the input; for a session that parses, `Session::to_text`, `session::parse` of that text, and `Session::to_text` again | a session that parses keeps every limit (splits at most 8 deep of 2 to 16 panes with finite weights above 0; at most 64 groups and 1,024 editors; each group's `active` one of its editors, or 0 for none, and `active_group` a group; each editor's path absolute, with 1 to 1,024 cursors and finite scroll offsets from 0); it writes to a text that reads as the same session, and writes that again to the same text; a refusal is `TooLarge`, `Toml`, `Version` or `BadSessionFile`, and no message shows unescaped what `xtask` escapes | — |
 
   Later: XML, plist, YAML, CSV, INI, DEFLATE, ZIP, PNG, Markdown, regex
-  compile, VT parser, JSON-RPC framing, LSP messages, TAP messages, git
+  compile, VT parser, JSON-RPC framing, LSP messages, CAP messages, git
   porcelain v2, cargo JSON diagnostics, tool version strings, each with
   its parser's task.
 - **Every `cargo test` replays.** A target's test runs, unchanged, every
@@ -199,7 +199,7 @@ The design is ADR-0027's; the engine's rustdoc
   from is `-text` in `.gitattributes`, so that every checkout gives the
   same bytes, and so the same inputs.
 - **Mutation** happens only when `fuzz-smoke` asks, through
-  `TIDEPOOL_FUZZ_SECS`. Each mutated input is a seed with 1 to 16 changes:
+  `CARGOBAY_FUZZ_SECS`. Each mutated input is a seed with 1 to 16 changes:
   bit flips, random bytes, runs inserted, deleted or duplicated, splices
   from other seeds, boundary integers, small steps on what may be a
   length, and the target's dictionary tokens. Inputs are at most 64 KiB.
@@ -247,7 +247,7 @@ The design is ADR-0027's; the engine's rustdoc
     then and the peak then less the cap). Counting from `VmSize` matters:
     glibc's arena trim leaves `VmPeak` 64 MiB above it, which would
     otherwise add 64 MiB to the cap. Threads move it by tens of MiB,
-    so it is checked only when `TIDEPOOL_FUZZ_SECS` is set, even to 0: in
+    so it is checked only when `CARGOBAY_FUZZ_SECS` is set, even to 0: in
     the runs `fuzz-smoke` starts, and in the reproduce command of a saved
     reserved-memory crash, each one target to a process. A plain `cargo
     test` says it was not checked (`not-asked`). It grows at any rate, so a
@@ -255,7 +255,7 @@ The design is ADR-0027's; the engine's rustdoc
     saves none (`ranges=` in the result line); `fuzz-smoke` then prints
     the replay, which names and saves the one as `reserve-<hash>`. Such a
     saved crash is a regression test only where the check runs: its
-    report's command sets `TIDEPOOL_FUZZ_SECS=0`.
+    report's command sets `CARGOBAY_FUZZ_SECS=0`.
   - A thread left stuck in a target that hung keeps running, and can
     allocate. While one is, later runs in the process check neither
     (`hung-thread`), and when the stuck input returns, nothing more is
@@ -331,9 +331,9 @@ The design is ADR-0027's; the engine's rustdoc
 
   | Variable | Meaning | When not set |
   | :- | :- | :- |
-  | `TIDEPOOL_FUZZ_SECS` | Seconds to make mutated inputs for; set at all, it also turns on the reserved-memory check | Only the unchanged inputs run |
-  | `TIDEPOOL_FUZZ_SEED` | The seed of the mutations, a `u64` in decimal or `0x` hex, as `TIDEPOOL_SEED` | `TIDEPOOL_SEED`'s default |
-  | `TIDEPOOL_FUZZ_REPLAY` | `1` to save each input before it runs, and read the memory after each | `0` |
+  | `CARGOBAY_FUZZ_SECS` | Seconds to make mutated inputs for; set at all, it also turns on the reserved-memory check | Only the unchanged inputs run |
+  | `CARGOBAY_FUZZ_SEED` | The seed of the mutations, a `u64` in decimal or `0x` hex, as `CARGOBAY_SEED` | `CARGOBAY_SEED`'s default |
+  | `CARGOBAY_FUZZ_REPLAY` | `1` to save each input before it runs, and read the memory after each | `0` |
 
 - **The profile** `fuzz` in the root `Cargo.toml` inherits `release`, with
   `debug-assertions` and `overflow-checks` on (an overflow on a mutated
@@ -365,9 +365,9 @@ The design is ADR-0027's; the engine's rustdoc
   on a CI runner. `ci` does not run it; CI has its own step (below), and
   every `cargo test` already replays the seeds and crashes.
 
-### Benchmarks — `tidepool-bench`
+### Benchmarks — `cargobay-bench`
 
-- **Method** (`tidepool-bench`'s `harness`; its rustdoc has the details):
+- **Method** (`cargobay-bench`'s `harness`; its rustdoc has the details):
   each suite sets up untimed, then hands the harness one routine, which a
   warm-up runs at least once. Then:
   - a fast routine runs in batches of about 2 ms a sample, so that
@@ -455,11 +455,11 @@ The design is ADR-0027's; the engine's rustdoc
 | `cargo xtask theme` | A pair of colors that a theme in `themes/` lists in its `[[contrast.use]]` falls below its minimum, unrounded: 4.5:1 for `normal` text, 3:1 for `large` text and UI glyphs, by WCAG 2.x's formula; a translucent surface is composited over a translucent color; a `solid` value is translucent, given for an opaque value, or more than one level a channel from its value over `bg` as `core` composites it; `colors.bg` is missing or translucent; `[colors]` or `[contrast]` is missing or not a table, a color is not a table, or has no `value` or one that is not a string or does not parse (which is its one violation: what names it adds none), `[contrast]` has a key but `text`, `on` and `use`, its `text`, `on` or `use` is missing, empty or names no color of the file, an entry of `use` is not a table, lacks `text`, `on` or `size`, names in `text` or `over` no color of the file, has a `size` but `normal` and `large` or a key it does not have; a theme does not parse within its limits (1 MiB, 8 levels); `themes/` is missing, a symbolic link or not a directory, holds no `.toml` file, or holds a link, or something named like a theme that is not a regular file or whose name is not UTF-8. It prints each theme's contrast table in the Markdown of `docs/subsystems/ui-and-theme.md` → Contrast, which a test compares with it byte for byte, and how many pairs it checked (ADR-0047). A step of `ci` |
 | `cargo xtask golden [--bless <scene>...]` | A scene's command fails; a scene differs from its reference by more than its crate's tolerance, or has no reference, or a reference of another size or that does not decode; a reference no scene drew, or anything else in `tests/golden/`; a scene file that is not a PAM it reads, or a scene name two crates draw; a member with a `golden` test and no row in `SCENES`, or a row whose member has no such test; drawing crates drew nothing and there are no references; `cargo metadata` fails; or `target/golden/`, `tests/golden/` or a directory on the way to either is a symbolic link, or cannot be read or written. With `--bless`, also a name that no scene drew; then nothing is written ("Golden frames", ADR-0044). A step of `ci`, without `--bless`. TUI snapshots join with M7 |
 | `cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]` | `fuzz/`, `fuzz/corpus/` or `fuzz/crashes/` is a link or not a directory, a directory in `fuzz/corpus/` or `fuzz/crashes/` has no row in its table, or a row has no seeds (then nothing runs); or a target panics, hangs, takes the written or the reserved memory past its cap, fails its own check, reports another seed or too few seconds, or its test fails, does not build, does not run or dies, or cargo fails before it runs ("Fuzz smoke", above). Not a step of `ci` |
-| `cargo xtask bench [filter] [--save --machine NAME]` | Reports only, and is not a step of `ci`: it fails only when cargo cannot build or start `tidepool-bench`, or that binary exits 1 for a bad argument, a filter that matches no suite, a failed suite, or a baseline that cannot be read, parsed or written (or, with `--save`, was recorded on another machine). A median more than 10% slower than the baseline's is marked, not failed ("Benchmarks", ADR-0035) |
+| `cargo xtask bench [filter] [--save --machine NAME]` | Reports only, and is not a step of `ci`: it fails only when cargo cannot build or start `cargobay-bench`, or that binary exits 1 for a bad argument, a filter that matches no suite, a failed suite, or a baseline that cannot be read, parsed or written (or, with `--save`, was recorded on another machine). A median more than 10% slower than the baseline's is marked, not failed ("Benchmarks", ADR-0035) |
 | `cargo xtask workflows` | A workflow in `.github/workflows/` has no row in the check's table, uses an action its row does not allow, pins one by anything but a full commit SHA with a `# v…` comment, gives its token more than its row allows, uses `pull_request_target`, or checks out without `persist-credentials: false` (ADR-0022); or it is written in a form the check cannot read line by line (below); or there is no workflow to check, a workflow is over 1 MiB or not UTF-8, an entry there named like a workflow is not a regular file, or a symbolic link is in or on the way to `.github/workflows/` |
 | `cargo xtask crates` | A member of the root workspace does not inherit `edition`, `version` and `license` from the workspace (each only `workspace = true`), lacks `publish = false`, has a `[lints]` table that is missing or not only `workspace = true`, or has a target (`[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]`, `[[example]]`) with an `edition` of its own; the root `Cargo.toml` does not set `edition = "2024"` in `[workspace.package]`; a member's `README.md` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB or not UTF-8, does not start with the line `# <package name>`, lacks one of the lines `## Status`, `## Usage`, `## Documentation`, `## Rules`, `## Checks` and `## License` outside code blocks, HTML blocks and comments, has one twice or out of that order, has `## Features` twice or anywhere but between `## Usage` and `## Documentation`, or names a task ID that `docs/roadmap.md` has no task for; a member's `LICENSE` or `NOTICE` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB, not UTF-8 or not byte for byte the root's, or the root's is missing or cannot be read; a manifest that cargo loaded cannot be read or parsed here, or is not under the root; or `docs/roadmap.md` cannot be read or has no task, or `cargo metadata` fails (then it cannot run) (ADR-0023, ADR-0028) |
 | `cargo xtask features` | `docs/features.jsonc` is not one object whose only member is the array `features`, of entries each with a `name`, `area` and `summary` that are not blank and are one line of plain text (no control character, line or paragraph separator or bidirectional control), `tasks` (at least one task ID) and, if any were ticked, `ticked`, each given once, and nothing else; two features share a name; a feature names a task twice, or one `docs/roadmap.md` lacks; a feature's `ticked` names a task its `tasks` does not, or is not the tasks of its `tasks` that the roadmap ticks; a ticked task belongs to no feature; a line of the roadmap looks like a task's but is not one, or has a CR inside it, not ending it, and a part that looks like a task's, or two tasks share an ID; or either file cannot be read (ADR-0030, "`features`" below) |
-| `cargo xtask site [--out DIR]` | The output directory is not new, empty or marked by an earlier run, or is marked but holds a directory where `site` writes a file; the `TIDEPOOL_SITE_*` variables are not all three or none, or one is not valid; `features`, a step of the gate or an example fails, or an example's output is not UTF-8; the test step printed no `test result:` line, one whose counts cannot be read, or more `SKIPPED:` lines than tests libtest passed; or a file of `site/` cannot be read, or holds a placeholder `site` does not know. Then it writes nothing. Otherwise it builds the demo page ("Demo page", under "CI" below). Not a step of `ci` |
+| `cargo xtask site [--out DIR]` | The output directory is not new, empty or marked by an earlier run, or is marked but holds a directory where `site` writes a file; the `CARGOBAY_SITE_*` variables are not all three or none, or one is not valid; `features`, a step of the gate or an example fails, or an example's output is not UTF-8; the test step printed no `test result:` line, one whose counts cannot be read, or more `SKIPPED:` lines than tests libtest passed; or a file of `site/` cannot be read, or holds a placeholder `site` does not know. Then it writes nothing. Otherwise it builds the demo page ("Demo page", under "CI" below). Not a step of `ci` |
 
 `xtask` never uploads, publishes or signs with real credentials. `deps`
 never opens a file named like a secret (below); `unsafe-audit` reads every
@@ -479,7 +479,7 @@ task titles, the name of a member it does not know and the character a
 JSON parse error names, each escaped on one line. `theme` reads each
 `themes/*.toml`, and quotes only color names, keys, the theme's `name` and
 the character a TOML parse error names, each escaped on one line. `site` reads `site/`, `rust-toolchain.toml`, `.git` only
-as far as HEAD's hash when the `TIDEPOOL_SITE_*` variables are not set,
+as far as HEAD's hash when the `CARGOBAY_SITE_*` variables are not set,
 and its examples' output ("Demo page"). It reads other files only
 as far as a check needs: the first 1 KiB, to compare with compiled-code
 signatures (none of it is kept or printed), or the whole of a file a check
@@ -496,7 +496,7 @@ and writes the scenes' files and a failing scene's images there, and
 `site` writes the demo page into `target/site`, or its `--out` directory,
 and removes there only what an earlier run wrote. It opens no sockets, and its cargo children run with
 `CARGO_NET_OFFLINE=true`. The tests that `ci` runs inherit the environment,
-so with a `TIDEPOOL_IT_*` variable set, a real-tool test may still reach the
+so with a `CARGOBAY_IT_*` variable set, a real-tool test may still reach the
 network through its tool.
 
 ### Command line and rules
@@ -512,7 +512,7 @@ network through its tool.
   An unknown target, or a value that
   does not parse, is a usage error. `bench` is the exception: when it is
   the first argument, `xtask` parses nothing after it and passes every
-  argument on to `tidepool-bench`, `--help` and `--root` included
+  argument on to `cargobay-bench`, `--help` and `--root` included
   ("Benchmarks", ADR-0035).
   `--root DIR` checks the repository
   at `DIR` instead of the one `xtask` was built from; xtask's own tests use
@@ -542,7 +542,7 @@ network through its tool.
   --test golden` of each drawing crate (from `ci`, `site` and `golden`
   itself, ADR-0044), and `fuzz-smoke`'s tests, stream cargo's output as
   cargo prints it, and `bench`'s child passes on as printed both
-  cargo's build output and `tidepool-bench`'s own, a panicking suite's
+  cargo's build output and `cargobay-bench`'s own, a panicking suite's
   message included (ADR-0035). So
   keep secrets out of the repository's cargo files; cargo reads
   credentials from `CARGO_HOME`.
@@ -568,7 +568,7 @@ network through its tool.
     (from `ci`, `site` and `golden`), and `fuzz-smoke`'s tests, stream
     cargo's output as cargo prints it, and the code they build and test
     can print anything. `bench`'s child does the
-    same with cargo's build output and `tidepool-bench`'s own, which
+    same with cargo's build output and `cargobay-bench`'s own, which
     escapes the names it reads from the baseline and the command line but
     not a panicking suite's message, printed by the panic hook as it is
     (ADR-0035). And the runner also reads the older `##[command]`
@@ -596,19 +596,19 @@ network through its tool.
   `--help`/`-h` (usage text, exit 0) and `--root` without a value (exit 2)
   are handled first. `ci` lists `tools` as "not yet implemented". None is
   ever reported as a pass.
-- `xtask` runs `cargo` itself, not through `tidepool-toolchain` (the
+- `xtask` runs `cargo` itself, not through `cargobay-toolchain` (the
   exception named in `AGENTS.md` rule 2, ADR-0017): the cargo that
   started it (`CARGO`, if not empty), or else `cargo` on the `PATH`. Its
   children are `cargo metadata`, `cargo locate-project`, `ci`'s fmt,
   clippy and test steps, `golden`'s `cargo test --package <crate> --test
   golden` of each drawing crate, from `ci`, `site` and `golden` itself,
-  which also gets `TIDEPOOL_GOLDEN_DIR` (ADR-0044), `fuzz-smoke`'s `cargo
-  test` of each target (ADR-0027), which also gets the `TIDEPOOL_FUZZ_*`
+  which also gets `CARGOBAY_GOLDEN_DIR` (ADR-0044), `fuzz-smoke`'s `cargo
+  test` of each target (ADR-0027), which also gets the `CARGOBAY_FUZZ_*`
   variables,
   `site`'s: the same steps as `ci`'s, run in-process, and `cargo run
   --quiet -p <package> --example <name>` of each example the page shows
   (ADR-0030), and `bench`'s `cargo run --release --quiet -p
-  tidepool-bench -- <args>`, given every argument after `bench`
+  cargobay-bench -- <args>`, given every argument after `bench`
   unchanged, `--help` and `--root` included, and whose success is
   `xtask`'s (ADR-0035). It runs no
   other program; the parsers and the golden scenes run in those test
@@ -753,12 +753,12 @@ network through its tool.
   When cargo cannot list a workspace's members (an invalid root manifest
   or configuration), each manifest is tried and reported on its own.
 - Only the root workspace and `agents/` (created by M9.2) may exist. The
-  members of `agents/` may be only `tp-agent-mock`, `tp-agent-local` and
-  `tp-agent-claude`, each in `agents/<name>/`. A manifest under the root
+  members of `agents/` may be only `cb-agent-mock`, `cb-agent-local` and
+  `cb-agent-claude`, each in `agents/<name>/`. A manifest under the root
   that belongs to any other workspace fails. This is provisional: approving
   register item #30 (`cargo fuzz` in a `fuzz/` workspace,
   `docs/02-dependency-policy.md`) would need this rule changed, and M9.2 may
-  need more members in `agents/` (shared TAP code, a conformance suite).
+  need more members in `agents/` (shared CAP code, a conformance suite).
 - A resolved package with a `source` (registry or git) must be approved: an
   allowlist line names it at its exact version, and the source is
   crates.io.
@@ -841,7 +841,7 @@ network through its tool.
 
 - Reads the matrix from `docs/01-architecture.md` → "Dependency matrix" on
   every run. A cell is `—` (or `-`), `all crates above`, `any workspace
-  crate`, or backticked names (`core` for `tidepool-core`, or an alias such
+  crate`, or backticked names (`core` for `cargobay-core`, or an alias such
   as `app`), optionally followed by "(used only as a dev-dependency)".
   Anything else fails, naming the line.
 - The document is read close to how GFM renders it, by these rules. Where
@@ -879,14 +879,14 @@ network through its tool.
 - A path dependency is matched to a member by its resolved directory, not
   its name. A path crate that is not a member fails, named by its resolved
   directory relative to the resolved workspace root
-  (`vendor/tidepool-core`), or in full if it lies outside that root. A
+  (`vendor/cargobay-core`), or in full if it lies outside that root. A
   registry or git dependency named like a member counts as an edge to it,
   since a `[patch]` can serve the member under that name. Other registry
   and git dependencies are left to `deps`.
 - A crate whose row says "(used only as a dev-dependency)" (today only
-  `tidepool-testkit`) may be used only from `[dev-dependencies]`. The note
+  `cargobay-testkit`) may be used only from `[dev-dependencies]`. The note
   grants no edge: a crate may use testkit only if its own row allows it.
-  Today only `tidepool-bench` ("any workspace crate") does. This is
+  Today only `cargobay-bench` ("any workspace crate") does. This is
   provisional: the test plan has the tests of `toolchain`, `vcs`, `mobile`,
   `rpc` and `lang`, among others, use testkit's fakes and transcripts,
   which fails `layers` as the matrix stands. The matrix needs a decision
@@ -904,7 +904,7 @@ network through its tool.
   not TOML, or holds a value cargo rejects, in the root or any member,
   makes it fail, and then the check cannot run (below).
 - Then each manifest is read whole, at most 1 MiB of UTF-8, and parsed
-  with `tidepool_codec::toml` within limits of the check's own (32 levels
+  with `cargobay_codec::toml` within limits of the check's own (32 levels
   deep, 64 KiB a string, 10,000 entries a table). One violation per rule
   broken:
   - `package.edition`, `package.version` and `package.license` must each
@@ -1018,7 +1018,7 @@ network through its tool.
 **`features`**
 
 - Ported from Nadir's check (Nadir's ADR-0029); the rules are ADR-0030's.
-  `docs/features.jsonc` lists Tidepool's features as the demo page shows
+  `docs/features.jsonc` lists Cargobay's features as the demo page shows
   them, each with the roadmap tasks it needs. The page marks a feature
   shipped when all of them are ticked, in progress when some are, and
   planned when none are.
@@ -1033,7 +1033,7 @@ network through its tool.
   of it between CRs looks like a task's: a renderer starts a new line at
   that CR, where the reader does not, so the task a reader sees may be one
   the check misses.
-- The file is read as JSONC (`tidepool_codec::json`): one object whose
+- The file is read as JSONC (`cargobay_codec::json`): one object whose
   only member is `features`, an array of objects. Each has `name`, `area`
   and `summary`, strings that are not blank once trimmed and are one line
   of plain text, with no character that `xtask` escapes in what it prints
@@ -1041,7 +1041,7 @@ network through its tool.
   control: "Control characters in output", above), so the page shows
   each on one line; `tasks`, an array of at least one task ID; and
   `ticked`, an array of task IDs, left out when none was ticked. Any other
-  member fails, and so does a member given twice, since Tidepool's JSON
+  member fails, and so does a member given twice, since Cargobay's JSON
   parser keeps both. The comment at the top of the file gives the areas
   and how to write a summary; the check does not read it.
 - Violations: two features with one name; a feature that names a task
@@ -1111,7 +1111,7 @@ network through its tool.
     `# Safety` line in its outer doc comments and no `# Safety` in its
     `#[doc = "..."]` attributes. An unmarked `pub fn` in an `unsafe extern`
     block is not checked.
-  - An `extern` block outside `tidepool-sys`, or one in it not written
+  - An `extern` block outside `cargobay-sys`, or one in it not written
     `unsafe extern`.
   - In those two crates, a `#[macro_export]` `macro_rules!` (also through
     `cfg_attr`) whose body holds a metavariable other than `$crate` and
@@ -1124,7 +1124,7 @@ network through its tool.
   - A crate root of a library target (`[lib]`, of any crate type: `lib`,
     `rlib`, `dylib`, `cdylib` or `staticlib`, as `cargo metadata --offline
     --no-deps` reports it) of a member of any workspace
-    under the root, other than `tidepool-sys`'s and `tidepool-platform`'s
+    under the root, other than `cargobay-sys`'s and `cargobay-platform`'s
     (known by package name and directory both), without
     `#![doc(test(attr(forbid(unsafe_code))))]` as an inner attribute at
     crate level (ADR-0036). rustdoc puts it at the top of every doc test
@@ -1255,7 +1255,7 @@ network through its tool.
   directory, as when one manifest holds both `[workspace]` and `[package]`.
   A crate root placed directly in that directory (`[lib] path = "lib.rs"`,
   or a `build.rs` beside the manifest) can reach `target/` through a plain
-  `mod target;`, and the audit does not see those files. Tidepool's root
+  `mod target;`, and the audit does not see those files. Cargobay's root
   manifest has no `[package]` today.
 - Also not covered: unsafe attributes (`#[no_mangle]`, `#[export_name]`,
   `#[link_section]`) written without `unsafe`, as editions before 2024
@@ -1267,7 +1267,7 @@ network through its tool.
   `[workspace.lints]` holds (ADR-0023, "`crates`" above).
 - Also not covered: the `// SAFETY:` comments and `# Safety` sections of
   `unsafe` code in `sys`'s and `platform`'s own doc tests, such as
-  `tidepool-sys`'s README example (M2.1). The audit reads the
+  `cargobay-sys`'s README example (M2.1). The audit reads the
   documentation of other crates only, and only for the keyword, and clippy
   does not lint doc tests either, so review keeps them (ADR-0036,
   ADR-0037).
@@ -1458,7 +1458,7 @@ network through its tool.
 - Inputs: the five files in `crates/text/ucd/18.0.0/` (ADR-0018). They are
   `GraphemeBreakProperty.txt`, `emoji-data.txt`,
   `DerivedCoreProperties.txt`, `GraphemeBreakTest.txt` (read only by
-  `tidepool-text`'s tests) and `license.txt`, each pinned by its SHA-256 in
+  `cargobay-text`'s tests) and `license.txt`, each pinned by its SHA-256 in
   `xtask/src/ucd.rs`. Before anything is parsed, each must be a regular
   file (a symbolic link is never followed), at most 4 MiB, UTF-8, and match
   its pin. Otherwise it is a violation, and nothing is parsed or written.
@@ -1558,7 +1558,7 @@ network through its tool.
   contents: read`; actions pinned by full commit SHA with the tag in a
   comment; cache keyed on the lockfile and toolchain; installs the
   toolchain and runs `cargo xtask ci`, on Linux under `xvfb-run -a` with
-  `TIDEPOOL_IT_X11=1`, so that the gate runs the window tests, on the
+  `CARGOBAY_IT_X11=1`, so that the gate runs the window tests, on the
   runner image's own `xvfb`, which depends on `xauth` and brings
   `libX11` (ADR-0041); then, on Linux only, `cargo xtask fuzz-smoke
   --secs 30` (30 s per target; it runs only if the gate passed), all
@@ -1566,7 +1566,7 @@ network through its tool.
   none of `platform`'s window tests yet (they are in its Linux backend),
   so their gate neither runs nor skips them; `gui`'s (M2.6) and the
   binary's (M3.8), which every system builds, print `SKIPPED:` there,
-  since nothing sets `TIDEPOOL_IT_X11`.
+  since nothing sets `CARGOBAY_IT_X11`.
 - **Workflow commands are paused** (M0.11) in the toolchain step, whose
   rustup reads `rust-toolchain.toml` and can quote it, and in the gate's
   and the fuzz-smoke steps, which run the repository's code; and so in
@@ -1648,7 +1648,7 @@ network through its tool.
     configured, `cargo check --workspace --keep-going` with
     `--compile-time-deps --all-targets` on cargo 1.89 and later, which
     compiles and runs build scripts and compiles proc macros (with their
-    dependencies). Tidepool has no build script, proc macro or
+    dependencies). Cargobay has no build script, proc macro or
     dependency, so that compiles nothing today. The job sets
     `CARGO_NET_OFFLINE`, as `ci.yml` does, so a registry or git
     dependency fails there instead of being fetched and built. Established
@@ -1671,13 +1671,13 @@ network through its tool.
   least 7 days old (`cooldown`), with the week's updates in one pull
   request whose commits start `ci`. It has no `cargo` entry.
 - **Demo page** (`.github/workflows/pages.yml`, ADR-0030, M0.14):
-  publishes <https://jabbott.dev/Tidepool/> through GitHub Pages, whose
+  publishes <https://jabbott.dev/Cargobay/> through GitHub Pages, whose
   source must be "GitHub Actions" in the repository's settings. Until the
   user switches it, Pages' Jekyll build serves the root `README.md` there
   (`build_type` `legacy`, from `main`, `/`). Nadir's demo page
   (<https://jabbott.dev/Nadir/>, its ADR-0029) is the model.
   1. **When.** It runs after CI succeeds on a push to
-     `jabbott-iii/Tidepool`'s `main` (`workflow_run`), or by hand from
+     `jabbott-iii/Cargobay`'s `main` (`workflow_run`), or by hand from
      `main`. A first job, `gate`, which waits for nothing, stops there if
      `main` has moved past the commit: that commit's own run publishes, so
      the page never goes back to an older commit. A run by hand also stops
@@ -1714,8 +1714,8 @@ network through its tool.
      step, with workflow commands
      paused (above), reads the checked-out commit's hash (`%H`), committer
      date (`%cs`) and subject (`%s`) with `git log -1`, and runs `cargo
-     xtask site` with them in `TIDEPOOL_SITE_COMMIT`, `TIDEPOOL_SITE_DATE`
-     and `TIDEPOOL_SITE_SUBJECT`, set for that command alone. They never go
+     xtask site` with them in `CARGOBAY_SITE_COMMIT`, `CARGOBAY_SITE_DATE`
+     and `CARGOBAY_SITE_SUBJECT`, set for that command alone. They never go
      through `$GITHUB_ENV` or `$GITHUB_OUTPUT`, where a subject could reach
      later steps. `actions/upload-pages-artifact` uploads `target/site`.
   3. **The deploy**, the only job with `pages: write` and `id-token:
@@ -1724,7 +1724,7 @@ network through its tool.
 
   **`cargo xtask site [--out DIR]`** builds the page into `target/site`,
   or `DIR`, made absolute as `--root` is. `DIR` must be new, empty, or
-  made by an earlier run, which leaves the mark `.tidepool-site`, and a
+  made by an earlier run, which leaves the mark `.cargobay-site`, and a
   run removes only what an earlier one wrote (Nadir's `MARK` and
   `WRITTEN`), so `--out` can never empty a directory of anything else.
   `site` writes only files there, so a directory (not a link) at one of
@@ -1741,8 +1741,8 @@ network through its tool.
      them. It keeps no other line of the output.
   3. It runs each example the page shows, `cargo run --quiet -p <package>
      --example <name>` (a cargo child as above), and keeps its standard
-     output: `tidepool-codec`'s `formats`
-     (`crates/codec/examples/formats.rs`) and `tidepool-text`'s `editing`
+     output: `cargobay-codec`'s `formats`
+     (`crates/codec/examples/formats.rs`) and `cargobay-text`'s `editing`
      (`crates/text/examples/editing.rs`). An example runs on fixed inputs
      written in its source and prints only what follows from them, never
      the time, an absolute path or anything else of the machine or the
@@ -1750,8 +1750,8 @@ network through its tool.
      status other than 0, or output that is not UTF-8, fails the build.
   4. It fills `site/index.html` and `site/llms.txt`, whose placeholders
      are names in double braces, each defined in the comment at the top of
-     `site/index.html`, and copies `site/tidepool.css` and
-     `site/tidepool.js` beside them. Every value filled into the HTML is
+     `site/index.html`, and copies `site/cargobay.css` and
+     `site/cargobay.js` beside them. Every value filled into the HTML is
      escaped for HTML; into `llms.txt`, its control characters are escaped
      as `xtask`'s messages escape them ("Control characters in output",
      above).
@@ -1764,9 +1764,9 @@ network through its tool.
 
   | Variable | Holds | Valid |
   | :- | :- | :- |
-  | `TIDEPOOL_SITE_COMMIT` | The commit's hash | 40 lowercase hex digits |
-  | `TIDEPOOL_SITE_DATE` | Its committer date | `YYYY-MM-DD` |
-  | `TIDEPOOL_SITE_SUBJECT` | Its subject line | One line, at most 200 characters once trimmed, no control characters (nor line or paragraph separators or bidirectional controls) |
+  | `CARGOBAY_SITE_COMMIT` | The commit's hash | 40 lowercase hex digits |
+  | `CARGOBAY_SITE_DATE` | Its committer date | `YYYY-MM-DD` |
+  | `CARGOBAY_SITE_SUBJECT` | Its subject line | One line, at most 200 characters once trimmed, no control characters (nor line or paragraph separators or bidirectional controls) |
 
   All three are set, or none is. One or two, or a value that is not
   valid, fails `site`, naming the variable and never showing the value
@@ -1799,9 +1799,9 @@ network through its tool.
   (`https://jabbott.dev/assets/css/style.css`) and script
   (`https://jabbott.dev/assets/js/site.js`) and Google Fonts as that site
   does, and its header and footer repeat that site's, so a change to that
-  site's markup may need `site/index.html` to follow. `site/tidepool.css`
+  site's markup may need `site/index.html` to follow. `site/cargobay.css`
   adds the page's own components with that site's tokens, and
-  `site/tidepool.js` its own behaviour, such as the tabs. jabbott.dev's
+  `site/cargobay.js` its own behaviour, such as the tabs. jabbott.dev's
   Deployments menu finds the page from GitHub by itself.
 
   **What it publishes.** Everything on the page is public. The gate's tab
@@ -1820,7 +1820,7 @@ network through its tool.
   CPU rasterizer is deterministic, so the scenes share references. Scenes
   specific to an OS wait for the per-OS references of M11/M12.
 - Nightly (later): real-tool jobs. Android on Linux (SDK installed by
-  Tidepool's own `toolchain` code, licenses accepted by a human-reviewed
+  Cargobay's own `toolchain` code, licenses accepted by a human-reviewed
   workflow input), iOS on macOS runners with Xcode.
 
 ## Unsafe and FFI review checklist

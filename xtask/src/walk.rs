@@ -15,7 +15,7 @@
 //! Finding the files a check reads, and reading them within a size bound.
 //!
 //! Ported from nadir xtask `unsafe_audit.rs` (`rust_files` and
-//! `relative`). Adapted for Tidepool: shared by `deps`, `unsafe-audit` and
+//! `relative`). Adapted for Cargobay: shared by `deps`, `unsafe-audit` and
 //! `headers`, with a predicate on the file name; hidden directories are
 //! searched (only the repository's own `.git` is skipped, as
 //! `scripts/check-deps.sh` does); the `target` directory of every workspace

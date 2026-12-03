@@ -20,8 +20,8 @@ use std::any::Any;
 use std::fmt;
 use std::ops::Range;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, MouseButton, ScrollDelta, TextLength};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, MouseButton, ScrollDelta, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -80,7 +80,7 @@ mod window;
 /// needs to make one:
 ///
 /// ```
-/// use tidepool_ui::widgets::{Row, Rows};
+/// use cargobay_ui::widgets::{Row, Rows};
 ///
 /// /// Numbered lines, made as they are asked for.
 /// struct Lines(usize);
@@ -147,7 +147,7 @@ impl Rows for Vec<String> {
 /// [`Rows`]).
 ///
 /// ```
-/// use tidepool_ui::widgets::Row;
+/// use cargobay_ui::widgets::Row;
 ///
 /// // `src`, the second row of an explorer, expanded, under the first.
 /// let src = Row::new("src").depth(1).expanded(true).parent(0);
@@ -284,7 +284,7 @@ impl fmt::Debug for Row {
 /// width, which the owner gives.
 ///
 /// ```
-/// use tidepool_ui::widgets::Column;
+/// use cargobay_ui::widgets::Column;
 ///
 /// let message = Column::new("Message", 320.0);
 /// assert_eq!((message.title(), message.width()), ("Message", 320.0));
@@ -476,12 +476,12 @@ struct Window {
 /// [`DISABLED_OPACITY`]: super::DISABLED_OPACITY
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_core::input::{InputEvent, Key, Modifiers};
-/// use tidepool_ui::input::ActionKind;
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::{self, Collection, Control};
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::Size;
+/// use cargobay_core::input::{InputEvent, Key, Modifiers};
+/// use cargobay_ui::input::ActionKind;
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::{self, Collection, Control};
+/// use cargobay_ui::Tree;
 ///
 /// let files: Vec<String> = ["Cargo.toml", "README.md", "src"].map(String::from).to_vec();
 /// let mut tree = Tree::new();
@@ -507,7 +507,7 @@ struct Window {
 /// // The owner selects a row, which it may have just added.
 /// widgets::update(&mut tree, list, |list: &mut Collection| list.select(Some(2)))?;
 /// assert_eq!(tree.widget::<Collection>(list).and_then(Collection::selected), Some(2));
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 pub struct Collection {
     kind: CollectionKind,
@@ -716,10 +716,10 @@ impl Collection {
     /// [`ActionKind::Activate`]; `None` if it is not a column header.
     ///
     /// ```
-    /// use tidepool_core::geom::Size;
-    /// use tidepool_ui::metrics::FixedMetrics;
-    /// use tidepool_ui::widgets::{Collection, Column, Control, Row};
-    /// use tidepool_ui::Tree;
+    /// use cargobay_core::geom::Size;
+    /// use cargobay_ui::metrics::FixedMetrics;
+    /// use cargobay_ui::widgets::{Collection, Column, Control, Row};
+    /// use cargobay_ui::Tree;
     ///
     /// let columns = [Column::new("Severity", 80.0), Column::new("Message", 240.0)];
     /// let rows = vec![Row::cells(["error", "mismatched types"])];
@@ -732,7 +732,7 @@ impl Collection {
     /// let header = tree.focus_next().expect("a column header");
     /// assert_eq!(Collection::column_of(&tree, header), Some(0));
     /// assert_eq!(Collection::column_of(&tree, table), None);
-    /// # Ok::<(), tidepool_ui::UiError>(())
+    /// # Ok::<(), cargobay_ui::UiError>(())
     /// ```
     pub fn column_of(tree: &Tree, node: NodeId) -> Option<usize> {
         window::column_of(tree, node)

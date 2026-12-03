@@ -13,7 +13,7 @@
 // limitations under the License.
 
 //! Xlib, the client library of the X Window System (`libX11.so.6`), which
-//! `tidepool-platform` loads with `dlopen` (ADR-0010).
+//! `cargobay-platform` loads with `dlopen` (ADR-0010).
 //!
 //! Ported in part from nadir-sys `linux/x11.rs`.
 //!
@@ -35,7 +35,7 @@
 //!   assertions now cover every field;
 //!   `XEvent` gains `xexpose`; and the table's test prints
 //!   `SKIPPED:` with `dlerror`'s reason when `libX11.so.6` cannot be loaded.
-//! - Left out, since Tidepool does not call them yet: `XSizeHints`,
+//! - Left out, since Cargobay does not call them yet: `XSizeHints`,
 //!   `XAspectRatio`, `PMinSize`, `PMaxSize`, `XColor`, `VisualIDMask`,
 //!   `SubstructureNotifyMask`, `SubstructureRedirectMask`,
 //!   `XGetVisualInfo`, `XSetWMNormalHints`, `XCreateBitmapFromData`,
@@ -66,13 +66,13 @@
 //!   every value of their lists as an `XPointer`. Left out: `XIMProc`,
 //!   `XIMCallback`, `XNDestroyCallback`, `XSetIMValues`, `XLookupNone` and
 //!   `XLookupKeySym`. Nadir watches for an input method server that
-//!   stops; Xlib's own input method, the only one Tidepool opens
+//!   stops; Xlib's own input method, the only one Cargobay opens
 //!   (ADR-0039), has no server.
 //! - Dropped in M2.2, since nothing calls or reads them: `XAnyEvent` and
 //!   `XEvent`'s `xany`, which M2.1 added, and `XIOErrorHandler` and
 //!   `XSetIOErrorHandler`, which it added too: the handler of a lost
 //!   connection stays Xlib's own, which ends the process
-//!   (`tidepool-platform` does not recover from a lost X server yet).
+//!   (`cargobay-platform` does not recover from a lost X server yet).
 //! - New in M2.7, for the clipboard (ADR-0042): the property and selection
 //!   events (`XPropertyEvent`, `XSelectionClearEvent`,
 //!   `XSelectionRequestEvent`, `XSelectionEvent`, and `XEvent`'s members
@@ -82,7 +82,7 @@
 //!   `XMaxRequestSize`, `XDeleteProperty`, `XGetWindowProperty`, `XFree`,
 //!   `XSetSelectionOwner`, `XGetSelectionOwner`, `XNextRequest`,
 //!   `XConvertSelection` and `XSendEvent`, the table's 50. `XFree` and `XSendEvent` have Nadir's
-//!   signatures, with comments of Tidepool's. `None` (0), which `X.h`
+//!   signatures, with comments of Cargobay's. `None` (0), which `X.h`
 //!   defines for atoms and windows, is not declared: it would hide Rust's
 //!   `None`.
 //!
@@ -92,7 +92,7 @@
 //! parameter names only as comments (`Display* /* display */`); the
 //! declarations here write them as names.
 //!
-//! Only what `tidepool-platform`'s window, events and surface (M2.2) and
+//! Only what `cargobay-platform`'s window, events and surface (M2.2) and
 //! its clipboard (M2.7) call is declared. Keys come from key codes
 //! (ADR-0039), so no key lookup (`XLookupKeysym`) is declared; the codes
 //! are in [`evdev`](super::evdev).
@@ -130,14 +130,14 @@
 //! - A `display` argument came from `XOpenDisplay` and is not closed yet.
 //! - Xlib calls in the process never overlap: each one, for any display or
 //!   for none, happens after the one before it has returned. One thread
-//!   making them all does this; in Tidepool that is the thread that opens
+//!   making them all does this; in Cargobay that is the thread that opens
 //!   the first window, for as long as any window is open, which
-//!   `tidepool-platform` enforces (`docs/03-platforms.md`). Xlib keeps
+//!   `cargobay-platform` enforces (`docs/03-platforms.md`). Xlib keeps
 //!   state for the whole process, such as the error handler, which
 //!   `XOpenDisplay` and `XSetErrorHandler` use, and the last takes no
 //!   display, and the locale and its modifiers, which `XSupportsLocale`,
 //!   `XSetLocaleModifiers` and `XOpenIM` use.
-//! - Tidepool never calls `XInitThreads`. Whether Xlib locks anyway
+//! - Cargobay never calls `XInitThreads`. Whether Xlib locks anyway
 //!   depends on how libX11 was built: from 1.8 on, by default, it calls
 //!   `XInitThreads` itself when the library is loaded, `dlopen` included,
 //!   and a build without that option, like any earlier version, locks
@@ -154,7 +154,7 @@
 //! of its own to keep its request numbers in step. If the server rejects
 //! it, an X error arrives later, and the error
 //! handler is called with it; Xlib's default handler prints it and ends the
-//! process, so `tidepool-platform` installs its own with
+//! process, so `cargobay-platform` installs its own with
 //! `XSetErrorHandler`. Where a result does mean something, the
 //! function's documentation here says what.
 
@@ -1403,7 +1403,7 @@ pub const XC_sb_v_double_arrow: c_uint = 116;
 // Typed text
 // ---------------------------------------------------------------------------
 
-/// A symbol on a key, as the keyboard layout names it. Tidepool reads none:
+/// A symbol on a key, as the keyboard layout names it. Cargobay reads none:
 /// keys come from key codes (ADR-0039), and the type is here for the
 /// parameter of `Xutf8LookupString` that may be null.
 /// `X11/X.h`: `typedef XID KeySym;`
@@ -1935,7 +1935,7 @@ dynlib! {
         /// onto its icon directories without removing `..`, then opens and
         /// parses the theme's `index.theme` and `cursors/<name>`. So every
         /// call can open and parse files at paths that any client of the
-        /// display chooses, and blocks on a FIFO there: `tidepool-platform`
+        /// display chooses, and blocks on a FIFO there: `cargobay-platform`
         /// makes every cursor while a window opens, never later
         /// (`docs/03-platforms.md` → Input → Cursors).
         ///

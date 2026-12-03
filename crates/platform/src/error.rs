@@ -14,14 +14,14 @@
 
 //! The crate's error, [`Error`].
 //!
-//! New in Tidepool; not ported. Nadir's `PlatformError` has some of the
+//! New in Cargobay; not ported. Nadir's `PlatformError` has some of the
 //! same cases, with other names and messages.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::io;
 
-/// What went wrong in `tidepool-platform`.
+/// What went wrong in `cargobay-platform`.
 ///
 /// Every variant exists on every system, so that no `target_os` shows in
 /// the API; each says on which systems it can happen. Non-exhaustive: each
@@ -62,7 +62,7 @@ pub enum Error {
         /// What the loader said.
         reason: String,
     },
-    /// A shared library lacks functions that Tidepool calls.
+    /// A shared library lacks functions that Cargobay calls.
     MissingSymbols {
         /// The library's file name.
         library: &'static str,
@@ -121,7 +121,7 @@ impl fmt::Display for Error {
         match self {
             Self::Unsupported { what, os } => write!(
                 f,
-                "Tidepool has no {what} on {os} yet: only on Linux (macOS comes in M11, \
+                "Cargobay has no {what} on {os} yet: only on Linux (macOS comes in M11, \
                  Windows in M12)"
             ),
             Self::NoHomeDirectory => f.write_str(
@@ -241,14 +241,14 @@ mod tests {
                     what: "window",
                     os: "macos",
                 },
-                "Tidepool has no window on macos yet",
+                "Cargobay has no window on macos yet",
             ),
             (
                 Error::Unsupported {
                     what: "user folders",
                     os: "windows",
                 },
-                "Tidepool has no user folders on windows yet",
+                "Cargobay has no user folders on windows yet",
             ),
             (Error::NoHomeDirectory, "the home directory is not known"),
             (

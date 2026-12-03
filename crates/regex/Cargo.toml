@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-regex"
+name = "cargobay-regex"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

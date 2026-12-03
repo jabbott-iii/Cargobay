@@ -20,9 +20,9 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::folder::Folder;
-use tidepool_workspace::trust::{self, TrustStore};
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::folder::Folder;
+use cargobay_workspace::trust::{self, TrustStore};
 
 /// A fresh scratch folder for one test, with `data/` for the store and
 /// `work/` for folders, removed when it is dropped.
@@ -31,7 +31,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let dir =
-            std::env::temp_dir().join(format!("tidepool-trust-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("cargobay-trust-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("work")).expect("make the work folder");
         Scratch(dir)

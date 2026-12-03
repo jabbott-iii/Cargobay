@@ -19,7 +19,7 @@
 //! is the whole process's: in the unit tests' binary, every test thread
 //! libtest starts reserves an arena and a stack, and moves it by tens of
 //! MiB at the very moment the planted input would be blamed. This is why
-//! the engine checks it only when `TIDEPOOL_FUZZ_SECS` is set, even to 0:
+//! the engine checks it only when `CARGOBAY_FUZZ_SECS` is set, even to 0:
 //! in the runs `fuzz-smoke` starts, and in the reproduce command of a saved
 //! reserved-memory crash, each one target to a process (ADR-0027).
 
@@ -29,8 +29,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use tidepool_core::hash::fnv1a64;
-use tidepool_core::testing::fuzz::{Config, DEFAULT_RESERVED_CAP, Found, Kind, Memory, Target};
+use cargobay_core::hash::fnv1a64;
+use cargobay_core::testing::fuzz::{Config, DEFAULT_RESERVED_CAP, Found, Kind, Memory, Target};
 
 /// How much [`reserve`] reserves.
 static SIZE: AtomicUsize = AtomicUsize::new(0);
@@ -216,8 +216,8 @@ fn a_reservation_is_found_by_range_and_saved_by_its_replay() {
     );
     assert!(
         report.contains(
-            "\n  to name the input: TIDEPOOL_FUZZ_SEED=0x0000000000000007 TIDEPOOL_FUZZ_SECS=3600 \
-             TIDEPOOL_FUZZ_REPLAY=1 cargo test --profile fuzz -p tidepool-core --test fuzz"
+            "\n  to name the input: CARGOBAY_FUZZ_SEED=0x0000000000000007 CARGOBAY_FUZZ_SECS=3600 \
+             CARGOBAY_FUZZ_REPLAY=1 cargo test --profile fuzz -p cargobay-core --test fuzz"
         ),
         "{report}"
     );
@@ -268,7 +268,7 @@ fn a_reservation_is_found_by_range_and_saved_by_its_replay() {
     );
     assert_eq!(outcome.saved, 1);
     assert!(
-        report.contains(" to reproduce: TIDEPOOL_FUZZ_SECS=0 cargo test -p tidepool-core"),
+        report.contains(" to reproduce: CARGOBAY_FUZZ_SECS=0 cargo test -p cargobay-core"),
         "{report}"
     );
 

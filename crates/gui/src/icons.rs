@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Tidepool's icon set, the first six: the activity bar's (M3.4,
+//! Cargobay's icon set, the first six: the activity bar's (M3.4,
 //! ADR-0060).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! Each function makes one [`Icon`] in a viewbox [`SIDE`] (24) units
 //! square. The icons are line art: shapes drawn as if with a pen 2 units
@@ -52,7 +52,7 @@
 //!
 //! # Registering them
 //!
-//! An icon draws where a `ui` [`IconId`](tidepool_ui::draw::IconId) is
+//! An icon draws where a `ui` [`IconId`](cargobay_ui::draw::IconId) is
 //! registered for it, with
 //! [`Painter::set_icon`](crate::Painter::set_icon) or
 //! [`Gui::set_icon`](crate::Gui::set_icon); which id names which icon is
@@ -60,7 +60,7 @@
 
 use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 
-use tidepool_font::outline::OutlinePoint;
+use cargobay_font::outline::OutlinePoint;
 
 use crate::Icon;
 
@@ -538,7 +538,7 @@ fn split(a: V, b: V, turn: Turn, depth: u32, pieces: &mut Vec<(V, V)>) {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_font::outline::Bitmap;
+    use cargobay_font::outline::Bitmap;
 
     use super::*;
 

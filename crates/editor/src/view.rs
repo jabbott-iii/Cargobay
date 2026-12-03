@@ -17,7 +17,7 @@
 //! [`Tree`] (M4.1, ADR-0063). Specification: `docs/subsystems/editor.md` →
 //! "Editor view".
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! [`EditorView::insert`] builds it under a node of the owner's, from the
 //! top down:
@@ -168,12 +168,12 @@
 //! # Example
 //!
 //! ```
-//! use tidepool_core::geom::{Point, Size};
-//! use tidepool_core::input::{InputEvent, Modifiers, ScrollDelta};
-//! use tidepool_editor::view::EditorView;
-//! use tidepool_text::{Rope, Selection};
-//! use tidepool_ui::Tree;
-//! use tidepool_ui::metrics::FixedMetrics;
+//! use cargobay_core::geom::{Point, Size};
+//! use cargobay_core::input::{InputEvent, Modifiers, ScrollDelta};
+//! use cargobay_editor::view::EditorView;
+//! use cargobay_text::{Rope, Selection};
+//! use cargobay_ui::Tree;
+//! use cargobay_ui::metrics::FixedMetrics;
 //!
 //! let text: String = (1..=100).map(|n| format!("let x{n} = {n};\n")).collect();
 //! let mut tree = Tree::new();
@@ -195,29 +195,29 @@
 //! view.handle(&mut tree, &wheel, &metrics)?;
 //! assert_eq!(view.position(&tree)?.line, 3);
 //! assert!(tree.frame(size, &metrics).is_some());
-//! # Ok::<(), tidepool_editor::EditorError>(())
+//! # Ok::<(), cargobay_editor::EditorError>(())
 //! ```
 //!
-//! [`ScrollBar`]: tidepool_ui::widgets::ScrollBar
-//! [`SCROLLBAR_THICKNESS`]: tidepool_ui::widgets::SCROLLBAR_THICKNESS
-//! [`FOCUS_WIDTH`]: tidepool_ui::widgets::FOCUS_WIDTH
-//! [`is_hidden`]: tidepool_ui::widgets::is_hidden
-//! [`flag_at`]: tidepool_ui::widgets::flag_at
+//! [`ScrollBar`]: cargobay_ui::widgets::ScrollBar
+//! [`SCROLLBAR_THICKNESS`]: cargobay_ui::widgets::SCROLLBAR_THICKNESS
+//! [`FOCUS_WIDTH`]: cargobay_ui::widgets::FOCUS_WIDTH
+//! [`is_hidden`]: cargobay_ui::widgets::is_hidden
+//! [`flag_at`]: cargobay_ui::widgets::flag_at
 
 mod area;
 mod layout;
 
-use tidepool_core::geom::Point;
-use tidepool_core::input::InputEvent;
-use tidepool_text::{Rope, Selection};
-use tidepool_ui::a11y::{Role, Semantics};
-use tidepool_ui::draw::{DrawList, PaintContext};
-use tidepool_ui::input::{Action, ActionKind, Response};
-use tidepool_ui::layout::{Axis, Style};
-use tidepool_ui::metrics::{Family, TextMetrics, TextStyle};
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{self, Control, ScrollBar};
-use tidepool_ui::{Node, NodeId, Tree, UiError, Widget};
+use cargobay_core::geom::Point;
+use cargobay_core::input::InputEvent;
+use cargobay_text::{Rope, Selection};
+use cargobay_ui::a11y::{Role, Semantics};
+use cargobay_ui::draw::{DrawList, PaintContext};
+use cargobay_ui::input::{Action, ActionKind, Response};
+use cargobay_ui::layout::{Axis, Style};
+use cargobay_ui::metrics::{Family, TextMetrics, TextStyle};
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{self, Control, ScrollBar};
+use cargobay_ui::{Node, NodeId, Tree, UiError, Widget};
 
 use crate::EditorError;
 
@@ -236,7 +236,7 @@ pub const GUTTER_PADDING: f32 = 12.0;
 pub const MIN_GUTTER_DIGITS: usize = 3;
 
 /// The width of a cursor's `teal` bar: twice a field's caret
-/// ([`CARET_WIDTH`](tidepool_ui::widgets::CARET_WIDTH)), so that it reads
+/// ([`CARET_WIDTH`](cargobay_ui::widgets::CARET_WIDTH)), so that it reads
 /// at the code's larger size.
 pub const CURSOR_WIDTH: f32 = 2.0;
 

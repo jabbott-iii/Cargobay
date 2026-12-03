@@ -17,7 +17,7 @@
 //! which finished builds to keep; [`Threads`] runs each build on a thread
 //! of its own.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Why the backdrop is built off the main thread
 //!
@@ -55,7 +55,7 @@
 //! [`Threads`] starts each build on a thread named
 //! [`THREAD_NAME`]. The thread builds a [`Backdrop`] of its own, sends it
 //! over a channel and then wakes the window, through the function it was
-//! given (the window's [`Waker`](tidepool_platform::events::Waker)), so
+//! given (the window's [`Waker`](cargobay_platform::events::Waker)), so
 //! that the main loop's wait ends and [`Builds::poll`] takes it. A
 //! thread still running when its `Gui` is dropped is left to finish: its
 //! send then fails, and its wake does nothing anyone sees. One still
@@ -67,16 +67,16 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use tidepool_core::geom::{DeviceSize, Scale};
-use tidepool_core::log::warn;
-use tidepool_gfx::GfxError;
-use tidepool_gfx::backdrop::{Backdrop, BackdropStyle};
+use cargobay_core::geom::{DeviceSize, Scale};
+use cargobay_core::log::warn;
+use cargobay_gfx::GfxError;
+use cargobay_gfx::backdrop::{Backdrop, BackdropStyle};
 
 /// The most builds that run at once.
 pub(crate) const MAX_BUILDS: usize = 2;
 
 /// The name of each build's thread, as debuggers and `top -H` show it.
-pub(crate) const THREAD_NAME: &str = "tidepool-backdrop";
+pub(crate) const THREAD_NAME: &str = "cargobay-backdrop";
 
 /// What a backdrop is built for: a frame's size and scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -326,7 +326,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
-    use tidepool_core::log;
+    use cargobay_core::log;
 
     use super::*;
 

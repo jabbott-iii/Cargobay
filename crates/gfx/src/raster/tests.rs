@@ -19,8 +19,8 @@
 //! `scale(white, c)` is `(c, c, c, c)`, and over transparent it stays so.
 //! The expected coverages are worked out in each test's comments.
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize};
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize};
 
 use super::*;
 use crate::clip::SPACE;

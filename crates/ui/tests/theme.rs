@@ -15,11 +15,11 @@
 //! `Theme::parse` on the bundled file with random edits: it never panics,
 //! and what it accepts keeps the format's rules (ADR-0047).
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_ui::UiError;
-use tidepool_ui::metrics::Family;
-use tidepool_ui::theme::{LIMITS, MAX_CUT, MAX_TEXT_BYTES, TIDEPOOL_DARK_TOML, Theme, Token};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_ui::UiError;
+use cargobay_ui::metrics::Family;
+use cargobay_ui::theme::{CARGOBAY_DARK_TOML, LIMITS, MAX_CUT, MAX_TEXT_BYTES, Theme, Token};
 
 /// Text an edit may insert: TOML's punctuation, numbers, keys of the
 /// format, and characters a name may not hold.
@@ -96,7 +96,7 @@ fn is_plain_line(text: &str) -> bool {
 /// The bundled file with `edits` random edits, each at a character
 /// boundary: a deletion, a duplication or an insertion.
 fn mutate(rng: &mut Pcg32, edits: u32) -> String {
-    let mut text: Vec<char> = TIDEPOOL_DARK_TOML.chars().collect();
+    let mut text: Vec<char> = CARGOBAY_DARK_TOML.chars().collect();
     // A position or length from 0 to `max`; the file is a few thousand
     // characters, far inside `u32`.
     let upto = |rng: &mut Pcg32, max: usize| {
@@ -176,7 +176,7 @@ fn mutated_files_never_panic_and_accepted_ones_keep_the_rules() {
 
 #[test]
 fn the_bundled_file_reads_within_its_limits() {
-    let theme = Theme::parse(TIDEPOOL_DARK_TOML, LIMITS).expect("the bundled theme");
-    assert_eq!(theme, Theme::tidepool_dark());
-    assert!(TIDEPOOL_DARK_TOML.len() < LIMITS.max_input_bytes / 64);
+    let theme = Theme::parse(CARGOBAY_DARK_TOML, LIMITS).expect("the bundled theme");
+    assert_eq!(theme, Theme::cargobay_dark());
+    assert!(CARGOBAY_DARK_TOML.len() < LIMITS.max_input_bytes / 64);
 }

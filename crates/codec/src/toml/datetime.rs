@@ -29,7 +29,7 @@ use std::fmt;
 /// only when it is not zero, without trailing zeros:
 ///
 /// ```
-/// use tidepool_codec::toml::{Date, Datetime, Offset, Time};
+/// use cargobay_codec::toml::{Date, Datetime, Offset, Time};
 ///
 /// let date = Date { year: 1979, month: 5, day: 27 };
 /// let time = Time { hour: 7, minute: 32, second: 0, nanosecond: 500_000_000 };

@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-sys"
+name = "cargobay-sys"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

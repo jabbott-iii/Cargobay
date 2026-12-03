@@ -12,10 +12,10 @@ fuzz/** -text
 # inputs only from the same bytes on every OS (ADR-0027). Every directory a
 # fuzz target reads seeds from is -text, as toml-test's is above.
 crates/codec/tests/json/** -text
-# The theme target reads Tidepool's themes as seeds in place, and `ui`
+# The theme target reads Cargobay's themes as seeds in place, and `ui`
 # compiles the bundled one in, byte for byte on every OS (ADR-0047).
 themes/** -text
-# The keymap target reads Tidepool's keymaps as seeds in place, and `editor`
+# The keymap target reads Cargobay's keymaps as seeds in place, and `editor`
 # compiles the default one in, byte for byte on every OS (ADR-0064).
 keymaps/** -text
 # Golden references are images, compared pixel for pixel (ADR-0044).

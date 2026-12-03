@@ -19,8 +19,8 @@
 use std::any::Any;
 use std::fmt;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, TextLength};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{Corners, DrawList, PaintContext};
@@ -155,12 +155,12 @@ const SLACK: f32 = 0.01;
 /// ([`AccessNode::modal`](crate::a11y::AccessNode)).
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_core::input::{InputEvent, Key, Modifiers};
-/// use tidepool_ui::input::{Action, ActionKind};
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::{Button, ButtonKind, Control, Modal};
-/// use tidepool_ui::Tree;
+/// use cargobay_core::geom::Size;
+/// use cargobay_core::input::{InputEvent, Key, Modifiers};
+/// use cargobay_ui::input::{Action, ActionKind};
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::{Button, ButtonKind, Control, Modal};
+/// use cargobay_ui::Tree;
 ///
 /// let mut tree = Tree::new();
 /// let save = tree.insert(tree.root(), Button::new("Save", ButtonKind::Ghost).node())?;
@@ -184,16 +184,16 @@ const SLACK: f32 = 0.01;
 /// // The owner closes it, and focus goes back to the button.
 /// assert_eq!(tree.close_overlay(dialog)?, Some(save));
 /// assert_eq!(tree.focused(), Some(save));
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 ///
 /// It is not a widget, so it cannot be put in a node by hand, where it
 /// would dim the window without making anything inert:
 ///
 /// ```compile_fail
-/// use tidepool_ui::layout::Style;
-/// use tidepool_ui::widgets::Modal;
-/// use tidepool_ui::Node;
+/// use cargobay_ui::layout::Style;
+/// use cargobay_ui::widgets::Modal;
+/// use cargobay_ui::Node;
 ///
 /// let node = Node::new(Style::default()).with_widget(Modal::new("Allow?"));
 /// ```
@@ -440,7 +440,7 @@ const FLAG_SEQUENCES: [&str; 3] = [
 /// caller checks first at each position, as below.
 ///
 /// ```
-/// use tidepool_ui::widgets::{flag_at, is_hidden};
+/// use cargobay_ui::widgets::{flag_at, is_hidden};
 ///
 /// let wales = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}";
 /// assert_eq!(flag_at(&format!("{wales} Cymru")), Some(wales));
@@ -511,7 +511,7 @@ pub fn flag_at(text: &str) -> Option<&'static str> {
 /// them before asking about the rest.
 ///
 /// ```
-/// use tidepool_ui::widgets::is_hidden;
+/// use cargobay_ui::widgets::is_hidden;
 ///
 /// // A right-to-left override, and the tab, a control character.
 /// assert!(is_hidden('\u{202E}'));

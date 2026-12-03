@@ -19,8 +19,8 @@
 
 use std::any::Any;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, MouseButton};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, MouseButton};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -92,13 +92,13 @@ struct SplitView {
 /// look at [`DISABLED_OPACITY`](super::DISABLED_OPACITY).
 ///
 /// ```
-/// use tidepool_core::geom::Size;
-/// use tidepool_core::input::{InputEvent, Key, Modifiers};
-/// use tidepool_ui::input::ActionKind;
-/// use tidepool_ui::layout::{Axis, Style};
-/// use tidepool_ui::metrics::FixedMetrics;
-/// use tidepool_ui::widgets::Splitter;
-/// use tidepool_ui::{Node, Tree};
+/// use cargobay_core::geom::Size;
+/// use cargobay_core::input::{InputEvent, Key, Modifiers};
+/// use cargobay_ui::input::ActionKind;
+/// use cargobay_ui::layout::{Axis, Style};
+/// use cargobay_ui::metrics::FixedMetrics;
+/// use cargobay_ui::widgets::Splitter;
+/// use cargobay_ui::{Node, Tree};
 ///
 /// let mut tree = Tree::new();
 /// let (side, editor) = (Node::new(Style::stack().fill()), Node::new(Style::stack().fill()));
@@ -116,7 +116,7 @@ struct SplitView {
 /// assert_eq!(tree.semantics(divider).and_then(|s| s.value.clone()).as_deref(), Some("27%"));
 /// let first = tree.bounds(tree.children(split).expect("panes")[0]).expect("a pane");
 /// assert!((first.width - 112.0).abs() < 0.01, "{first:?}");
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Splitter {

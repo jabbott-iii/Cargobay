@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `cargo xtask features`: `docs/features.jsonc`, Tidepool's features as
+//! `cargo xtask features`: `docs/features.jsonc`, Cargobay's features as
 //! the demo page lists them, covers the roadmap (ADR-0030).
 //!
 //! Each feature names the roadmap tasks it needs. The page shows it as
@@ -23,7 +23,7 @@
 //! the roadmap ticks: so the task that ships something also describes it,
 //! in a new feature or by rewriting its feature's summary.
 //!
-//! Ported from nadir xtask `features.rs`. Adapted for Tidepool:
+//! Ported from nadir xtask `features.rs`. Adapted for Cargobay:
 //!
 //! - the roadmap's task lines are read as `crates` reads them
 //!   ([`crates::task_line`]), so the two checks agree on what a task is:
@@ -35,7 +35,7 @@
 //!   a regular file, reached through no symbolic link, of at most
 //!   [`MAX_BYTES`], in UTF-8;
 //! - the features are read as JSONC ([`Dialect::Jsonc`]) within this
-//!   check's own [`LIMITS`]. Tidepool's parser keeps every member of an
+//!   check's own [`LIMITS`]. Cargobay's parser keeps every member of an
 //!   object that repeats a key, where Nadir's refused the file, so a
 //!   feature that gives a member twice fails here;
 //! - a `name`, `area` or `summary` that holds a character `xtask` escapes
@@ -52,8 +52,8 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use tidepool_codec::Limits;
-use tidepool_codec::json::{self, Dialect, Value};
+use cargobay_codec::Limits;
+use cargobay_codec::json::{self, Dialect, Value};
 
 use crate::check::Report;
 use crate::crates;
@@ -69,7 +69,7 @@ pub(crate) const ROADMAP: &str = crates::ROADMAP;
 /// the roadmap.
 const MAX_BYTES: u64 = crates::MAX_ROADMAP_BYTES;
 
-/// What the features file may hold for `tidepool_codec::json` to read it: a
+/// What the features file may hold for `cargobay_codec::json` to read it: a
 /// whole file of [`MAX_BYTES`], nested twice as deep as the file's four
 /// levels (the object, `features`, a feature, its `tasks`).
 const LIMITS: Limits = Limits {
@@ -83,12 +83,12 @@ const LIMITS: Limits = Limits {
 /// The members a feature may have.
 const MEMBERS: [&str; 5] = ["name", "area", "summary", "tasks", "ticked"];
 
-/// A feature of Tidepool.
+/// A feature of Cargobay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Feature {
     /// What it is called: a few words.
     pub(crate) name: String,
-    /// The part of Tidepool it belongs to, such as `Text`.
+    /// The part of Cargobay it belongs to, such as `Text`.
     pub(crate) area: String,
     /// What it does, in a sentence or three.
     pub(crate) summary: String,
@@ -758,7 +758,7 @@ mod tests {
                 "{ \"features\": [], \"more\": 1 }",
                 "expected an object whose only member is the array `features`",
             ),
-            // Tidepool's parser keeps both members; the file is refused.
+            // Cargobay's parser keeps both members; the file is refused.
             (
                 "{ \"features\": [], \"features\": [] }",
                 "expected an object whose only member is the array `features`",
@@ -1039,7 +1039,7 @@ mod tests {
             "\u{c4}",
             "title",
         ];
-        tidepool_core::testing::check_sized(
+        cargobay_core::testing::check_sized(
             "features_scanners",
             2000,
             |rng, size| {

@@ -15,7 +15,7 @@
 //! TOML 1.1 (ADR-0026): a parser that reads a document into a [`Table`] of
 //! [`Value`]s, each with the [`Span`] of the text it came from.
 //!
-//! Written for Tidepool; Nadir has no TOML parser to port. The compliance
+//! Written for Cargobay; Nadir has no TOML parser to port. The compliance
 //! cases are toml-test's TOML 1.1 list, in `tests/toml-test/`.
 //!
 //! [`parse`](fn@parse) (or [`parse_bytes`]) reads a whole document and
@@ -24,18 +24,18 @@
 //! else in it as it was, comments included: see [Editing](#editing).
 //!
 //! ```
-//! use tidepool_codec::Limits;
-//! use tidepool_codec::toml::{self, Value};
+//! use cargobay_codec::Limits;
+//! use cargobay_codec::toml::{self, Value};
 //!
-//! let text = "[package]\nname = \"tidepool\"\nversion = \"0.1.0\"\n";
+//! let text = "[package]\nname = \"cargobay\"\nversion = \"0.1.0\"\n";
 //! let root = toml::parse(text, Limits::DEFAULT)?;
 //! let package = root.get("package").expect("a [package] table");
 //! let name = package.get("name").expect("a name");
-//! assert_eq!(name.as_str(), Some("tidepool"));
+//! assert_eq!(name.as_str(), Some("cargobay"));
 //! // Every key and value knows where its text is.
-//! assert_eq!(&text[name.span.range()], "\"tidepool\"");
+//! assert_eq!(&text[name.span.range()], "\"cargobay\"");
 //! assert_eq!(&text[package.span.range()], "[package]");
-//! # Ok::<(), tidepool_codec::CodecError>(())
+//! # Ok::<(), cargobay_codec::CodecError>(())
 //! ```
 //!
 //! # What is accepted
@@ -137,19 +137,19 @@
 //! were (ADR-0013, ADR-0031).
 //!
 //! ```
-//! use tidepool_codec::Limits;
-//! use tidepool_codec::toml::{Document, ValueKind};
+//! use cargobay_codec::Limits;
+//! use cargobay_codec::toml::{Document, ValueKind};
 //!
 //! let limits = Limits { max_input_bytes: 1024 * 1024, ..Limits::DEFAULT };
 //! let mut doc = Document::parse("# Mine\n[editor]\nfont-size = 14 # big\n", limits)?;
 //! doc.set(&["editor".into(), "tab-size".into()], &ValueKind::Integer(4))?;
 //! doc.set(&["editor".into(), "font-size".into()], &ValueKind::Integer(16))?;
-//! doc.set(&["theme".into(), "name".into()], &ValueKind::String("tidepool-dark".into()))?;
+//! doc.set(&["theme".into(), "name".into()], &ValueKind::String("cargobay-dark".into()))?;
 //! assert_eq!(
 //!     doc.as_str(),
-//!     "# Mine\n[editor]\nfont-size = 16 # big\ntab-size = 4\n\n[theme]\nname = \"tidepool-dark\"\n"
+//!     "# Mine\n[editor]\nfont-size = 16 # big\ntab-size = 4\n\n[theme]\nname = \"cargobay-dark\"\n"
 //! );
-//! # Ok::<(), tidepool_codec::CodecError>(())
+//! # Ok::<(), cargobay_codec::CodecError>(())
 //! ```
 //!
 //! - **The tree always matches the text:** [`Document::root`] is what
@@ -331,7 +331,7 @@
 //!   making several edits with one parse.
 //!
 //! What a settings file means (layers, validation, version keys) is
-//! `tidepool-workspace`'s `settings` (M4.7); reading and saving files is
+//! `cargobay-workspace`'s `settings` (M4.7); reading and saving files is
 //! `text::file`'s, on a worker.
 //!
 //! # Limits and errors

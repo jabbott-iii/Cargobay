@@ -15,7 +15,7 @@
 //! One line of the editor view laid out: its content as the view keeps it,
 //! the pieces it is drawn in, and the rows it wraps to (M4.1, ADR-0063).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! A line is cut to [`MAX_LINE_BYTES`] at a grapheme cluster boundary, then
 //! split into pieces: one for each grapheme cluster, but a cluster holding
@@ -28,10 +28,10 @@
 //! a cluster, UAX #29 GB4 and GB5), so segmenting the line alone gives the
 //! whole text's boundaries.
 
-use tidepool_text::pos::grapheme;
-use tidepool_text::{LineSpan, Rope};
-use tidepool_ui::metrics::TextMetrics;
-use tidepool_ui::widgets::{flag_at, is_hidden};
+use cargobay_text::pos::grapheme;
+use cargobay_text::{LineSpan, Rope};
+use cargobay_ui::metrics::TextMetrics;
+use cargobay_ui::widgets::{flag_at, is_hidden};
 
 use super::{CUT_MARKER, EDITOR_TEXT, MARKER, MAX_LINE_BYTES, TAB_STOP_SPACES};
 
@@ -441,7 +441,7 @@ fn place(pieces: &mut [Piece], text: &str, wrap: Option<f32>, measures: &Measure
 
 #[cfg(test)]
 mod tests {
-    use tidepool_ui::metrics::FixedMetrics;
+    use cargobay_ui::metrics::FixedMetrics;
 
     use super::*;
 

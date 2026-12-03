@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-mobile"
+name = "cargobay-mobile"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

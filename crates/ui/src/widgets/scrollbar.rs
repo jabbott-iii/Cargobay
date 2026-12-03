@@ -15,8 +15,8 @@
 //! The scrollbar: a thin track with a pill-shaped thumb. jabbott.dev has
 //! no scrollbar style; this one is ADR-0049's.
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, MouseButton};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, MouseButton};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -46,8 +46,8 @@ use super::{Control, Look, MIN_THUMB, SCROLLBAR_THICKNESS, THUMB_THICKNESS, dimm
 /// tree, and does not take focus: the keyboard scrolls the content.
 ///
 /// ```
-/// use tidepool_ui::layout::Axis;
-/// use tidepool_ui::widgets::{Control, ScrollBar};
+/// use cargobay_ui::layout::Axis;
+/// use cargobay_ui::widgets::{Control, ScrollBar};
 ///
 /// let mut bar = ScrollBar::new(Axis::Vertical, "Explorer");
 /// bar.set_range(1000.0, 250.0);

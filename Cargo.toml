@@ -68,12 +68,12 @@ debug = false
 
 # The drawing crates are optimized in dev builds too, keeping the dev
 # profile's debug assertions, overflow checks and debug info, so that
-# `cargo tp` reaches its first frame within the 300 ms budget: unoptimized,
+# `cargo cb` reaches its first frame within the 300 ms budget: unoptimized,
 # the backdrop alone takes about 4 s (ADR-0045, docs/05-release.md).
-[profile.dev.package.tidepool-gfx]
+[profile.dev.package.cargobay-gfx]
 opt-level = 3
 
-[profile.dev.package.tidepool-font]
+[profile.dev.package.cargobay-font]
 opt-level = 3
 
 # What `cargo xtask fuzz-smoke` builds the fuzz targets in (ADR-0027,

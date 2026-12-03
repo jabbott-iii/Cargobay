@@ -12,25 +12,25 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Workspace folders: a [`Folder`] is one root, its `.tidepool/` folder,
+//! Workspace folders: a [`Folder`] is one root, its `.cargobay/` folder,
 //! and the ignore files that say which of its paths the explorer, search
 //! and the watcher leave out.
 //!
-//! New in Tidepool (M4.7, ADR-0067).
+//! New in Cargobay (M4.7, ADR-0067).
 //!
 //! # Folders
 //!
 //! [`Folder::open`] takes a directory by its canonical path
-//! ([`tidepool_core::path::canonicalize`]), so that the folder has one
+//! ([`cargobay_core::path::canonicalize`]), so that the folder has one
 //! spelling for the trust store to look up and for paths to be compared
-//! with ([`Folder::relative`]). Tidepool's own files for it live in
-//! [`CONFIG_DIR`], `.tidepool/` under the root: its settings in
-//! `.tidepool/settings.toml` ([`Folder::settings_file`]). A workspace of
+//! with ([`Folder::relative`]). Cargobay's own files for it live in
+//! [`CONFIG_DIR`], `.cargobay/` under the root: its settings in
+//! `.cargobay/settings.toml` ([`Folder::settings_file`]). A workspace of
 //! several roots holds one `Folder` for each.
 //!
 //! # Ignore files
 //!
-//! An ignore file is a `.gitignore` or a `.tidepoolignore`, in any folder
+//! An ignore file is a `.gitignore` or a `.cargobayignore`, in any folder
 //! of the workspace, or the root's `.git/info/exclude`. All three are read
 //! as gitignore(5) says Git reads them ([`IgnoreFile::parse`]):
 //!
@@ -67,10 +67,10 @@
 //!    everything inside it.
 //! 2. A path inside an ignored folder is ignored: nothing can include it
 //!    again, as in Git.
-//! 3. Otherwise the `.tidepoolignore` files decide, the deepest folder's
+//! 3. Otherwise the `.cargobayignore` files decide, the deepest folder's
 //!    first and the last matching pattern of a file; then the `.gitignore`
 //!    files, the same way; then the root's `.git/info/exclude`. So a
-//!    `.tidepoolignore` can include again what a `.gitignore` ignores.
+//!    `.cargobayignore` can include again what a `.gitignore` ignores.
 //! 4. A path no pattern matches is not ignored.
 //!
 //! Only files in the root and below it are read: not the `.gitignore` of a
@@ -85,20 +85,20 @@ use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
-use tidepool_core::path;
+use cargobay_core::path;
 
 use crate::WorkspaceError;
 use crate::read::{self, Links};
 use glob::{Glob, Scratch};
 
-/// The folder under a root that holds Tidepool's own files for it.
-pub const CONFIG_DIR: &str = ".tidepool";
+/// The folder under a root that holds Cargobay's own files for it.
+pub const CONFIG_DIR: &str = ".cargobay";
 
 /// The name of a workspace's settings file in [`CONFIG_DIR`].
 pub const SETTINGS_FILE: &str = "settings.toml";
 
-/// The name of Tidepool's ignore files.
-pub const TIDEPOOL_IGNORE: &str = ".tidepoolignore";
+/// The name of Cargobay's ignore files.
+pub const CARGOBAY_IGNORE: &str = ".cargobayignore";
 
 /// The name of Git's ignore files.
 pub const GIT_IGNORE: &str = ".gitignore";
@@ -138,25 +138,25 @@ impl Folder {
         &self.root
     }
 
-    /// `.tidepool/` under the root ([`CONFIG_DIR`]), which may not exist.
+    /// `.cargobay/` under the root ([`CONFIG_DIR`]), which may not exist.
     pub fn config_dir(&self) -> PathBuf {
         self.root.join(CONFIG_DIR)
     }
 
-    /// `.tidepool/settings.toml` under the root, which may not exist.
+    /// `.cargobay/settings.toml` under the root, which may not exist.
     pub fn settings_file(&self) -> PathBuf {
         self.config_dir().join(SETTINGS_FILE)
     }
 
     /// The part of `path` inside the root, or `None` when it is not inside
-    /// ([`tidepool_core::path::under`]). `path` must be canonical or
+    /// ([`cargobay_core::path::under`]). `path` must be canonical or
     /// resolved too; `Some("")` is the root itself.
     pub fn relative<'a>(&self, path: &'a Path) -> Option<&'a Path> {
         path::under(path, &self.root)
     }
 
     /// Reads the ignore files of the folder `dir`, relative to the root
-    /// (`""` for the root itself), into `ignore`: its `.tidepoolignore` and
+    /// (`""` for the root itself), into `ignore`: its `.cargobayignore` and
     /// `.gitignore`, and for the root also `.git/info/exclude` when `.git`
     /// is a folder. A missing file is no file. Each file that cannot be
     /// used leaves no rules, and gives its error, with the others still
@@ -180,7 +180,7 @@ impl Folder {
         let Some(base) = real_dir(&self.root, dir) else {
             return errors;
         };
-        for (name, kind) in [(TIDEPOOL_IGNORE, Kind::Tidepool), (GIT_IGNORE, Kind::Git)] {
+        for (name, kind) in [(CARGOBAY_IGNORE, Kind::Cargobay), (GIT_IGNORE, Kind::Git)] {
             match read_file(&base.join(name), limits, ignore.room(&key, kind, limits)) {
                 Ok(Some(file)) => ignore.insert(key.clone(), kind, file),
                 Ok(None) => {}
@@ -515,14 +515,14 @@ impl IgnoreFile {
 /// Which kind of ignore file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    Tidepool,
+    Cargobay,
     Git,
 }
 
 /// A folder's two ignore files.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Files {
-    tidepool: Option<IgnoreFile>,
+    cargobay: Option<IgnoreFile>,
     git: Option<IgnoreFile>,
 }
 
@@ -550,17 +550,17 @@ impl Ignore {
         Self::default()
     }
 
-    /// Sets the `.tidepoolignore` of the folder `dir` (relative to the
+    /// Sets the `.cargobayignore` of the folder `dir` (relative to the
     /// root), replacing any it had. A `dir` with a name that is not a plain
     /// one is ignored.
-    pub fn set_tidepool_ignore(&mut self, dir: &Path, file: IgnoreFile) {
+    pub fn set_cargobay_ignore(&mut self, dir: &Path, file: IgnoreFile) {
         if let Some(key) = key_of(dir) {
-            self.insert(key, Kind::Tidepool, file);
+            self.insert(key, Kind::Cargobay, file);
         }
     }
 
     /// Sets the `.gitignore` of the folder `dir`, as
-    /// [`Ignore::set_tidepool_ignore`] does.
+    /// [`Ignore::set_cargobay_ignore`] does.
     pub fn set_git_ignore(&mut self, dir: &Path, file: IgnoreFile) {
         if let Some(key) = key_of(dir) {
             self.insert(key, Kind::Git, file);
@@ -585,7 +585,7 @@ impl Ignore {
         self.total = self.total.saturating_add(file.bytes);
         let files = self.files.entry(key).or_default();
         let slot = match kind {
-            Kind::Tidepool => &mut files.tidepool,
+            Kind::Cargobay => &mut files.cargobay,
             Kind::Git => &mut files.git,
         };
         if let Some(old) = slot.replace(file) {
@@ -597,7 +597,7 @@ impl Ignore {
     /// `limits`, counting the one it would replace as free.
     fn room(&self, key: &[u8], kind: Kind, limits: &IgnoreLimits) -> u64 {
         let replaced = self.files.get(key).and_then(|files| match kind {
-            Kind::Tidepool => files.tidepool.as_ref(),
+            Kind::Cargobay => files.cargobay.as_ref(),
             Kind::Git => files.git.as_ref(),
         });
         let held = self
@@ -648,10 +648,10 @@ impl Ignore {
 
     /// What the ignore files say of `path` itself, with `/` between its
     /// names, without looking at the folders above it: the deepest
-    /// `.tidepoolignore` that matches, then the deepest `.gitignore`, then
+    /// `.cargobayignore` that matches, then the deepest `.gitignore`, then
     /// the exclude file.
     fn decide(&self, path: &[u8], is_dir: bool, scratch: &mut Scratch) -> Match {
-        for kind in [Kind::Tidepool, Kind::Git] {
+        for kind in [Kind::Cargobay, Kind::Git] {
             // Each folder above `path`, the deepest first: the part after
             // each `/`, and last the root.
             let mut end = path.len();
@@ -663,7 +663,7 @@ impl Ignore {
                 };
                 if let Some(files) = self.files.get(dir) {
                     let file = match kind {
-                        Kind::Tidepool => files.tidepool.as_ref(),
+                        Kind::Cargobay => files.cargobay.as_ref(),
                         Kind::Git => files.git.as_ref(),
                     };
                     if let Some(file) = file {

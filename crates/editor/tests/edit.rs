@@ -22,19 +22,19 @@
 
 use std::time::{Duration, Instant};
 
-use tidepool_core::geom::{Point, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_editor::command::is_valid_id;
-use tidepool_editor::edit::{
+use cargobay_core::geom::{Point, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_editor::command::is_valid_id;
+use cargobay_editor::edit::{
     Command, DOUBLE_CLICK, Editor, INDENT_SPACES, Motion, Outcome, Request, TYPING_WINDOW,
 };
-use tidepool_editor::view::{GUTTER_PADDING, MAX_LINE_BYTES};
-use tidepool_text::{Cursor, LineBreak, Rope, Selection};
-use tidepool_ui::Tree;
-use tidepool_ui::layout::Axis;
-use tidepool_ui::metrics::FixedMetrics;
+use cargobay_editor::view::{GUTTER_PADDING, MAX_LINE_BYTES};
+use cargobay_text::{Cursor, LineBreak, Rope, Selection};
+use cargobay_ui::Tree;
+use cargobay_ui::layout::Axis;
+use cargobay_ui::metrics::FixedMetrics;
 
 /// 7 units an advance and rows 21 high, so that every position is exact.
 const METRICS: FixedMetrics = FixedMetrics {

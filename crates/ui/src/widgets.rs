@@ -25,7 +25,7 @@
 //! ([`overlay`](crate::overlay), ADR-0052): the [`Modal`] dialog, the
 //! [`Tooltip`], the [`Toast`] and the command [`Palette`].
 //!
-//! New in Tidepool; not ported. The looks follow jabbott.dev's stylesheet
+//! New in Cargobay; not ported. The looks follow jabbott.dev's stylesheet
 //! (`assets/css/style.css`) at the IDE's denser scale, and ADR-0049 and
 //! ADR-0052 where the site has none; the buttons follow its header tiles
 //! (`.nav-tile`, ADR-0058).
@@ -46,12 +46,12 @@
 //! the focusable controls paint when focus shows; neither is a control.
 //!
 //! ```
-//! use tidepool_core::geom::{Point, Size};
-//! use tidepool_core::input::{InputEvent, Modifiers, MouseButton};
-//! use tidepool_ui::input::ActionKind;
-//! use tidepool_ui::metrics::FixedMetrics;
-//! use tidepool_ui::widgets::{Button, ButtonKind, Control};
-//! use tidepool_ui::Tree;
+//! use cargobay_core::geom::{Point, Size};
+//! use cargobay_core::input::{InputEvent, Modifiers, MouseButton};
+//! use cargobay_ui::input::ActionKind;
+//! use cargobay_ui::metrics::FixedMetrics;
+//! use cargobay_ui::widgets::{Button, ButtonKind, Control};
+//! use cargobay_ui::Tree;
 //!
 //! let mut tree = Tree::new();
 //! let build = tree.insert(tree.root(), Button::new("Build", ButtonKind::Amber).node())?;
@@ -66,7 +66,7 @@
 //! assert_eq!(response.actions[0].node, build);
 //! assert_eq!(response.actions[0].kind, ActionKind::Activate);
 //! assert_eq!(tree.accessibility().to_string(), "button \"Build\" focusable focused\n");
-//! # Ok::<(), tidepool_ui::UiError>(())
+//! # Ok::<(), cargobay_ui::UiError>(())
 //! ```
 //!
 //! # Colors and sizes
@@ -104,8 +104,8 @@
 //!
 //! [`NodeState`]: crate::tree::NodeState
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::Rect;
+use cargobay_core::color::Color;
+use cargobay_core::geom::Rect;
 
 use crate::a11y::Semantics;
 use crate::draw::{DrawList, PaintContext};
@@ -735,7 +735,7 @@ pub(crate) fn cut_to(text: &str, max: usize) -> &str {
         .get(..text.ceil_char_boundary(max.saturating_add(1)))
         .unwrap_or(text);
     let mut end = 0;
-    for cluster in tidepool_text::pos::grapheme::graphemes(head) {
+    for cluster in cargobay_text::pos::grapheme::graphemes(head) {
         if end + cluster.len() > max {
             break;
         }
@@ -823,7 +823,7 @@ pub(crate) fn line_height(metrics: &dyn TextMetrics, style: &TextStyle) -> f32 {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use tidepool_core::testing::check_sized;
+    use cargobay_core::testing::check_sized;
 
     use super::*;
 
@@ -833,7 +833,7 @@ mod tests {
             return text;
         }
         let mut end = 0;
-        for cluster in tidepool_text::pos::grapheme::graphemes(text) {
+        for cluster in cargobay_text::pos::grapheme::graphemes(text) {
             if end + cluster.len() > max {
                 break;
             }

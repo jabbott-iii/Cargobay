@@ -28,7 +28,7 @@
 //! - [`claim`]: the one thread that may call Xlib, and the X error handler.
 //! - [`display`]: which `DISPLAY` values the window connects to (ADR-0039).
 //! - [`input`]: from X events to [`Event`](crate::events::Event)s.
-//! - [`keymap`]: from key codes to [`Key`](tidepool_core::input::Key)s.
+//! - [`keymap`]: from key codes to [`Key`](cargobay_core::input::Key)s.
 //! - [`xresources`]: the scale, from `Xft.dpi`.
 //! - [`waker`]: the self-pipe that wakes a wait.
 //! - [`library`]: loading a shared library, and Xlib's table, once.
@@ -40,7 +40,7 @@
 //! Everything that needs no X server (the display's rules, the key map,
 //! the modifiers, the translation of events, the resource lookup and the
 //! file metadata) is tested on its own, always. The tests that open windows run only with
-//! `TIDEPOOL_IT_X11=1` (ADR-0039), under `xvfb-run`.
+//! `CARGOBAY_IT_X11=1` (ADR-0039), under `xvfb-run`.
 
 mod claim;
 mod connection;

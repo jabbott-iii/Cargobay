@@ -16,16 +16,16 @@
 //! table, which is loaded once for the process.
 //!
 //! Ported from nadir-platform `linux/library.rs`: [`Library`], its error
-//! and its tests, with Tidepool's names. [`xlib`] is new: Nadir loads Xlib
+//! and its tests, with Cargobay's names. [`xlib`] is new: Nadir loads Xlib
 //! for each connection.
 
 use core::ffi::{CStr, c_void};
 use core::ptr::NonNull;
 use std::sync::OnceLock;
 
-use tidepool_sys::dynlib;
-use tidepool_sys::linux::libc::{RTLD_LOCAL, RTLD_NOW, dlerror, dlopen, dlsym};
-use tidepool_sys::linux::x11::Xlib;
+use cargobay_sys::dynlib;
+use cargobay_sys::linux::libc::{RTLD_LOCAL, RTLD_NOW, dlerror, dlopen, dlsym};
+use cargobay_sys::linux::x11::Xlib;
 
 use crate::Error;
 
@@ -134,7 +134,7 @@ pub(super) fn xlib() -> Result<&'static Xlib, Error> {
 mod tests {
     use std::io::{self, Write};
 
-    use tidepool_sys::dynlib::Library as _;
+    use cargobay_sys::dynlib::Library as _;
 
     use super::*;
 
@@ -145,7 +145,7 @@ mod tests {
             unsafe { Library::open(c"libc.so.6") }.unwrap_or_else(|reason| panic!("{reason}"));
         assert!(!libc.symbol(c"malloc").is_null());
         assert!(
-            libc.symbol(c"tidepool_platform_has_no_such_symbol")
+            libc.symbol(c"cargobay_platform_has_no_such_symbol")
                 .is_null()
         );
     }
@@ -153,10 +153,10 @@ mod tests {
     #[test]
     fn a_missing_library_gives_the_loaders_reason() {
         // SAFETY: no such library exists, so nothing is loaded.
-        let result = unsafe { Library::open(c"libtidepool-platform-has-no-such-library.so.0") };
+        let result = unsafe { Library::open(c"libcargobay-platform-has-no-such-library.so.0") };
         let reason = result.err().unwrap_or_default();
         assert!(
-            reason.contains("libtidepool-platform-has-no-such-library.so.0"),
+            reason.contains("libcargobay-platform-has-no-such-library.so.0"),
             "{reason}"
         );
     }

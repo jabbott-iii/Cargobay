@@ -15,7 +15,7 @@
 //! Drawing coverage masks in a color: [`Mask`] and [`draw`], for glyphs
 //! from `font`'s atlas (M2.5) and monochrome icons.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! A mask is one byte of coverage per pixel, 0 for none and 255 for full,
 //! in rows a stride apart. The atlas is one big mask, and hands out each
@@ -23,8 +23,8 @@
 
 use std::fmt;
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize};
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize};
 
 use crate::GfxError;
 use crate::blend::{blend_pixel, scale};

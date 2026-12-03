@@ -29,8 +29,8 @@
 
 use std::ops::Range;
 
-use tidepool_text::Rope;
-use tidepool_text::pos::grapheme::{
+use cargobay_text::Rope;
+use cargobay_text::pos::grapheme::{
     UNICODE_VERSION, graphemes, is_boundary, next_boundary, prev_boundary,
 };
 

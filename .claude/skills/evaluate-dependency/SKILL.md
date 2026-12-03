@@ -35,7 +35,7 @@ it yourself, and you never change any `Cargo.toml` or `Cargo.lock`.
 5. **Gather facts about the candidate** with the web tools: license, latest
    version and date, maintainers and activity, transitive dependency count,
    `unsafe` usage, MSRV, binary-size impact, whether it ships in the
-   Tidepool binary. **Never add the crate to this workspace to inspect it.**
+   Cargobay binary. **Never add the crate to this workspace to inspect it.**
    Write "unverified" for anything you can't check.
 6. **Write the evaluation** to `docs/dependency-evaluations/<crate>.md`
    using the template below.
@@ -51,7 +51,7 @@ it yourself, and you never change any `Cargo.toml` or `Cargo.lock`.
 
 - **Date:** YYYY-MM-DD
 - **Requested for:** <capability>, used in <crate/layer>
-- **Ships in the Tidepool binary:** yes | no (dev/tool only)
+- **Ships in the Cargobay binary:** yes | no (dev/tool only)
 
 ## Need
 <concrete description>

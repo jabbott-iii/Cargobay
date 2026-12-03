@@ -21,8 +21,8 @@
 use std::io::{self, Write};
 use std::ops::Range;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{check, check_sized};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{check, check_sized};
 
 use super::{Decoded, Decoder, Encoding, Format, REPLACEMENT, decode, encode};
 use crate::Rope;

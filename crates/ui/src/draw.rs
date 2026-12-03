@@ -17,7 +17,7 @@
 //! returns the whole tree's list with the rects it damaged, as a
 //! [`Frame`].
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! Commands are in logical units and window coordinates, and carry
 //! resolved colors, straight-alpha [`Color`]s (ADR-0046): a widget paints
@@ -77,9 +77,9 @@
 
 use std::fmt;
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::TextLength;
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::TextLength;
 
 use crate::layout::{intersect, sane_size};
 use crate::metrics::{TextMetrics, TextStyle};
@@ -131,7 +131,7 @@ impl Corners {
     };
 
     /// Top-right and bottom-left: the cut corners of the site's amber
-    /// primary button (`.btn--amber`), which Tidepool's buttons no longer
+    /// primary button (`.btn--amber`), which Cargobay's buttons no longer
     /// cut (ADR-0058).
     pub const TOP_RIGHT_AND_BOTTOM_LEFT: Self = Self {
         top_left: false,
@@ -141,7 +141,7 @@ impl Corners {
     };
 }
 
-/// An icon, by its id in Tidepool's icon set. The ids are assigned by the
+/// An icon, by its id in Cargobay's icon set. The ids are assigned by the
 /// icon set in `assets/icons` (`docs/01-architecture.md` → "Workspace
 /// layout"), which no roadmap task builds yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

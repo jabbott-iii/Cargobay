@@ -1,6 +1,6 @@
-# Tidepool — zero-dependency IDE (Rust; Linux, macOS, Windows)
+# Cargobay — zero-dependency IDE (Rust; Linux, macOS, Windows)
 
-**Status:** in development, at version 0.1: `cargo tp` opens a window on
+**Status:** in development, at version 0.1: `cargo cb` opens a window on
 Linux and runs the event-driven main loop, showing the empty shell in
 jabbott.dev's look, its panels, command palette and shortcuts, and does
 nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
@@ -13,67 +13,67 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   in Nadir's shape with copies of `LICENSE` and `NOTICE` (M0.13),
   diagrams of the design and the code in `diagrams/` (M0.12),
   the CI supply chain and its check (M0.8), license headers on the
-  source files and their check (M0.7), the foundations in `tidepool-core`
+  source files and their check (M0.7), the foundations in `cargobay-core`
   (M0.2) and its path helpers (M1.8), JSON and JSONC (M1.4), TOML 1.1 (M1.7) and its document model,
-  which writes edits back and keeps the rest (M1.5), in `tidepool-codec`,
-  and in `tidepool-text` the rope, positions and grapheme boundaries
+  which writes edits back and keeps the rest (M1.5), in `cargobay-codec`,
+  and in `cargobay-text` the rope, positions and grapheme boundaries
   (M1.1), selections, change sets and the undo tree (M1.2), and encodings,
   loading and the atomic save (M1.3); the fuzzer, with `cargo xtask
   fuzz-smoke` and targets for JSON, TOML and the text decoder (M1.6);
   the benchmark harness, with `cargo xtask bench`, the text engine's
   suites and their baseline on the reference machine (M1.9); and in
-  `tidepool-sys` the first declarations for the Linux window, its events
+  `cargobay-sys` the first declarations for the Linux window, its events
   and its presentation: the loader, `poll` and `pipe2` from libc, and
   Xlib's types and a table of its functions to be loaded at run time
-  (M2.1); and in `tidepool-platform`, on Linux through X11, a window, its
+  (M2.1); and in `cargobay-platform`, on Linux through X11, a window, its
   events with key codes, typed text and a waker other threads can use,
   and presenting the damaged parts of a frame, over a local Unix socket
-  only (M2.2, ADR-0039), with what that needs added to `tidepool-sys`;
+  only (M2.2, ADR-0039), with what that needs added to `cargobay-sys`;
   and the clipboard's `CLIPBOARD` and `PRIMARY` selections through the
   window's events, and the user's folders from the XDG variables and the
   tools' from their own (`ANDROID_HOME`, `RUSTUP_HOME`) (M2.7, ADR-0042);
-  and in `tidepool-gfx` the CPU rasterizer: a premultiplied BGRA8
+  and in `cargobay-gfx` the CPU rasterizer: a premultiplied BGRA8
   framebuffer, rects, hairlines, borders, brackets and anti-aliased
   polygons, lines, cut corners and pills, blending and layer opacity,
   clipping, image and glyph-mask blits, damage merging and frame diffing,
   and jabbott.dev's backdrop with its blurred copy (M2.3, ADR-0011);
-  and QOI in `tidepool-codec`, with its fuzz target, and the golden
+  and QOI in `cargobay-codec`, with its fuzz target, and the golden
   harness: `cargo xtask golden`, a step of `ci`, comparing golden frames
   of every `gfx` primitive and the backdrop with QOI references (M2.4,
-  ADR-0044); and in `tidepool-font` the TrueType parser, with glyph ids,
+  ADR-0044); and in `cargobay-font` the TrueType parser, with glyph ids,
   metrics, names, kerning and composite glyphs checked against its
   limits, and the glyph rasterizer's exact-area coverage, with its fuzz
   target and the bundled Saira and JetBrains Mono files in `assets/fonts/`
   (M2.8), and those faces compiled in, the fallback chain, text layout
   (kerning, letter-spacing, tabs, ellipsis and wrapping) and the glyph
   atlas, with golden scenes of both faces at scale 1 and 2 (M2.5), and a
-  `tidepool-bench` suite filling the atlas, with its baseline (M2.5); and
-  the first frame, in `tidepool-gui` and the `tidepool` binary: `cargo tp`
+  `cargobay-bench` suite filling the atlas, with its baseline (M2.5); and
+  the first frame, in `cargobay-gui` and the `cargobay` binary: `cargo cb`
   opens a window on Linux and draws the backdrop and a line in each
   bundled face within the startup budget, and `--print-startup-time`
-  prints the time it took (M2.6, ADR-0045); and in `tidepool-ui` the
+  prints the time it took (M2.6, ADR-0045); and in `cargobay-ui` the
   retained widget tree, with at most one widget in each node and the
   interaction state the tree tracks for it, layout in logical units, focus with `:focus-visible` and
   the tab order, input routed to the focused node or the one under the
   pointer and up through its ancestors, `TextMetrics`, draw lists in
   resolved colors with each frame's damage, and the accessibility tree, in
   which every focusable node has a role and a name (M3.1, ADR-0046); and
-  the theme: `themes/tidepool-dark.toml`, jabbott.dev's tokens, read by
-  `tidepool-ui`'s `theme` with `codec::toml` and bundled, with a fuzz
+  the theme: `themes/cargobay-dark.toml`, jabbott.dev's tokens, read by
+  `cargobay-ui`'s `theme` with `codec::toml` and bundled, with a fuzz
   target, which gives the first frame its two text colors, and `cargo xtask
   theme`, a step of `ci`, which
   prints its contrast table and fails when a pair it uses for text falls
-  below WCAG AA (M3.2, ADR-0047); and in `tidepool-gui` the draw-list
+  below WCAG AA (M3.2, ADR-0047); and in `cargobay-gui` the draw-list
   painter, `Painter`, which paints `ui`'s frames into a framebuffer with
   `gfx` and `font`, their damage only: every draw command, clips, layers,
   icons (outlines it fills with `font`'s rasterizer) and images
   registered with it; `FontMetrics`, `ui`'s `TextMetrics` with
   `font::layout`; and 23 golden scenes of `ui` trees it paints, compared
   exactly, with property tests that a frame changes only its damage
-  (M3.5, ADR-0048); and in `tidepool-ui` the controls, `widgets`: buttons
+  (M3.5, ADR-0048); and in `cargobay-ui` the controls, `widgets`: buttons
   (ghost, teal, amber, slate: jabbott.dev's header tiles since ADR-0058),
   chips, the text input and
-  search field, edited by grapheme cluster with `tidepool-text`, the
+  search field, edited by grapheme cluster with `cargobay-text`, the
   scrollbar, the focus outline, the status dot, the section title,
   eyebrow, kicker and breadcrumbs, the controls giving their nodes
   their role and name and painting from the theme the tree now holds, with eight more
@@ -89,17 +89,17 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   presses, or focus), keeps Tab within itself, and gives focus back when
   it closes, with the modal dialog, the tooltip, the toast, and the
   command palette, which shows the items its owner ranks, 8 golden
-  scenes of them in each state, and a `tidepool-bench` suite repainting
+  scenes of them in each state, and a `cargobay-bench` suite repainting
   the palette (M3.3, ADR-0052 to ADR-0056); and the event-driven main
-  loop of ADR-0012, in `tidepool-gui` and the binary: it waits on the
+  loop of ADR-0012, in `cargobay-gui` and the binary: it waits on the
   window until the earliest deadline, hands each input event to the `ui`
-  tree first, and presents only what changed, so an idle Tidepool uses
+  tree first, and presents only what changed, so an idle Cargobay uses
   no processor; `gui` paints `ui`'s frames in the window, the first
   frame's lines now a `ui` tree, over jabbott.dev's backdrop, which it
   builds on threads of its own, showing the theme's flat `bg` until the
   backdrop arrives, and the first present waits for it up to 250 ms
-  (M3.8, ADR-0059); and in `tidepool-editor` the shell, which the
-  binary shows: the title strip, the activity bar with Tidepool's first
+  (M3.8, ADR-0059); and in `cargobay-editor` the shell, which the
+  binary shows: the title strip, the activity bar with Cargobay's first
   icons (`gui::icons`, registered with `Gui::set_icon`) and a tooltip for
   each view, the side and bottom panels beside splitters, either of which
   can be hidden, the editor area over the backdrop, the status bar, and
@@ -111,24 +111,24 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   with golden scenes of the shell
   at 1280 × 800 and 1920 × 1080, with the palette open and at scale 2,
   drawn by the binary's `tests/golden.rs` (M3.4, ADR-0060). Every view of
-  the shell is empty until its task; and in `tidepool-editor` the editor
+  the shell is empty until its task; and in `cargobay-editor` the editor
   view, `editor::view`, over a `text` rope and its selection: a gutter of
   line numbers, the text in JetBrains Mono, selections, cursors while it
   has focus, the current line's wash in `ui`'s new `current-line` token,
   soft wrap (off by default), scrollbars, and hidden characters shown as
   U+FFFD, laying out only the lines on screen and cutting a line at
   10,000 bytes, with five golden scenes drawn by the binary's
-  `tests/golden.rs` and `tidepool-bench` suites scrolling a 10,000-line
+  `tests/golden.rs` and `cargobay-bench` suites scrolling a 10,000-line
   file at 1080p, a wheel notch in about 2 ms with soft wrap off and 4 ms
   with it on; the binary shows the view from M4.3 (M4.1, ADR-0063); and
-  in `tidepool-editor` the named commands, `editor::command`, whose
+  in `cargobay-editor` the named commands, `editor::command`, whose
   registry the palette ranks, and the keymaps, `editor::keymap`: keys in
   `ctrl+shift+p` notation, the default keymap `keymaps/default.toml`
   compiled in, the user's bindings in `settings.toml`'s `[keymap]`
   tables over it, which the binary reads and whose conflicts it logs, and
   the modal engine, a stack of modes whose started sequences wait for
   their next key, which runs the shell's four shortcuts; with the fuzz
-  target `keymap` (M4.6, ADR-0064, ADR-0006); and in `tidepool-editor`
+  target `keymap` (M4.6, ADR-0064, ADR-0006); and in `cargobay-editor`
   editing, `editor::edit`: an `Editor` over an editor view, a rope and
   its `History`, running 40 editing commands on every cursor at once
   (motions by grapheme cluster, word, line to a goal column, page and
@@ -138,33 +138,33 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   carries out; cursors added above and below; and the mouse), bound in
   the default keymap with Visual Studio Code's Linux keys, reading a line
   past 10,000 bytes in a window either side of each cursor; in
-  `tidepool-text` an in-leaf edit counted from the bytes it changes and
+  `cargobay-text` an in-leaf edit counted from the bytes it changes and
   a change set of in-leaf edits applied in one walk of the tree; and
-  `tidepool-bench` suites of a keystroke at 10,000 carets of 100 MB,
+  `cargobay-bench` suites of a keystroke at 10,000 carets of 100 MB,
   about 19 ms, an accepted exception to the keystroke budget, and of
   keystrokes on M1.1's crafted 100 MB lines, each well within a frame;
   the binary shows an editor from M4.3 (M4.2, ADR-0065, ADR-0066); and
-  in `tidepool-workspace` folders, trust and settings: `folder`, a root by
-  its canonical path, its `.tidepool/` folder, and its `.gitignore`,
-  `.tidepoolignore` and `.git/info/exclude` files, read as Git reads
+  in `cargobay-workspace` folders, trust and settings: `folder`, a root by
+  its canonical path, its `.cargobay/` folder, and its `.gitignore`,
+  `.cargobayignore` and `.git/info/exclude` files, read as Git reads
   them and matched without backtracking, within limits, a `.git` always
   ignored and nothing inside an ignored folder included again; `trust`,
   the folders the user trusts (ADR-0014) in `trust.toml` in the user data
   folder, each grant trusting the folders inside it, untrusted until
   then; and `settings`, typed settings declared in a `Schema`, in layers
   (the defaults, the user's `settings.toml`, a trusted folder's
-  `.tidepool/settings.toml`, never read while it is untrusted), an
+  `.cargobay/settings.toml`, never read while it is untrusted), an
   invalid value falling back to the layer below with a logged warning,
   and values written back through `codec::toml`'s document model, keeping
   comments and unknown keys; the binary reads its settings through it;
   with the fuzz targets `ignore` and `settings` (M4.7, ADR-0067); and in
-  `tidepool-platform`, on Linux, `file`: a file's link count, owner,
+  `cargobay-platform`, on Linux, `file`: a file's link count, owner,
   group and permission bits, links followed, and the owner and group of
   a file the process makes in a folder (the effective user, and the
   folder's group when it has the setgid bit, else the effective group),
-  with `geteuid` and `getegid` declared in `tidepool-sys`, which a save
+  with `geteuid` and `getegid` declared in `cargobay-sys`, which a save
   is to check before it splits a hard link or changes an owner (M4.10,
-  ADR-0068); and in `tidepool-workspace` buffers, the file tree and
+  ADR-0068); and in `cargobay-workspace` buffers, the file tree and
   sessions: `buffers`, open buffers keyed by canonical path, each a rope
   and its `History`, loaded and saved by jobs a worker runs, each result
   carrying its buffer and version so a stale one is dropped, a file past
@@ -179,11 +179,11 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   `session`, the editors, splits, selections and scroll of a folder, one
   TOML file a folder in the user data folder's `sessions/`, named from
   the folder's canonical path, which it holds and loading checks, read
-  within limits, with the fuzz target `session`; and a `tidepool-bench`
+  within limits, with the fuzz target `session`; and a `cargobay-bench`
   suite opening a 100 MB file into a buffer (M4.11, ADR-0068); and a
-  save's answer bound to its question: in `tidepool-platform` a file's
+  save's answer bound to its question: in `cargobay-platform` a file's
   identity, `file::FileId` (device, inode number and birth time), also
-  of an open file (`file::metadata_of`); in `tidepool-text` a write in
+  of an open file (`file::metadata_of`); in `cargobay-text` a write in
   place that first gives the file it opened to a caller's check
   (`file::write_in_place_if`); and in `workspace::buffers` answers that
   only the question makes, naming its buffer and save, used once, a
@@ -210,10 +210,10 @@ or file is there.
   outline, link checks). Other languages follow as language packs.
 - **Managed toolchains:** rust-analyzer, git, the JDK, the Android SDK/NDK,
   bundletool and Xcode are installed, updated, configured and driven by
-  Tidepool through their official channels (ADR-0002).
+  Cargobay through their official channels (ADR-0002).
 - **Mobile:** build, sign and verify Android `.apk`/`.aab` and iOS
   `.app`/`.xcarchive`/`.ipa` (iOS on macOS or a remote Mac).
-- **AI:** language agents over the Tidepool Agent Protocol, plus offline
+- **AI:** language agents over the Cargobay Agent Protocol, plus offline
   predictive text.
 - **Plugins:** scripts in Lunaferra, the owner's own language derived
   from Lua 5.5, run by Lunaferra's interpreter, that reach only what the
@@ -231,7 +231,7 @@ or file is there.
 | If you are touching… | Read first |
 | :- | :- |
 | Anything | `docs/00-overview.md`, then `docs/01-architecture.md`, then the crate's `README.md` |
-| Anything, as an agent other than Claude Code | The rules in `.claude/rules/`, which Claude Code loads on its own: six of them are copies of Doctrina's portable rules, with Tidepool's values in their "Project details" (ADR-0071) |
+| Anything, as an agent other than Claude Code | The rules in `.claude/rules/`, which Claude Code loads on its own: six of them are copies of Doctrina's portable rules, with Cargobay's values in their "Project details" (ADR-0071) |
 | `Cargo.toml`, `Cargo.lock`, a new crate | `docs/02-dependency-policy.md` |
 | `crates/core` | `docs/subsystems/core.md` |
 | `crates/sys`, `crates/platform` | `docs/subsystems/sys-and-platform.md`, `docs/03-platforms.md` |
@@ -251,9 +251,10 @@ or file is there.
 | `diagrams/` | `diagrams/README.md`, ADR-0029 |
 | The demo page: `site/`, `docs/features.jsonc`, `.github/workflows/pages.yml` | `docs/04-quality.md` ("Demo page"), ADR-0030 |
 | `CONTRIBUTING.md`, `SECURITY.md` | This file; they summarize it for people |
-| Packaging Tidepool itself | `docs/05-release.md` |
+| Packaging Cargobay itself | `docs/05-release.md` |
 | `docs/roadmap.md` | Its "How to use this file", ADR-0024 |
 | Why something is the way it is | `docs/decisions.md` |
+| An ADR before ADR-0075, or a ticked roadmap task, that names Tidepool, `tidepool-*`, `cargo tp` or TAP | ADR-0075, which renamed the project Cargobay and maps each old name to its new one |
 
 ## Working with the owner
 
@@ -282,7 +283,7 @@ below hold them too.
    stop, run `/evaluate-dependency`, and ask the user. `cargo xtask deps`
    enforces this, and the Claude Code hook runs it after every manifest
    edit.
-2. **Outside programs go through `toolchain`.** Only `tidepool-toolchain`
+2. **Outside programs go through `toolchain`.** Only `cargobay-toolchain`
    finds, installs, updates or spawns external programs. The one exception
    is the dev-only `xtask`, which runs `cargo` itself and nothing else
    (ADR-0017). Spawn with an argv vector, never through a shell. Installs
@@ -292,8 +293,8 @@ below hold them too.
 3. **Layering is one-way.** A crate may depend only on crates listed for it
    in `docs/01-architecture.md` → "Dependency matrix". `cargo xtask layers`
    enforces this, reading the matrix from that document.
-4. **`unsafe` lives in two crates only:** `tidepool-sys` and
-   `tidepool-platform`. Every other crate inherits `unsafe_code = "deny"`.
+4. **`unsafe` lives in two crates only:** `cargobay-sys` and
+   `cargobay-platform`. Every other crate inherits `unsafe_code = "deny"`.
    - Even there, `unsafe` is used, and an OS item declared, only where
      neither `std` nor a first-party crate without `unsafe` code does the
      job without losing behavior. A function that takes no pointer and no
@@ -301,7 +302,7 @@ below hold them too.
      block (ADR-0074). Review checks this; the audit below does not.
    - Every `unsafe` block carries a `// SAFETY:` comment.
    - Every `pub unsafe fn` has a `# Safety` doc section.
-   - Raw OS declarations live only in `tidepool-sys`.
+   - Raw OS declarations live only in `cargobay-sys`.
    - Every other library's crate root forbids `unsafe_code` in its doc
      tests, which the workspace lint does not reach:
      `#![doc(test(attr(forbid(unsafe_code))))]` (ADR-0036). Their doc-test
@@ -381,32 +382,32 @@ below hold them too.
 
 | Path | Package | Purpose | `unsafe` |
 | :- | :- | :- | :- |
-| `crates/core` | `tidepool-core` | Errors, logging, test harness, RNG, hashing (incl. SHA-256 for downloads), CLI, time, geometry, color, input types, paths | deny |
-| `crates/sys` | `tidepool-sys` | Hand-written raw FFI declarations (libc, X11, objc/AppKit, Win32, ConPTY) | allowed |
-| `crates/platform` | `tidepool-platform` | Windows, events, waker, present, clipboard, terminal raw mode, PTY, processes, file watching, paths | allowed |
-| `crates/codec` | `tidepool-codec` | JSON(C), TOML, XML, plist, YAML subset, CSV, INI, DEFLATE, ZIP, PNG, QOI | deny |
-| `crates/text` | `tidepool-text` | Rope, positions (UTF-16 too), selections, transactions, undo tree, encodings, atomic save | deny |
-| `crates/regex` | `tidepool-regex` | Linear-time regex | deny |
-| `crates/gfx` | `tidepool-gfx` | CPU rasterizer, backdrop cache, damage | deny |
-| `crates/font` | `tidepool-font` | TrueType, rasterizer, glyph atlas, text layout | deny |
-| `crates/markdown` | `tidepool-markdown` | CommonMark + GFM parser | deny |
-| `crates/rpc` | `tidepool-rpc` | JSON-RPC transport; LSP, DAP and TAP messages | deny |
-| `crates/toolchain` | `tidepool-toolchain` | Managed tools: descriptors, detection, installs, downloads, processes, sessions, secrets | deny |
-| `crates/syntax` | `tidepool-syntax` | Lexers (Rust, Markdown, TOML), language packs, brackets, indent | deny |
-| `crates/term` | `tidepool-term` | VT parser and terminal grid | deny |
-| `crates/workspace` | `tidepool-workspace` | Folders, trust, settings, files, watching, search, buffers, session | deny |
-| `crates/ui` | `tidepool-ui` | Widget tree, layout, focus, theme (jabbott.dev), draw lists, accessibility tree | deny |
-| `crates/lang` | `tidepool-lang` | Language sessions, LSP features, cargo tasks, Markdown services, DAP | deny |
-| `crates/vcs` | `tidepool-vcs` | git over the managed CLI | deny |
-| `crates/agent` | `tidepool-agent` | Agent host, TAP, context and consent, predictive text | deny |
-| `crates/mobile` | `tidepool-mobile` | Android and iOS build, sign, verify, devices | deny |
-| `crates/editor` | `tidepool-editor` | Editor view, modal keymaps and vim mode, all panels | deny |
-| `crates/gui` | `tidepool-gui` | GUI frontend | deny |
-| `crates/tui` | `tidepool-tui` | Terminal frontend | deny |
-| `crates/app` | `tidepool` | The binary: main loop, wiring, startup, crash handling | deny |
-| `crates/testkit` | `tidepool-testkit` | Fake LSP server, fake tools, transcripts (dev-only) | deny |
+| `crates/core` | `cargobay-core` | Errors, logging, test harness, RNG, hashing (incl. SHA-256 for downloads), CLI, time, geometry, color, input types, paths | deny |
+| `crates/sys` | `cargobay-sys` | Hand-written raw FFI declarations (libc, X11, objc/AppKit, Win32, ConPTY) | allowed |
+| `crates/platform` | `cargobay-platform` | Windows, events, waker, present, clipboard, terminal raw mode, PTY, processes, file watching, paths | allowed |
+| `crates/codec` | `cargobay-codec` | JSON(C), TOML, XML, plist, YAML subset, CSV, INI, DEFLATE, ZIP, PNG, QOI | deny |
+| `crates/text` | `cargobay-text` | Rope, positions (UTF-16 too), selections, transactions, undo tree, encodings, atomic save | deny |
+| `crates/regex` | `cargobay-regex` | Linear-time regex | deny |
+| `crates/gfx` | `cargobay-gfx` | CPU rasterizer, backdrop cache, damage | deny |
+| `crates/font` | `cargobay-font` | TrueType, rasterizer, glyph atlas, text layout | deny |
+| `crates/markdown` | `cargobay-markdown` | CommonMark + GFM parser | deny |
+| `crates/rpc` | `cargobay-rpc` | JSON-RPC transport; LSP, DAP and CAP messages | deny |
+| `crates/toolchain` | `cargobay-toolchain` | Managed tools: descriptors, detection, installs, downloads, processes, sessions, secrets | deny |
+| `crates/syntax` | `cargobay-syntax` | Lexers (Rust, Markdown, TOML), language packs, brackets, indent | deny |
+| `crates/term` | `cargobay-term` | VT parser and terminal grid | deny |
+| `crates/workspace` | `cargobay-workspace` | Folders, trust, settings, files, watching, search, buffers, session | deny |
+| `crates/ui` | `cargobay-ui` | Widget tree, layout, focus, theme (jabbott.dev), draw lists, accessibility tree | deny |
+| `crates/lang` | `cargobay-lang` | Language sessions, LSP features, cargo tasks, Markdown services, DAP | deny |
+| `crates/vcs` | `cargobay-vcs` | git over the managed CLI | deny |
+| `crates/agent` | `cargobay-agent` | Agent host, CAP, context and consent, predictive text | deny |
+| `crates/mobile` | `cargobay-mobile` | Android and iOS build, sign, verify, devices | deny |
+| `crates/editor` | `cargobay-editor` | Editor view, modal keymaps and vim mode, all panels | deny |
+| `crates/gui` | `cargobay-gui` | GUI frontend | deny |
+| `crates/tui` | `cargobay-tui` | Terminal frontend | deny |
+| `crates/app` | `cargobay` | The binary: main loop, wiring, startup, crash handling | deny |
+| `crates/testkit` | `cargobay-testkit` | Fake LSP server, fake tools, transcripts (dev-only) | deny |
 | `xtask` | `xtask` | CI checks, golden frames, Unicode tables, fuzz smoke, the demo page's build, running the benchmarks, theme contrast; later packaging | deny |
-| `bench` | `tidepool-bench` | Own benchmark harness and suites | deny |
+| `bench` | `cargobay-bench` | Own benchmark harness and suites | deny |
 | `agents/` | (separate workspace, from M9.2) | Reference language agents: mock, local, Claude | deny |
 
 ## Commands
@@ -420,11 +421,11 @@ These exist now:
 | `cargo xtask golden [--bless <scene>...]` | Draws the golden scenes (`cargo test` of each drawing crate's `tests/golden.rs`) and compares each with `tests/golden/<scene>.qoi`, writing `actual` and `diff` images of a failing one to `target/golden/`; `--bless` writes the references of the scenes named, after their images were looked at. A step of `ci`, without `--bless` (ADR-0044, `docs/04-quality.md` → "Golden frames") |
 | `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the pinned Unicode data, or with `--check` verifies them (ADR-0018) |
 | `cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]` | Runs each fuzz target (or `T`) with mutated inputs for `N` seconds, 60 by default; fails on a panic, a hang, over-allocation or a process that died, and prints the replay command for a death (ADR-0027, `docs/04-quality.md` → "Fuzz smoke") |
-| `cargo xtask bench [FILTER] [--save --machine NAME]` | Builds `tidepool-bench` in the release profile and runs the suites whose names contain `FILTER`, reporting each median and p95 against `bench/baseline.json` where that was recorded on a machine like this one; a median more than 10% slower is marked, and never fails the run. `--save` writes the measured suites into the baseline, naming the machine. Not a step of `ci` (ADR-0035) |
-| `cargo xtask site [--out DIR]` | Builds the demo page into `target/site`, or a new, empty or earlier `DIR`: runs the gate and the `tidepool-codec` and `tidepool-text` examples, and fills `site/`, starting only `cargo` and with no network. `pages.yml` publishes it at https://jabbott.dev/Tidepool/ after CI passes on `main` (ADR-0030) |
+| `cargo xtask bench [FILTER] [--save --machine NAME]` | Builds `cargobay-bench` in the release profile and runs the suites whose names contain `FILTER`, reporting each median and p95 against `bench/baseline.json` where that was recorded on a machine like this one; a median more than 10% slower is marked, and never fails the run. `--save` writes the measured suites into the baseline, naming the machine. Not a step of `ci` (ADR-0035) |
+| `cargo xtask site [--out DIR]` | Builds the demo page into `target/site`, or a new, empty or earlier `DIR`: runs the gate and the `cargobay-codec` and `cargobay-text` examples, and fills `site/`, starting only `cargo` and with no network. `pages.yml` publishes it at https://jabbott.dev/Cargobay/ after CI passes on `main` (ADR-0030) |
 | `cargo xtask --help` | Lists the commands |
 | `sh scripts/check-deps.sh` | The narrower dependency check the Claude Code hook falls back to when `xtask` cannot be built |
-| `cargo tp` | Builds and runs the `tidepool` binary, which opens a window on Linux and shows the shell until it is closed (M2.6, M3.4); `cargo tp -- --print-startup-time` also prints the time from the start of `main` to its first frame (ADR-0045) |
+| `cargo cb` | Builds and runs the `cargobay` binary, which opens a window on Linux and shows the shell until it is closed (M2.6, M3.4); `cargo cb -- --print-startup-time` also prints the time from the start of `main` to its first frame (ADR-0045) |
 
 Planned. Until its task lands, each exits 1 with "not yet implemented":
 
@@ -433,7 +434,7 @@ Planned. Until its task lands, each exits 1 with "not yet implemented":
 | `cargo xtask tools` | M5.1 |
 | `cargo xtask package <os>` | M11.6, M12.4, M14.4 |
 
-`cargo tp -- --tui` starts the terminal UI from M7.1; until then the binary
+`cargo cb -- --tui` starts the terminal UI from M7.1; until then the binary
 refuses every argument but `--print-startup-time` (a `--` only ends the
 options), and exits 2.
 
@@ -448,7 +449,7 @@ secrets or opens a socket (`docs/04-quality.md`).
 - **Errors:** each crate has its own error enum implementing `Display` and
   `std::error::Error`. No `unwrap()` in library code; `expect("why")` only
   for real invariants.
-- **Logging:** `tidepool_core::log` macros; `print!`/`eprint!` are denied in
+- **Logging:** `cargobay_core::log` macros; `print!`/`eprint!` are denied in
   library crates. Log command lines through the redacting helper.
 - **Parsers:** every parser takes `Limits`, never panics on input, and has a
   fuzz target: a test in its crate's `tests/fuzz.rs`, seeds in
@@ -456,7 +457,7 @@ secrets or opens a socket (`docs/04-quality.md`).
 - **Text positions** are byte offsets; lines end at LF, CR LF or a lone CR;
   a bad position is an error, never a panic (ADR-0019). Every buffer edit
   goes through its `History` (ADR-0020).
-- **UI:** widgets use theme tokens (`tidepool_ui::theme`, ADR-0047),
+- **UI:** widgets use theme tokens (`cargobay_ui::theme`, ADR-0047),
   never literal colors; chrome labels are uppercase, user content never
   is.
 - **Docs:** every `pub` item has a doc comment.
@@ -477,7 +478,7 @@ secrets or opens a socket (`docs/04-quality.md`).
   what a crate has built updates its README.
 - **Tests:** unit tests beside the code; integration tests in each crate's
   `tests/`; goldens in `tests/golden/`; real-tool tests gated by
-  `TIDEPOOL_IT_*` and printing `SKIPPED: <reason>` otherwise. Committed
+  `CARGOBAY_IT_*` and printing `SKIPPED: <reason>` otherwise. Committed
   test data never carries a name the checks read as real (`Cargo.toml`,
   `.rs`; `docs/04-quality.md` → "Files searched").
 

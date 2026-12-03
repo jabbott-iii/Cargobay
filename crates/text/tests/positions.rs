@@ -34,13 +34,13 @@
 //! debug build: each conversion there scans a leaf of up to 4 KiB. The
 //! tiny-shape unit test `pos::tests::every_conversion_round_trips` checks
 //! every position of 2,000 ropes. The oracle works every fact out from the
-//! definitions in `tidepool_text::pos` with `str` methods only.
+//! definitions in `cargobay_text::pos` with `str` methods only.
 
 use std::fmt::Debug;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check;
-use tidepool_text::{LineBreak, LineCol, LineSpan, Rope, RopeBuilder, TextError, Unit};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check;
+use cargobay_text::{LineBreak, LineCol, LineSpan, Rope, RopeBuilder, TextError, Unit};
 
 const UNITS: [Unit; 3] = [Unit::Byte, Unit::Utf16, Unit::Char];
 

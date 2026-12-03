@@ -19,27 +19,27 @@
 //! models, with control characters escaped as `xtask` escapes its messages.
 //!
 //! Ported from nadir xtask `site/page.rs`, without its scenes, recordings
-//! and download. Adapted for Tidepool (ADR-0030): the gate's run and the
+//! and download. Adapted for Cargobay (ADR-0030): the gate's run and the
 //! two examples' output in their place; the commit's facts, given by the
 //! workflow or read from `.git`, or unknown; the structured data of a page
-//! about Tidepool's source; and the names and classes of Tidepool's
-//! template (`tp-…`).
+//! about Cargobay's source; and the names and classes of Cargobay's
+//! template (`cb-…`).
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use tidepool_codec::json::{self, Number, Value};
+use cargobay_codec::json::{self, Number, Value};
 
 use crate::features::{Feature, Status};
 use crate::walk;
 
 /// The page's address, which its metadata gives every file it names under.
-pub(crate) const PAGE_URL: &str = "https://jabbott.dev/Tidepool/";
+pub(crate) const PAGE_URL: &str = "https://jabbott.dev/Cargobay/";
 
 /// The repository's web address, with no `/` at the end.
-pub(crate) const REPOSITORY: &str = "https://github.com/jabbott-iii/Tidepool";
+pub(crate) const REPOSITORY: &str = "https://github.com/jabbott-iii/Cargobay";
 
 /// jabbott.dev's own nodes in its structured data, which this page's refer
 /// to as that site's pages do.
@@ -47,14 +47,14 @@ const SITE_ID: &str = "https://jabbott.dev/#website";
 const PERSON_ID: &str = "https://jabbott.dev/#person";
 
 /// The page's title, as `<title>` gives it before the site's name.
-const TITLE: &str = "Tidepool IDE demo";
+const TITLE: &str = "Cargobay IDE demo";
 
 /// What the page is, as its `<meta name="description">` says it.
-const DESCRIPTION: &str = "Tidepool, a zero-dependency IDE written in Rust with no third-party \
+const DESCRIPTION: &str = "Cargobay, a zero-dependency IDE written in Rust with no third-party \
                            crates: its gate and its libraries run on each commit, its \
                            architecture, and every feature with how far it has come.";
 
-/// What Tidepool is, in the structured data.
+/// What Cargobay is, in the structured data.
 const SOFTWARE: &str = "A zero-dependency IDE written in Rust from the ground up, with no \
                         third-party crates: its own OS bindings, rasterizer, font renderer, UI \
                         toolkit, text engine, parsers, protocols and terminal emulator.";
@@ -62,7 +62,7 @@ const SOFTWARE: &str = "A zero-dependency IDE written in Rust from the ground up
 /// Where the facts of the commit the page was built from came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
-    /// The workflow gave them, in the `TIDEPOOL_SITE_*` variables.
+    /// The workflow gave them, in the `CARGOBAY_SITE_*` variables.
     Live {
         /// The full commit ID, 40 lowercase hex digits.
         commit: String,
@@ -181,9 +181,9 @@ pub(crate) struct Milestone {
 pub(crate) struct Page<'a> {
     pub(crate) build: &'a Build,
     pub(crate) gate: &'a GateRun,
-    /// What `tidepool-codec`'s example `formats` printed.
+    /// What `cargobay-codec`'s example `formats` printed.
     pub(crate) formats: &'a str,
-    /// What `tidepool-text`'s example `editing` printed.
+    /// What `cargobay-text`'s example `editing` printed.
     pub(crate) editing: &'a str,
     pub(crate) milestones: &'a [Milestone],
     /// The roadmap's ticked tasks, and all of them.
@@ -420,7 +420,7 @@ fn latest_change(build: &Build) -> String {
             "Latest change: a commit with no subject".to_string()
         }
         Source::Live { subject, .. } => format!(
-            "Latest change: <span class=\"tp-mono\">{}</span>",
+            "Latest change: <span class=\"cb-mono\">{}</span>",
             escape(subject)
         ),
         Source::Local { commit: Some(_) } => "A local build of the working tree at HEAD; it may \
@@ -432,7 +432,7 @@ fn latest_change(build: &Build) -> String {
                                            commit date or subject."
             .to_string(),
     };
-    format!("        <p class=\"side-panel__text tp-subject\">{text}</p>")
+    format!("        <p class=\"side-panel__text cb-subject\">{text}</p>")
 }
 
 /// The roadmap's count and the commit, as a sentence of `llms.txt`: with
@@ -484,7 +484,7 @@ fn gate_line(page: &Page) -> String {
 }
 
 /// The page's structured data: one JSON-LD graph of the page, its
-/// breadcrumbs and Tidepool's source. Its site and author are
+/// breadcrumbs and Cargobay's source. Its site and author are
 /// jabbott.dev's nodes, by their `@id`, with what this page's metadata
 /// says of them.
 fn structured_data(page: &Page) -> String {
@@ -524,7 +524,7 @@ fn structured_data(page: &Page) -> String {
     let mut software = vec![
         ("@type", text("SoftwareSourceCode")),
         ("@id", text(&id("software"))),
-        ("name", text("Tidepool")),
+        ("name", text("Cargobay")),
         ("description", text(SOFTWARE)),
         ("url", text(PAGE_URL)),
         ("codeRepository", text(REPOSITORY)),
@@ -569,7 +569,7 @@ fn structured_data(page: &Page) -> String {
                 Value::Array(vec![
                     crumb(1, "Home", "https://jabbott.dev/"),
                     crumb(2, "Deployments", "https://jabbott.dev/deployments/"),
-                    crumb(3, "Tidepool", PAGE_URL),
+                    crumb(3, "Cargobay", PAGE_URL),
                 ]),
             ),
         ]),
@@ -653,10 +653,10 @@ fn milestones(milestones: &[Milestone]) -> String {
             .unwrap_or(100);
         let _ = writeln!(
             html,
-            "          <li class=\"tp-milestone\" data-state=\"{state}\"><span \
-             class=\"tp-milestone__id\">{}</span><span class=\"tp-milestone__name\">{}\
-             </span><span class=\"tp-milestone__count\">{}/{}</span><span \
-             class=\"tp-milestone__bar\" aria-hidden=\"true\"><span style=\"width: \
+            "          <li class=\"cb-milestone\" data-state=\"{state}\"><span \
+             class=\"cb-milestone__id\">{}</span><span class=\"cb-milestone__name\">{}\
+             </span><span class=\"cb-milestone__count\">{}/{}</span><span \
+             class=\"cb-milestone__bar\" aria-hidden=\"true\"><span style=\"width: \
              {percent}%\"></span></span></li>",
             escape(&milestone.id),
             escape(&milestone.title),
@@ -700,12 +700,12 @@ fn features(features: &[(Feature, Status)]) -> String {
             .collect();
         let _ = write!(
             html,
-            "        <article class=\"tp-feature panel\" data-status=\"{key}\">\n\
+            "        <article class=\"cb-feature panel\" data-status=\"{key}\">\n\
              \x20         <p class=\"kicker kicker--sm\">{area} <span class=\"kicker__sep\">//</span> \
-             <span class=\"tp-status tp-status--{key}\">{status}</span></p>\n\
-             \x20         <h3 class=\"tp-feature__name\">{name}</h3>\n\
-             \x20         <p class=\"tp-feature__summary\">{summary}</p>\n\
-             \x20         <ul class=\"tag-list tp-feature__tasks\" aria-label=\"Roadmap tasks\">{tasks}</ul>\n\
+             <span class=\"cb-status cb-status--{key}\">{status}</span></p>\n\
+             \x20         <h3 class=\"cb-feature__name\">{name}</h3>\n\
+             \x20         <p class=\"cb-feature__summary\">{summary}</p>\n\
+             \x20         <ul class=\"tag-list cb-feature__tasks\" aria-label=\"Roadmap tasks\">{tasks}</ul>\n\
              \x20       </article>\n",
             area = escape(&feature.area),
             status = status.name(),
@@ -821,8 +821,8 @@ fn trim_line_end(mut html: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_codec::Limits;
-    use tidepool_codec::json::Dialect;
+    use cargobay_codec::Limits;
+    use cargobay_codec::json::Dialect;
 
     use super::*;
 
@@ -959,11 +959,11 @@ mod tests {
             // The runs become tab panels only when the script shows the tabs.
             assert!(!html.contains("role=\"tabpanel\""));
             for expected in [
-                "<a class=\"tp-mono\" href=\"https://github.com/jabbott-iii/Tidepool/commit/\
+                "<a class=\"cb-mono\" href=\"https://github.com/jabbott-iii/Cargobay/commit/\
                  0123456789abcdef0123456789abcdef01234567\">0123456</a>",
                 "Live build <span class=\"kicker__sep\">//</span>",
-                "<p class=\"side-panel__text tp-subject\">Latest change: <span \
-                 class=\"tp-mono\">site: the demo page &lt;M0.14&gt; &amp; its \
+                "<p class=\"side-panel__text cb-subject\">Latest change: <span \
+                 class=\"cb-mono\">site: the demo page &lt;M0.14&gt; &amp; its \
                  &quot;gate&quot;</span></p>",
                 "<dd>19 of 23 tasks</dd>",
                 "<dd>None</dd>",
@@ -983,15 +983,15 @@ mod tests {
                 "--example formats\n== JSONC → JSON ==\njson │ {&quot;a&quot;:&quot;&lt;b&gt;\
                  &quot;}\n\tcafé 🌊</pre>",
                 "--example editing\ntext  &quot;a\\r\\nb&quot;\n👩\u{200d}💻 \\u{1b}[31mred</pre>",
-                "tidepool.css?v=0123456",
-                "tidepool.js?v=0123456",
+                "cargobay.css?v=0123456",
+                "cargobay.js?v=0123456",
                 "data-state=\"active\"",
                 "style=\"width: 66%\"",
-                "<span class=\"tp-milestone__name\">Text engine &amp; formats (headless)</span>",
+                "<span class=\"cb-milestone__name\">Text engine &amp; formats (headless)</span>",
                 "Reads &quot;things&quot; &lt;fast&gt;.",
-                "<span class=\"tp-status tp-status--planned\">Planned</span>",
-                "<span class=\"tp-status tp-status--shipped\">Shipped</span>",
-                "<ul class=\"tag-list tp-feature__tasks\" aria-label=\"Roadmap tasks\"><li \
+                "<span class=\"cb-status cb-status--planned\">Planned</span>",
+                "<span class=\"cb-status cb-status--shipped\">Shipped</span>",
+                "<ul class=\"tag-list cb-feature__tasks\" aria-label=\"Roadmap tasks\"><li \
                  class=\"tag\">M4.4</li><li class=\"tag\">M4.5</li></ul>",
                 "data-status-filter=\"shipped\" aria-pressed=\"false\">Shipped <span \
                  class=\"chip__count\">1</span>",
@@ -1027,12 +1027,12 @@ mod tests {
             |page| {
                 let html = render(include_str!("../../../site/index.html"), page).unwrap();
                 for expected in [
-                    "Local build <span class=\"kicker__sep\">//</span> <a class=\"tp-mono\" \
-                     href=\"https://github.com/jabbott-iii/Tidepool/commit/\
+                    "Local build <span class=\"kicker__sep\">//</span> <a class=\"cb-mono\" \
+                     href=\"https://github.com/jabbott-iii/Cargobay/commit/\
                      0123456789abcdef0123456789abcdef01234567\">0123456</a>",
                     "<dd>Not given</dd>",
                     // What the page shows is the working tree's, not HEAD's.
-                    "<p class=\"side-panel__text tp-subject\">A local build of the working tree \
+                    "<p class=\"side-panel__text cb-subject\">A local build of the working tree \
                      at HEAD; it may hold changes HEAD does not. It was given no commit date or \
                      subject.</p>",
                     "Run on Linux x86_64 by a local build of the working tree, with Rust 1.99.0.",
@@ -1060,9 +1060,9 @@ mod tests {
             let html = render(include_str!("../../../site/index.html"), page).unwrap();
             assert!(!html.contains("{{"));
             for expected in [
-                "Local build <span class=\"kicker__sep\">//</span> <a class=\"tp-mono\" \
-                 href=\"https://github.com/jabbott-iii/Tidepool\">unknown</a>",
-                "<p class=\"side-panel__text tp-subject\">A local build of the working tree; its \
+                "Local build <span class=\"kicker__sep\">//</span> <a class=\"cb-mono\" \
+                 href=\"https://github.com/jabbott-iii/Cargobay\">unknown</a>",
+                "<p class=\"side-panel__text cb-subject\">A local build of the working tree; its \
                  HEAD could not be read from <code>.git</code>. It was given no commit date or \
                  subject.</p>",
                 "Run on Linux x86_64 by a local build of the working tree, with Rust 1.99.0.",
@@ -1096,13 +1096,13 @@ mod tests {
                 let html = render(include_str!("../../../site/index.html"), page).unwrap();
                 assert!(
                     html.contains(
-                        "<p class=\"side-panel__text tp-subject\">Latest change: a commit with \
+                        "<p class=\"side-panel__text cb-subject\">Latest change: a commit with \
                          no subject</p>"
                     ),
                     "{subject:?}"
                 );
                 assert!(
-                    !html.contains("<span class=\"tp-mono\"></span>"),
+                    !html.contains("<span class=\"cb-mono\"></span>"),
                     "{subject:?}"
                 );
                 let text = render_text(include_str!("../../../site/llms.txt"), page).unwrap();
@@ -1145,7 +1145,7 @@ mod tests {
     }
 
     #[test]
-    fn the_structured_data_is_json_ld_of_the_page_and_tidepool_s_source() {
+    fn the_structured_data_is_json_ld_of_the_page_and_cargobay_s_source() {
         with_page(live(), |page| {
             let html = render(include_str!("../../../site/index.html"), page).unwrap();
             let (data, text) = data_of(&html);
@@ -1155,7 +1155,7 @@ mod tests {
 
             let referred = |value: &Value| string(value, "@id").to_string();
             let web_page = node(graph, "WebPage");
-            assert_eq!(string(web_page, "url"), "https://jabbott.dev/Tidepool/");
+            assert_eq!(string(web_page, "url"), "https://jabbott.dev/Cargobay/");
             assert_eq!(string(web_page, "name"), TITLE);
             assert_eq!(string(web_page, "description"), DESCRIPTION);
             assert_eq!(string(web_page, "dateModified"), "2026-11-08");
@@ -1169,7 +1169,7 @@ mod tests {
             );
             assert_eq!(
                 web_page.get("about").map(referred).as_deref(),
-                Some("https://jabbott.dev/Tidepool/#software")
+                Some("https://jabbott.dev/Cargobay/#software")
             );
 
             let crumbs = node(graph, "BreadcrumbList")
@@ -1177,18 +1177,18 @@ mod tests {
                 .and_then(Value::as_array)
                 .unwrap();
             let names: Vec<&str> = crumbs.iter().map(|crumb| string(crumb, "name")).collect();
-            assert_eq!(names, ["Home", "Deployments", "Tidepool"]);
+            assert_eq!(names, ["Home", "Deployments", "Cargobay"]);
             assert_eq!(crumbs[2].get("position").and_then(Value::as_i64), Some(3));
 
             let software = node(graph, "SoftwareSourceCode");
             assert_eq!(
                 string(software, "@id"),
-                "https://jabbott.dev/Tidepool/#software"
+                "https://jabbott.dev/Cargobay/#software"
             );
-            assert_eq!(string(software, "name"), "Tidepool");
+            assert_eq!(string(software, "name"), "Cargobay");
             assert_eq!(
                 string(software, "codeRepository"),
-                "https://github.com/jabbott-iii/Tidepool"
+                "https://github.com/jabbott-iii/Cargobay"
             );
             assert_eq!(string(software, "programmingLanguage"), "Rust");
             assert_eq!(
@@ -1242,7 +1242,7 @@ mod tests {
             assert!(!text.contains("{{"), "a placeholder is left");
             assert!(!text.contains("&amp;") && !text.contains("&lt;"), "{text}");
             for expected in [
-                "# Tidepool\n\n> Tidepool is a zero-dependency IDE",
+                "# Cargobay\n\n> Cargobay is a zero-dependency IDE",
                 "run on each commit of `main` that passes CI",
                 "and does nothing else yet. 19 of 23 roadmap tasks done at commit 0123456 of \
                  2026-11-08 (site: the demo page <M0.14> & its \"gate\").\n",
@@ -1254,7 +1254,7 @@ mod tests {
                 "not yet implemented: tools, theme\n```",
                 "```\n== JSONC → JSON ==\njson │ {\"a\":\"<b>\"}\n\tcafé 🌊\n```",
                 "```\ntext  \"a\\r\\nb\"\n👩\u{200d}💻 \\u{1b}[31mred\n```",
-                "https://github.com/jabbott-iii/Tidepool/blob/0123456789abcdef0123456789abcdef01234567/\
+                "https://github.com/jabbott-iii/Cargobay/blob/0123456789abcdef0123456789abcdef01234567/\
                  diagrams/c4-architecture.md",
                 "1 shipped, 0 in progress and 1 planned.",
                 "### Shipped\n\n- The rope (Text): Reads \"things\" <fast>. Roadmap tasks: M1.1.\n\n\
@@ -1262,7 +1262,7 @@ mod tests {
                  M4.5.\n\n## Roadmap",
                 "- M0, Foundation and guardrails: 13 of 14 tasks done\n- M1, Text engine & formats \
                  (headless): 6 of 9 tasks done",
-                "https://github.com/jabbott-iii/Tidepool/blob/0123456789abcdef0123456789abcdef01234567/\
+                "https://github.com/jabbott-iii/Cargobay/blob/0123456789abcdef0123456789abcdef01234567/\
                  docs/roadmap.md",
             ] {
                 assert!(text.contains(expected), "missing {expected:?} in\n{text}");

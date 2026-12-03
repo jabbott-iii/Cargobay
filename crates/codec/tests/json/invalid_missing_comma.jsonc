@@ -1,5 +1,5 @@
 {
   // The comma after "theme" was deleted by accident.
-  "theme": "tidepool-dark"
+  "theme": "cargobay-dark"
   "keymap": "vim"
 }

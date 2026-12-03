@@ -14,18 +14,18 @@
   limitations under the License.
 -->
 <!--
-  Tidepool's banner for the README, in jabbott.dev's look (ADR-0004): the
-  backdrop's glows, stars and grid from tidepool-gfx's
+  Cargobay's banner for the README, in jabbott.dev's look (ADR-0004): the
+  backdrop's glows, stars and grid from cargobay-gfx's
   `Backdrop::jabbott_dev`, and its circuits and synapses from
   `crates/gfx/src/backdrop/jabbott_dev.rs`; colors from
-  `themes/tidepool-dark.toml`; the brand mark and type as the title strip
+  `themes/cargobay-dark.toml`; the brand mark and type as the title strip
   draws them. The lettering is Saira (SIL OFL 1.1), outlined from
   `assets/fonts/saira/` so that it shows where web fonts don't load, as in
   a README's images. The `<path id>`s in `<defs>` are its glyphs.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="title desc">
-<title id="title">Tidepool</title>
-<desc id="desc">Tidepool, a zero-dependency IDE written in Rust, from the OS bindings to the pixels, with no third-party crates and its own UI toolkit, under the Apache-2.0 license.</desc>
+<title id="title">Cargobay</title>
+<desc id="desc">Cargobay, a zero-dependency IDE written in Rust, from the OS bindings to the pixels, with no third-party crates and its own UI toolkit, under the Apache-2.0 license.</desc>
 <defs>
 <path id="r117" d="M358 -8Q278 -8 225.5 0.5Q173 9 143 31Q113 53 98.5 92.5Q84 132 80 193.5Q76 255 76 344Q76 433 80 494.5Q84 556 98.5 595.5Q113 635 143 657Q173 679 225.5 687.5Q278 696 358 696Q438 696 490.5 687.5Q543 679 573.5 657Q604 635 618 595.5Q632 556 636 494.5Q640 433 640 344Q640 255 636 193.5Q632 132 618 92.5Q604 53 573.5 31Q543 9 490.5 0.5Q438 -8 358 -8ZM358 66Q413 66 449 69Q485 72 506.5 85.5Q528 99 538 128.5Q548 158 551 210Q554 262 554 344Q554 426 551 478Q548 530 538 559.5Q528 589 506.5 602.5Q485 616 449 619Q413 622 358 622Q303 622 267 619Q231 616 210 602.5Q189 589 178.5 559.5Q168 530 165 478Q162 426 162 344Q162 262 165 210Q168 158 178.5 128.5Q189 99 210 85.5Q231 72 267 69Q303 66 358 66Z"/>
 <path id="r152" d="M100 0L100 688L416 688Q481 688 519 672Q557 656 576 627.5Q595 599 601 561.5Q607 524 607 481Q607 444 600.5 404.5Q594 365 571.5 333Q549 301 501 286L617 0L525 0L417 274Q409 273 391 273L186 273L186 0ZM186 348L379 348Q445 348 475 362.5Q505 377 513 407Q521 437 521 481Q521 525 514 555Q507 585 478.5 599.5Q450 614 386 614L186 614Z"/>
@@ -51,9 +51,11 @@
 <path id="r643" d="M64 0L64 98L159 98L159 0Z"/>
 <path id="r644" d="M43 -120L43 -81Q79 -81 90 -68.5Q101 -56 101 -17L101 0L64 0L64 98L159 98L159 16Q159 -39 150.5 -68.5Q142 -98 117 -109Q92 -120 43 -120Z"/>
 <path id="s1" d="M15 0L248 688L438 688L671 0L526 0L475 152L206 152L157 0ZM242 267L438 267L343 559L337 559Z"/>
+<path id="s29" d="M82 0L82 688L418 688Q519 688 565 643.5Q611 599 611 515Q611 444 582 405Q553 366 492 353L492 349Q561 335 589 295.5Q617 256 617 182Q617 128 599 87Q581 46 538 23Q495 0 419 0ZM224 404L367 404Q424 404 446.5 422Q469 440 469 487Q469 522 460.5 540.5Q452 559 430.5 566Q409 573 367 573L224 573ZM224 114L372 114Q433 114 454 132Q475 150 475 203Q475 255 453.5 273.5Q432 292 372 292L224 292Z"/>
 <path id="s30" d="M349 -8Q255 -8 197.5 8Q140 24 111 63.5Q82 103 72 171Q62 239 62 344Q62 449 72 517Q82 585 111 624.5Q140 664 197.5 680Q255 696 349 696Q392 696 440 691Q488 686 519 679L519 570Q479 575 443 577.5Q407 580 384 580Q321 580 284.5 573.5Q248 567 231 544Q214 521 209 473.5Q204 426 204 344Q204 262 209 214.5Q214 167 231 144Q248 121 284.5 114.5Q321 108 384 108Q417 108 456 110.5Q495 113 523 118L523 7Q490 0 440.5 -4Q391 -8 349 -8Z"/>
 <path id="s36" d="M82 0L82 688L316 688Q404 688 461 679Q518 670 550.5 647.5Q583 625 598 586Q613 547 616.5 487.5Q620 428 620 344Q620 260 616.5 200.5Q613 141 598 102Q583 63 550.5 40.5Q518 18 461 9Q404 0 316 0ZM224 116L308 116Q369 116 403.5 120.5Q438 125 454 145Q470 165 474 212Q478 259 478 344Q478 429 474 475.5Q470 522 454 542.5Q438 563 403.5 567.5Q369 572 308 572L224 572Z"/>
 <path id="s45" d="M82 0L82 688L552 688L552 572L224 572L224 405L505 405L505 289L224 289L224 116L552 116L552 0Z"/>
+<path id="s66" d="M364 -8Q270 -8 210.5 8Q151 24 119 63Q87 102 74.5 170.5Q62 239 62 344Q62 449 74.5 517.5Q87 586 119.5 625Q152 664 211.5 680Q271 696 364 696Q414 696 477.5 690Q541 684 592 674L592 565Q540 572 492.5 576Q445 580 419 580Q348 580 305.5 575.5Q263 571 240.5 549.5Q218 528 210.5 479.5Q203 431 203 344Q203 267 208.5 219.5Q214 172 231 147Q248 122 281 113.5Q314 105 369 105Q393 105 419 106Q445 107 461 109L461 279L346 279L346 391L595 391L595 14Q560 7 519 2.5Q478 -2 437.5 -5Q397 -8 364 -8Z"/>
 <path id="s73" d="M82 0L82 688L224 688L224 407L498 407L498 688L640 688L640 0L498 0L498 285L224 285L224 0Z"/>
 <path id="s77" d="M82 0L82 688L224 688L224 0Z"/>
 <path id="s96" d="M82 0L82 688L224 688L224 408L297 408L506 688L661 688L411 359L664 0L501 0L297 292L224 292L224 0Z"/>
@@ -115,8 +117,8 @@
 <path d="M241 91V65H267" fill="none" stroke="#5ccbcb" stroke-width="2"/>
 <path d="M1039 335V361H1013" fill="none" stroke="#5ccbcb" stroke-width="2"/>
 <g fill="#5ccbcb" transform="translate(486.7 108) scale(0.018 -0.018)"><use href="#s217" x="0"/><use href="#s45" x="931"/><use href="#s152" x="1858"/><use href="#s117" x="2854"/><use href="#s668" x="3881"/><use href="#s36" x="4570"/><use href="#s45" x="5573"/><use href="#s149" x="6500"/><use href="#s45" x="7467"/><use href="#s107" x="8394"/><use href="#s36" x="9437"/><use href="#s45" x="10440"/><use href="#s107" x="11367"/><use href="#s30" x="12410"/><use href="#s208" x="13301"/><use href="#s77" x="14797"/><use href="#s36" x="15423"/><use href="#s45" x="16426"/></g>
-<path d="M332.27 151.78h19.32l9.66 9.66v19.32l-9.66 9.66h-19.32l-9.66 -9.66v-19.32l9.66 -9.66z" fill="#5ccbcb"/>
-<g fill="#eef2f3" transform="translate(391.49 200) scale(0.084 -0.084)"><use href="#s169" x="0"/><use href="#s77" x="862"/><use href="#s36" x="1448"/><use href="#s45" x="2411"/><use href="#s149" x="3298"/><use href="#s117" x="4225"/><use href="#s117" x="5212"/><use href="#s98" x="6199"/></g>
+<path d="M313.49 151.78h19.32l9.66 9.66v19.32l-9.66 9.66h-19.32l-9.66 -9.66v-19.32l9.66 -9.66z" fill="#5ccbcb"/>
+<g fill="#eef2f3" transform="translate(372.71 200) scale(0.084 -0.084)"><use href="#s30" x="0"/><use href="#s1" x="851"/><use href="#s152" x="1817"/><use href="#s66" x="2773"/><use href="#s117" x="3722"/><use href="#s29" x="4709"/><use href="#s1" x="5664"/><use href="#s208" x="6560"/></g>
 <rect x="310" y="228" width="660" height="1" fill="#fff" fill-opacity="0.08"/>
 <rect x="310" y="228" width="660" height="1" fill="url(#rule-glow)"/>
 <g fill="#b3bdc1" transform="translate(373.67 268) scale(0.023 -0.023)"><use href="#r202" x="0"/><use href="#r429" x="987"/><use href="#r352" x="1354"/><use href="#r446" x="1608"/><use href="#r446" x="1966"/><use href="#r319" x="2319"/><use href="#r384" x="2878"/><use href="#r352" x="3712"/><use href="#r384" x="3966"/><use href="#r152" x="4800"/><use href="#r452" x="5481"/><use href="#r436" x="6080"/><use href="#r446" x="6574"/><use href="#r644" x="6932"/><use href="#r340" x="7390"/><use href="#r429" x="7762"/><use href="#r394" x="8124"/><use href="#r383" x="8701"/><use href="#r446" x="9818"/><use href="#r348" x="10176"/><use href="#r319" x="10775"/><use href="#r117" x="11569"/><use href="#r159" x="12286"/><use href="#r305" x="13149"/><use href="#r352" x="13739"/><use href="#r384" x="13993"/><use href="#r312" x="14592"/><use href="#r352" x="15182"/><use href="#r384" x="15436"/><use href="#r341" x="16035"/><use href="#r436" x="16625"/><use href="#r446" x="17359"/><use href="#r394" x="17712"/><use href="#r446" x="18524"/><use href="#r348" x="18882"/><use href="#r319" x="19481"/><use href="#r426" x="20275"/><use href="#r352" x="20865"/><use href="#r484" x="21119"/><use href="#r319" x="21624"/><use href="#r376" x="22183"/><use href="#r436" x="22437"/><use href="#r643" x="22936"/></g>

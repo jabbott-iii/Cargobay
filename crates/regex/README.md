@@ -1,11 +1,11 @@
-# tidepool-regex
+# cargobay-regex
 
 A regular-expression engine that runs in linear time for every pattern (a
 Pike VM). No backreferences or lookaround.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 search (`workspace` and `editor`), vim mode (`editor`) and the language
-packs' lexers (`syntax`) use it; it needs only `tidepool-core`.
+packs' lexers (`syntax`) use it; it needs only `cargobay-core`.
 
 Layer 1, OS behavior, formats and pure engines. It may use `core`, as its
 row of the dependency matrix in
@@ -35,7 +35,7 @@ Nothing to use yet: the engine lands in M4.8.
   [`docs/subsystems/text-and-formats.md`](../../docs/subsystems/text-and-formats.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0018
   (Unicode data; M4.8 asks to extend it).
-- API reference: `cargo doc -p tidepool-regex --open`
+- API reference: `cargo doc -p cargobay-regex --open`
 
 ## Rules
 
@@ -49,7 +49,7 @@ Nothing to use yet: the engine lands in M4.8.
 ## Checks
 
 ```bash
-cargo test -p tidepool-regex
+cargo test -p cargobay-regex
 ```
 
 `cargo xtask ci` runs the whole gate.

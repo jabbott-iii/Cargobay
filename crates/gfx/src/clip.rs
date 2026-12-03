@@ -14,7 +14,7 @@
 
 //! Clipping: [`intersect`] and the [`ClipStack`].
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! Every draw function takes a clip rect and touches only the pixels inside
 //! it and the framebuffer's bounds. A painter keeps a [`ClipStack`] as it
@@ -24,7 +24,7 @@
 //! Edges are computed in `i64`, where `x + width` never overflows, so a
 //! rect at `i32::MAX` or with a huge width clips like any other.
 
-use tidepool_core::geom::DeviceRect;
+use cargobay_core::geom::DeviceRect;
 
 /// The device space `gfx` draws in: from −2³⁰ to 2³⁰ − 1 on each axis.
 ///

@@ -33,7 +33,7 @@ servers, agents and tools.
   column), and what was expected.
 - **Every new parser:**
   1. has a fuzz target (ADR-0027): a test named after the target in its
-     crate's `tests/fuzz.rs`, built on `tidepool_core::testing::fuzz`,
+     crate's `tests/fuzz.rs`, built on `cargobay_core::testing::fuzz`,
      running the parser with small `Limits`; seeds in
      `fuzz/corpus/<target>/`; and a row in `fuzz-smoke`'s `TARGETS`
      (`xtask/src/fuzz.rs`). Run it with
@@ -41,6 +41,6 @@ servers, agents and tools.
      "Fuzz smoke")
   2. has hand-made test vectors committed beside its tests
   3. documents its supported subset in its subsystem doc
-- **Formats Tidepool writes** (settings, keymaps, themes, packs,
+- **Formats Cargobay writes** (settings, keymaps, themes, packs,
   descriptors, session files) carry a version. A change bumps it and needs a
   migration or a clear "not supported" error, plus a fixture test.

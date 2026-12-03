@@ -20,10 +20,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use tidepool_text::{Cursor, Rope, Selection};
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::folder::Folder;
-use tidepool_workspace::session::{
+use cargobay_text::{Cursor, Rope, Selection};
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::folder::Folder;
+use cargobay_workspace::session::{
     self, Axis, EditorState, Group, Layout, MAX_CURSORS, MAX_DEPTH, MAX_GROUPS, Pane, Scroll,
     Session, Split,
 };
@@ -35,7 +35,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("tidepool-workspace-session")
+            .join("cargobay-workspace-session")
             .join(format!("{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("work")).expect("make the work folder");
@@ -207,20 +207,20 @@ fn a_session_that_names_another_folder_is_not_used() {
 /// The module documentation's example, as written there, reads.
 #[test]
 fn the_documented_example_reads() {
-    let text = r#"# The editors a folder had open (ADR-0068). Tidepool writes this file.
+    let text = r#"# The editors a folder had open (ADR-0068). Cargobay writes this file.
 version = 1
-folder = "/home/me/src/tidepool"
+folder = "/home/me/src/cargobay"
 active_group = 1
 layout = { split = "row", panes = [
     { weight = 1.0, layout = { active = 0, editors = [
-        { path = "/home/me/src/tidepool/README.md", primary = 0,
+        { path = "/home/me/src/cargobay/README.md", primary = 0,
           cursors = [[0, 0]], scroll = { line = 0, row = 0, y = 0.0, x = 0.0 } },
     ] } },
     { weight = 1.0, layout = { active = 0, editors = [] } },
 ] }
 "#;
     let session = session::parse(text.as_bytes(), Path::new("example.toml")).unwrap();
-    assert_eq!(session.folder, Path::new("/home/me/src/tidepool"));
+    assert_eq!(session.folder, Path::new("/home/me/src/cargobay"));
     assert_eq!(session.groups().len(), 2);
     assert_eq!(session.active_group, 1);
 }

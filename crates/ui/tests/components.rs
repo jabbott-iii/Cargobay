@@ -25,25 +25,25 @@
 //! caps and looks. Each paints only theme tokens, its idle frames are
 //! `None`, and what it damages is its own.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_text::pos::grapheme;
-use tidepool_ui::a11y::Role;
-use tidepool_ui::draw::{Command, DrawList, PaintContext};
-use tidepool_ui::input::{ActionKind, Response};
-use tidepool_ui::layout::{Axis, Length, Style};
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::theme::{Theme, Token};
-use tidepool_ui::widgets::{
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_text::pos::grapheme;
+use cargobay_ui::a11y::Role;
+use cargobay_ui::draw::{Command, DrawList, PaintContext};
+use cargobay_ui::input::{ActionKind, Response};
+use cargobay_ui::layout::{Axis, Length, Style};
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::theme::{Theme, Token};
+use cargobay_ui::widgets::{
     self, Button, ButtonKind, Card, CodeBlock, CodeSpan, Collection, Control, DISABLED_OPACITY,
     FOCUS_WIDTH, MAX_CELL_BYTES, MAX_CODE_LINE_BYTES, MAX_CODE_LINES, MAX_CODE_SPANS,
     MAX_LANGUAGE_BYTES, MAX_TAB_LABEL_BYTES, MAX_TABS, Row, SPLITTER_STEP, SPLITTER_THICKNESS,
     Splitter, TAB_RULE, Tab, TabKind, TabStrip,
 };
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const WINDOW: Size = Size::new(400.0, 300.0);
@@ -626,7 +626,7 @@ fn tabs_that_do_not_fit_scroll_the_selected_tab_into_view() {
     let strip = Node {
         style: Style::column()
             .width(Length::Fixed(300.0))
-            .padding(tidepool_ui::layout::Insets::all(FOCUS_WIDTH)),
+            .padding(cargobay_ui::layout::Insets::all(FOCUS_WIDTH)),
         ..strip
     };
     let strip = tree.insert(tree.root(), strip).expect("a strip");
@@ -1323,7 +1323,7 @@ fn a_drag_to_a_position_that_is_not_finite_moves_nothing() {
     assert_eq!(tree.frame(WINDOW, &METRICS), None);
     assert_eq!(
         tree.style(split).map(|style| style.layout),
-        Some(tidepool_ui::layout::Layout::Split {
+        Some(cargobay_ui::layout::Layout::Split {
             axis: Axis::Horizontal,
             ratio: 0.25
         })
@@ -1510,7 +1510,7 @@ fn only_the_divider_between_the_panes_binds_its_split() {
     assert_eq!(tree.frame(WINDOW, &METRICS), None);
     assert_eq!(
         tree.style(split).map(|style| style.layout),
-        Some(tidepool_ui::layout::Layout::Split {
+        Some(cargobay_ui::layout::Layout::Split {
             axis: Axis::Horizontal,
             ratio: 0.3
         })

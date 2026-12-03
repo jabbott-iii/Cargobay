@@ -12,19 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-gui`.
+//! The error type for `cargobay-gui`.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 
 use std::fmt;
 
-use tidepool_font::FontError;
-use tidepool_gfx::GfxError;
-use tidepool_platform::surface::PixelsError;
+use cargobay_font::FontError;
+use cargobay_gfx::GfxError;
+use cargobay_platform::surface::PixelsError;
 
 use crate::icon::IconError;
 
-/// Errors produced by `tidepool-gui`: an error of a crate it draws or
+/// Errors produced by `cargobay-gui`: an error of a crate it draws or
 /// presents with, kept whole as its [source](std::error::Error::source),
 /// or an icon it refused.
 ///
@@ -33,7 +33,7 @@ use crate::icon::IconError;
 #[non_exhaustive]
 pub enum GuiError {
     /// The window could not be opened, waited on or presented to.
-    Platform(tidepool_platform::Error),
+    Platform(cargobay_platform::Error),
     /// A framebuffer, a glyph's mask, a tile or a layer could not be made.
     /// A backdrop that cannot be built is not an error: the window keeps
     /// its flat `bg`, and a warning is logged (M3.8, ADR-0059).
@@ -70,8 +70,8 @@ impl std::error::Error for GuiError {
     }
 }
 
-impl From<tidepool_platform::Error> for GuiError {
-    fn from(error: tidepool_platform::Error) -> Self {
+impl From<cargobay_platform::Error> for GuiError {
+    fn from(error: cargobay_platform::Error) -> Self {
         Self::Platform(error)
     }
 }
@@ -104,7 +104,7 @@ impl From<PixelsError> for GuiError {
 mod tests {
     use std::error::Error as _;
 
-    use tidepool_core::geom::DeviceSize;
+    use cargobay_core::geom::DeviceSize;
 
     use super::*;
 
@@ -123,7 +123,7 @@ mod tests {
         assert!(pixels.to_string().starts_with("presenting: "), "{pixels}");
         assert!(pixels.source().is_some());
 
-        let platform = GuiError::from(tidepool_platform::Error::Unsupported {
+        let platform = GuiError::from(cargobay_platform::Error::Unsupported {
             what: "window",
             os: "plan9",
         });

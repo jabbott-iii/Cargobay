@@ -35,11 +35,11 @@ so they can fill them in.
   (`text`, `platform`), `xtask`, `ci`, `site`, `docs`, or `bench`, or two areas joined by `;`, as in
   `M4.12 — platform: a file's device and inode; workspace: a save's answer tied to its file`
 - **Environments:** Linux, then macOS, then Windows (ADR-0015); within them, an X server for the
-  window tests (Xvfb, with `TIDEPOOL_IT_X11=1`), the reference machine for the budgets
+  window tests (Xvfb, with `CARGOBAY_IT_X11=1`), the reference machine for the budgets
   (`docs/00-overview.md`), the Android SDK, Xcode, a Mac, and devices for the mobile tasks, and the
   user for pushes and GitHub's settings
 - **Definition of done:** "Definition of done for a roadmap task" in `AGENTS.md`, and `cargo xtask
-  ci`, run on Linux as `TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci`
+  ci`, run on Linux as `CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci`
 - **Decision log:** `docs/decisions.md`, with `ADR-NNNN` IDs (`/record-decision`)
 - **Feature list:** `docs/features.jsonc`, kept in step with the roadmap by `cargo xtask features`
   (ADR-0030)

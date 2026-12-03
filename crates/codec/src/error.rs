@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-codec`.
+//! The error type for `cargobay-codec`.
 //!
-//! Ported from nadir-codec `error.rs`. Adapted for Tidepool: only the JSON,
+//! Ported from nadir-codec `error.rs`. Adapted for Cargobay: only the JSON,
 //! TOML and QOI variants exist so far (other formats add theirs with their
 //! roadmap tasks), and the JSON and TOML parse errors carry the byte offset
 //! as well as the line and column. TOML also has a variant of its own for an
@@ -25,7 +25,7 @@ use std::fmt;
 
 use crate::{json, qoi, toml};
 
-/// Errors produced by `tidepool-codec`.
+/// Errors produced by `cargobay-codec`.
 ///
 /// Non-exhaustive: each format adds its own variant when it arrives.
 #[derive(Clone, Debug, PartialEq, Eq)]

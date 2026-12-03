@@ -19,14 +19,14 @@
 //!
 //! What is built:
 //!
-//! - [`folder`]: a workspace root by its canonical path, its `.tidepool/`
-//!   folder, and its `.tidepoolignore`, `.gitignore` and
+//! - [`folder`]: a workspace root by its canonical path, its `.cargobay/`
+//!   folder, and its `.cargobayignore`, `.gitignore` and
 //!   `.git/info/exclude` files, read as Git reads them (M4.7, ADR-0067);
 //! - [`trust`]: the folders the user trusts (ADR-0014), in `trust.toml` in
 //!   the user data folder, each grant covering the folders under it
 //!   (M4.7);
 //! - [`settings`]: typed settings in layers (the defaults, the user's
-//!   `settings.toml`, a trusted folder's `.tidepool/settings.toml`), an
+//!   `settings.toml`, a trusted folder's `.cargobay/settings.toml`), an
 //!   invalid value falling back with a warning, and values written back
 //!   with the file's comments and unknown keys kept (M4.7);
 //! - [`buffers`]: open buffers keyed by canonical path, each a rope and

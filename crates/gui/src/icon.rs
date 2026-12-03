@@ -15,7 +15,7 @@
 //! [`Icon`]: a vector icon, the outline the [painter](crate::paint) fills
 //! for a `ui` icon command, and [`IconError`] (M3.5, ADR-0048).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! An icon is drawn in a square viewbox `side` units across, x growing
 //! right and y down from its top-left corner, as SVG's `viewBox="0 0 side
@@ -31,16 +31,16 @@
 //! other way, and differs from it only along the edges of overlaps, as
 //! there.
 //!
-//! No roadmap task builds Tidepool's icon set, `assets/icons`, yet: a
+//! No roadmap task builds Cargobay's icon set, `assets/icons`, yet: a
 //! caller makes its icons and registers them with
 //! [`Painter::set_icon`](crate::paint::Painter::set_icon).
 //!
-//! [`font::outline::rasterize`]: tidepool_font::outline::rasterize
+//! [`font::outline::rasterize`]: cargobay_font::outline::rasterize
 
 use std::fmt;
 
-use tidepool_font::Limits;
-use tidepool_font::outline::{self, Bitmap, Outline, OutlinePoint};
+use cargobay_font::Limits;
+use cargobay_font::outline::{self, Bitmap, Outline, OutlinePoint};
 
 use crate::GuiError;
 
@@ -71,8 +71,8 @@ impl Icon {
     /// at 0. No points and no ends is an icon that draws nothing.
     ///
     /// ```
-    /// use tidepool_font::outline::OutlinePoint;
-    /// use tidepool_gui::Icon;
+    /// use cargobay_font::outline::OutlinePoint;
+    /// use cargobay_gui::Icon;
     ///
     /// let on = |x, y| OutlinePoint { x, y, on_curve: true };
     /// // A ring: a square, and a square hole winding the other way.

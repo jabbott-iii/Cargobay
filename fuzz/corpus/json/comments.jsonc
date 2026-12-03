@@ -1,6 +1,6 @@
 // A settings file.
 {
-  /* the theme */ "theme": "tidepool-dark",
+  /* the theme */ "theme": "cargobay-dark",
   "rulers": [80, 100,], // trailing comma
   "nested": {"a": [], "b": {},},
 }

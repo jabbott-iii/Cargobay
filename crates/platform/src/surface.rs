@@ -15,7 +15,7 @@
 //! Showing pixels in a window: [`Window::present`], and [`Pixels`], the view
 //! of a frame it takes (ADR-0040).
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! A frame is BGRA8 rows: each pixel is four bytes, blue, green, red and
 //! alpha, premultiplied, as `gfx`'s framebuffer holds them (M2.3), and each
@@ -26,7 +26,7 @@
 
 use core::fmt;
 
-use tidepool_core::geom::{DeviceRect, DeviceSize};
+use cargobay_core::geom::{DeviceRect, DeviceSize};
 
 use crate::Error;
 use crate::window::Window;
@@ -56,8 +56,8 @@ impl<'a> Pixels<'a> {
     /// `stride` bytes apart. Bytes past the last row are left out.
     ///
     /// ```
-    /// use tidepool_core::geom::DeviceSize;
-    /// use tidepool_platform::surface::{Pixels, PixelsError};
+    /// use cargobay_core::geom::DeviceSize;
+    /// use cargobay_platform::surface::{Pixels, PixelsError};
     ///
     /// // Two by two pixels, with four bytes of padding after each row.
     /// let bytes = [0_u8; 24];
@@ -242,8 +242,8 @@ pub(crate) fn clip(rect: DeviceRect, view: DeviceSize, window: DeviceSize) -> Op
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::rng::Pcg32;
-    use tidepool_core::testing::check;
+    use cargobay_core::rng::Pcg32;
+    use cargobay_core::testing::check;
 
     use super::*;
 
@@ -420,7 +420,7 @@ mod tests {
                     // have been kept.
                     let overlaps = (0..view.width.min(window.width)).any(|x| {
                         (0..view.height.min(window.height))
-                            .any(|y| rect.contains(tidepool_core::geom::DevicePoint::new(x, y)))
+                            .any(|y| rect.contains(cargobay_core::geom::DevicePoint::new(x, y)))
                     });
                     return if overlaps {
                         Err("dropped a rect that overlaps".to_string())

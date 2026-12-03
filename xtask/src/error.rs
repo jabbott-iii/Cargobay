@@ -14,11 +14,11 @@
 
 //! The error type for `xtask`.
 //!
-//! Ported from nadir xtask `error.rs`. Adapted for Tidepool: errors for the
+//! Ported from nadir xtask `error.rs`. Adapted for Cargobay: errors for the
 //! dependency-matrix document and for commands that are not implemented
 //! yet. Nadir's file-writing variant, [`Error::Write`], is ported for `ucd`
 //! (roadmap M1.1); its fuzzing variants stay in Nadir until their roadmap
-//! task. [`Error::Env`] is for `site`'s `TIDEPOOL_SITE_*` variables
+//! task. [`Error::Env`] is for `site`'s `CARGOBAY_SITE_*` variables
 //! (roadmap M0.14).
 
 use std::fmt;
@@ -215,12 +215,12 @@ mod tests {
         assert!(write.source().is_some());
 
         let env = Error::Env {
-            variable: "TIDEPOOL_SITE_DATE",
+            variable: "CARGOBAY_SITE_DATE",
             problem: "is not a date written YYYY-MM-DD".to_string(),
         };
         assert_eq!(
             env.to_string(),
-            "`TIDEPOOL_SITE_DATE` is not a date written YYYY-MM-DD"
+            "`CARGOBAY_SITE_DATE` is not a date written YYYY-MM-DD"
         );
         assert!(env.source().is_none());
 

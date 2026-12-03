@@ -16,7 +16,7 @@
 //! rendered into a cache with a blurred copy for translucent panels:
 //! [`BackdropStyle`] and [`Backdrop`].
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! # Layers
 //!
@@ -187,8 +187,8 @@
 //! the edges, and rounds each pixel to nearest. The standard deviation is
 //! capped at 32,768 px, where the box sums still fit easily in `u64`.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{DeviceSize, Scale};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{DeviceSize, Scale};
 
 use crate::GfxError;
 use crate::clip::Edges;
@@ -277,7 +277,7 @@ pub struct Grid {
 /// What the backdrop is drawn from: every layer's geometry and colors.
 ///
 /// [`BackdropStyle::jabbott_dev`] gives the site's. The theme
-/// (`tidepool_ui::theme`, M3.2) does not carry a backdrop style, nor do the
+/// (`cargobay_ui::theme`, M3.2) does not carry a backdrop style, nor do the
 /// controls' component tokens (M3.6, ADR-0049), so `gui` draws
 /// `jabbott_dev()`, whose `bg`, and its drawings' colors, a test of `gui`
 /// holds to the theme's `bg`, `bronze` and `purple` (ADR-0057). Equality
@@ -840,7 +840,7 @@ impl Painter {
         let grid = &style.grid;
         let period = f64::from(grid.cell) * s;
         // `max-width: 640px` holds for a window at most that wide, in
-        // logical px as the rest of Tidepool converts them.
+        // logical px as the rest of Cargobay converts them.
         let opacity = if scale.to_logical(size).width <= style.narrow_width {
             f64::from(style.narrow_opacity)
         } else {

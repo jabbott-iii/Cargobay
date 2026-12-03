@@ -15,7 +15,7 @@
 //! Reading a keymap's two layers into a [`Keymap`], with its
 //! [`Problem`]s, as the [`keymap`](super) module documentation says.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! It reads in three passes. The first collects each layer's modes, so
 //! that `mode.enter.<mode>` can name a mode either layer has. The second
@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use tidepool_codec::toml::{Table, Value};
+use cargobay_codec::toml::{Table, Value};
 
 use super::{
     Action, Binding, FileError, Keymap, Layer, Limits, Mode, Place, Problem, Sequence, VERSION,

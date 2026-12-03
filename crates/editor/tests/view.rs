@@ -18,22 +18,22 @@
 //! long-line cut, a 10,000-line file scrolled to its end, points and byte
 //! offsets, bad selections, the accessibility tree, and idleness.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
-use tidepool_core::testing::check_sized;
-use tidepool_editor::EditorError;
-use tidepool_editor::view::{
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
+use cargobay_core::testing::check_sized;
+use cargobay_editor::EditorError;
+use cargobay_editor::view::{
     CURSOR_WIDTH, CUT_MARKER, EditorView, GUTTER_PADDING, MARKER, MAX_LINE_BYTES, ScrollPosition,
 };
-use tidepool_text::pos::grapheme;
-use tidepool_text::{Cursor, Rope, Selection, TextError};
-use tidepool_ui::draw::Command;
-use tidepool_ui::layout::Axis;
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{FOCUS_WIDTH, SCROLLBAR_THICKNESS, ScrollBar};
-use tidepool_ui::{Tree, UiError};
+use cargobay_text::pos::grapheme;
+use cargobay_text::{Cursor, Rope, Selection, TextError};
+use cargobay_ui::draw::Command;
+use cargobay_ui::layout::Axis;
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{FOCUS_WIDTH, SCROLLBAR_THICKNESS, ScrollBar};
+use cargobay_ui::{Tree, UiError};
 
 /// 7 units an advance and rows 21 high, so that every position is exact.
 const METRICS: FixedMetrics = FixedMetrics {
@@ -795,7 +795,7 @@ fn a_10000_line_file_scrolls_to_its_end_a_notch_at_a_time_in_bounded_frames() {
 }
 
 /// Text from pieces that try the clusters, markers and breaks.
-fn arbitrary(rng: &mut tidepool_core::rng::Pcg32, size: u32) -> (String, bool) {
+fn arbitrary(rng: &mut cargobay_core::rng::Pcg32, size: u32) -> (String, bool) {
     const PIECES: [&str; 14] = [
         "a",
         "b",

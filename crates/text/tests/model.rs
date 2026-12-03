@@ -22,10 +22,10 @@
 
 use std::fmt::Debug;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{check, check_sized};
-use tidepool_text::rope::{CharIndices, Chars, Chunks};
-use tidepool_text::{Rope, RopeBuilder, TextError, Unit};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{check, check_sized};
+use cargobay_text::rope::{CharIndices, Chars, Chunks};
+use cargobay_text::{Rope, RopeBuilder, TextError, Unit};
 
 // `Rope` and its iterators can be sent to and shared with workers.
 const _: fn() = || {

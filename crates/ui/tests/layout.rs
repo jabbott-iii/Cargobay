@@ -29,12 +29,12 @@
 //! 3. Known answers for each layout, length, alignment, padding, gap,
 //!    scrolling, scrolling into view and hiding.
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_ui::layout::{Align, Axis, Insets, Layout, Length, MAX_EXTENT, Style};
-use tidepool_ui::metrics::{FixedMetrics, TextMetrics};
-use tidepool_ui::{Node, NodeId, Tree, UiError, Widget};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_ui::layout::{Align, Axis, Insets, Layout, Length, MAX_EXTENT, Style};
+use cargobay_ui::metrics::{FixedMetrics, TextMetrics};
+use cargobay_ui::{Node, NodeId, Tree, UiError, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 

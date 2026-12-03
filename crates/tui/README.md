@@ -1,12 +1,12 @@
-# tidepool-tui
+# cargobay-tui
 
 The terminal frontend: it maps the same `ui` draw lists onto terminal cells,
 decodes keys and mouse input (the kitty protocol when offered), and restores
 the terminal on every exit path. It holds no feature logic.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-the `tidepool` binary connects it to `editor`, which it never depends on; it
-reaches the terminal through `tidepool-platform`.
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+the `cargobay` binary connects it to `editor`, which it never depends on; it
+reaches the terminal through `cargobay-platform`.
 
 Layer 4, views and frontends. It may use `core`, `platform` and `ui`, as its
 row of the dependency matrix in
@@ -36,7 +36,7 @@ Nothing to use yet: the renderer and the input decoder land in M7.1.
 - Design: [`docs/subsystems/frontends.md`](../../docs/subsystems/frontends.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0003 (the
   TUI follows the GUI).
-- API reference: `cargo doc -p tidepool-tui --open`
+- API reference: `cargo doc -p cargobay-tui --open`
 
 ## Rules
 
@@ -51,7 +51,7 @@ Nothing to use yet: the renderer and the input decoder land in M7.1.
 ## Checks
 
 ```bash
-cargo test -p tidepool-tui
+cargo test -p cargobay-tui
 ```
 
 `cargo xtask ci` runs the whole gate.

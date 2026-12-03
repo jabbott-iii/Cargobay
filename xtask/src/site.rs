@@ -13,7 +13,7 @@
 // limitations under the License.
 
 //! `cargo xtask site [--out DIR]`: builds the demo page that `pages.yml`
-//! publishes at <https://jabbott.dev/Tidepool/> (ADR-0030), into
+//! publishes at <https://jabbott.dev/Cargobay/> (ADR-0030), into
 //! `target/site` or `DIR`.
 //!
 //! 1. Checks `docs/features.jsonc` as `cargo xtask features` does.
@@ -26,12 +26,12 @@
 //! 3. Runs each of [`EXAMPLES`] with `cargo run --quiet` and keeps its
 //!    standard output, which must be UTF-8.
 //! 4. Fills `site/index.html` and `site/llms.txt` ([`page`]), and copies
-//!    `site/tidepool.css` and `site/tidepool.js` beside them.
+//!    `site/cargobay.css` and `site/cargobay.js` beside them.
 //!
 //! It fails, writing nothing, when the output directory is not new, empty
 //! or one an earlier run made, which it marks with [`MARK`], or holds a
 //! directory where it writes a file; when the
-//! `TIDEPOOL_SITE_*` variables are not all three or none, or one is not
+//! `CARGOBAY_SITE_*` variables are not all three or none, or one is not
 //! valid ([`given`]); when the features, a step of the gate or an example
 //! fail; or when a file of `site/` cannot be read or holds a placeholder
 //! the page has no value for. It checks the directory, the variables, the
@@ -45,9 +45,9 @@
 //! directory.
 //!
 //! Ported from nadir xtask `site.rs` (Nadir's ADR-0029), without its
-//! captures, encoding, download and packaging. Adapted for Tidepool: the
+//! captures, encoding, download and packaging. Adapted for Cargobay: the
 //! gate and the examples in their place; the commit's facts from the
-//! `TIDEPOOL_SITE_*` variables or `.git`, never from `git`; every file read
+//! `CARGOBAY_SITE_*` variables or `.git`, never from `git`; every file read
 //! as `crates` reads one ([`crates::read_file`]), so no symbolic link is
 //! followed; the output directory checked before anything runs, and
 //! written only once everything else has passed; and the mark read without
@@ -63,10 +63,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml;
-use tidepool_core::civil::DateTime;
-use tidepool_core::cli::Args;
+use cargobay_codec::Limits;
+use cargobay_codec::toml;
+use cargobay_core::civil::DateTime;
+use cargobay_core::cli::Args;
 
 use crate::check::{self, CI, Check, LATER, Later};
 use crate::error::Error;
@@ -81,16 +81,16 @@ const OUTPUT: &str = "target/site";
 
 /// The file that marks a directory as one `site` made, which a later run
 /// may empty. Pages leaves out files whose names start with a dot.
-const MARK: &str = ".tidepool-site";
+const MARK: &str = ".cargobay-site";
 
 /// Everything `site` writes into its directory besides [`MARK`]: all that
 /// a later run removes.
-const WRITTEN: &[&str] = &["index.html", "llms.txt", "tidepool.css", "tidepool.js"];
+const WRITTEN: &[&str] = &["index.html", "llms.txt", "cargobay.css", "cargobay.js"];
 
 /// The page's own files, relative to the workspace root.
 const TEMPLATE: &str = "site/index.html";
 const TEXT_TEMPLATE: &str = "site/llms.txt";
-const OWN_FILES: &[&str] = &["site/tidepool.css", "site/tidepool.js"];
+const OWN_FILES: &[&str] = &["site/cargobay.css", "site/cargobay.js"];
 
 /// The largest file of `site/` read, in bytes: the template is about
 /// 50 KB.
@@ -105,9 +105,9 @@ const MAX_PACKED_REFS_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The variables that give the commit's facts, all three or none
 /// (`docs/04-quality.md` → "Demo page").
-pub(crate) const COMMIT: &str = "TIDEPOOL_SITE_COMMIT";
-pub(crate) const DATE: &str = "TIDEPOOL_SITE_DATE";
-pub(crate) const SUBJECT: &str = "TIDEPOOL_SITE_SUBJECT";
+pub(crate) const COMMIT: &str = "CARGOBAY_SITE_COMMIT";
+pub(crate) const DATE: &str = "CARGOBAY_SITE_DATE";
+pub(crate) const SUBJECT: &str = "CARGOBAY_SITE_SUBJECT";
 
 /// The longest subject, in characters, once trimmed.
 const MAX_SUBJECT_CHARS: usize = 200;
@@ -131,11 +131,11 @@ impl Example {
 /// The examples the page shows, in the order of its tabs after the gate's.
 pub(crate) const EXAMPLES: [Example; 2] = [
     Example {
-        package: "tidepool-codec",
+        package: "cargobay-codec",
         name: "formats",
     },
     Example {
-        package: "tidepool-text",
+        package: "cargobay-text",
         name: "editing",
     },
 ];
@@ -158,7 +158,7 @@ const STEPS: Steps<'static> = Steps {
 /// Runs `cargo xtask site` on the repository at `root`, as given on the
 /// command line.
 pub(crate) fn command(mut args: Args, root: &Path, out: &mut dyn Write) -> Result<bool, Error> {
-    let usage = |error: tidepool_core::CoreError| Error::Usage(error.to_string());
+    let usage = |error: cargobay_core::CoreError| Error::Usage(error.to_string());
     let dir = args.value("--out").map_err(usage)?;
     if let Some(argument) = args.finish().map_err(usage)?.first() {
         return Err(Error::Usage(format!(
@@ -433,7 +433,7 @@ fn example_output(bytes: Vec<u8>, args: &[&str]) -> Result<String, Error> {
     Ok(text)
 }
 
-/// The commit's facts from the `TIDEPOOL_SITE_*` variables, read with
+/// The commit's facts from the `CARGOBAY_SITE_*` variables, read with
 /// `lookup`: `None` when none is set, a live build when all three are and
 /// each is valid.
 ///
@@ -907,8 +907,8 @@ mod tests {
             env_error(&ALL[..1]),
             (
                 DATE,
-                "is not set, but TIDEPOOL_SITE_COMMIT is: set all three of \
-                 TIDEPOOL_SITE_COMMIT, TIDEPOOL_SITE_DATE and TIDEPOOL_SITE_SUBJECT, or none"
+                "is not set, but CARGOBAY_SITE_COMMIT is: set all three of \
+                 CARGOBAY_SITE_COMMIT, CARGOBAY_SITE_DATE and CARGOBAY_SITE_SUBJECT, or none"
                     .to_string()
             )
         );
@@ -916,7 +916,7 @@ mod tests {
         let (variable, problem) = env_error(&[ALL[0], ALL[1]]);
         assert_eq!(variable, SUBJECT);
         assert!(
-            problem.starts_with("is not set, but TIDEPOOL_SITE_COMMIT and TIDEPOOL_SITE_DATE are:"),
+            problem.starts_with("is not set, but CARGOBAY_SITE_COMMIT and CARGOBAY_SITE_DATE are:"),
             "{problem}"
         );
         // Set but empty counts as set, and is not valid.
@@ -1242,7 +1242,7 @@ mod tests {
                 "run",
                 "--quiet",
                 "-p",
-                "tidepool-codec",
+                "cargobay-codec",
                 "--example",
                 "formats"
             ]
@@ -1259,7 +1259,7 @@ mod tests {
         match example_output(vec![b'a', 0xff, b'\n'], &args) {
             Err(error @ Error::UnexpectedOutput { .. }) => assert_eq!(
                 error.to_string(),
-                "unexpected output from `cargo run --quiet -p tidepool-codec --example \
+                "unexpected output from `cargo run --quiet -p cargobay-codec --example \
                  formats`: its output is not UTF-8"
             ),
             other => panic!("expected an error, got {other:?}"),
@@ -1270,7 +1270,7 @@ mod tests {
     fn every_example_is_one_its_package_has() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         for example in &EXAMPLES {
-            let dir = example.package.strip_prefix("tidepool-").unwrap();
+            let dir = example.package.strip_prefix("cargobay-").unwrap();
             let path = root.join(format!("crates/{dir}/examples/{}.rs", example.name));
             assert!(path.is_file(), "{}", path.display());
         }
@@ -1330,7 +1330,7 @@ mod tests {
         // Made by `site`, but with a directory where it writes a file,
         // which `site` never made: refused, naming it, and nothing is
         // removed, not even what `site` wrote at the other names.
-        for name in ["index.html", "tidepool.js"] {
+        for name in ["index.html", "cargobay.js"] {
             for other in WRITTEN.iter().filter(|other| **other != name) {
                 fs::write(new.join(other), "old").unwrap();
             }
@@ -1514,7 +1514,7 @@ mod tests {
     fn tested(_: &Path) -> Result<Report, Error> {
         Ok(Report {
             skips: Skips {
-                reasons: vec!["needs_git: TIDEPOOL_IT_GIT is not set".to_string()],
+                reasons: vec!["needs_git: CARGOBAY_IT_GIT is not set".to_string()],
                 count: 1,
             },
             tests: TestCounts {
@@ -1608,10 +1608,10 @@ mod tests {
             names,
             [
                 MARK,
+                "cargobay.css",
+                "cargobay.js",
                 "index.html",
-                "llms.txt",
-                "tidepool.css",
-                "tidepool.js"
+                "llms.txt"
             ]
         );
         let html = fs::read_to_string(out.join("index.html")).unwrap();
@@ -1840,6 +1840,6 @@ mod tests {
             "{printed}"
         );
         let html = fs::read_to_string(tree.path().join("out/index.html")).unwrap();
-        assert!(html.contains("Tidepool\">unknown</a>"));
+        assert!(html.contains("Cargobay\">unknown</a>"));
     }
 }

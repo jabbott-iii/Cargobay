@@ -16,19 +16,19 @@
 //! with the icons registered for them (M3.4, ADR-0060). [`Gui`]'s
 //! documentation says what it shows, and why.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tidepool_core::geom::{DeviceSize, Scale};
-use tidepool_gfx::backdrop::BackdropStyle;
-use tidepool_gfx::framebuffer::MAX_DIMENSION;
-use tidepool_platform::events::Event;
-use tidepool_platform::surface::Pixels;
-use tidepool_platform::window::{Window, WindowConfig};
-use tidepool_ui::Tree;
-use tidepool_ui::draw::IconId;
+use cargobay_core::geom::{DeviceSize, Scale};
+use cargobay_gfx::backdrop::BackdropStyle;
+use cargobay_gfx::framebuffer::MAX_DIMENSION;
+use cargobay_platform::events::Event;
+use cargobay_platform::surface::Pixels;
+use cargobay_platform::window::{Window, WindowConfig};
+use cargobay_ui::Tree;
+use cargobay_ui::draw::IconId;
 
 use crate::builds::{Builds, Threads, Want};
 use crate::screen::Screen;
@@ -43,7 +43,7 @@ pub const FIRST_FRAME_WAIT: Duration = Duration::from_millis(250);
 ///
 /// # A turn of the main loop
 ///
-/// The `tidepool` binary's main loop (`docs/01-architecture.md`, ADR-0012)
+/// The `cargobay` binary's main loop (`docs/01-architecture.md`, ADR-0012)
 /// calls, each turn:
 ///
 /// 1. [`Gui::wait_events`], which waits until the window has events, a
@@ -87,7 +87,7 @@ pub const FIRST_FRAME_WAIT: Duration = Duration::from_millis(250);
 /// most two at once, a waiting request replaced by a newer one, and a
 /// result for a size or scale the window no longer has dropped. Each
 /// finished build wakes the window's wait, through its
-/// [`Waker`](tidepool_platform::events::Waker).
+/// [`Waker`](cargobay_platform::events::Waker).
 ///
 /// Until the backdrop of the window's size arrives, the base is a
 /// framebuffer cleared to the tree's theme's `bg`, which is the backdrop's
@@ -247,7 +247,7 @@ impl Gui {
 
     /// Registers `icon` for `id` with the window's [`Painter`], so that a
     /// `ui` icon command naming `id` draws it, and returns the icon it
-    /// replaces. [`icons`](crate::icons) has Tidepool's.
+    /// replaces. [`icons`](crate::icons) has Cargobay's.
     ///
     /// Unless `icon` is the one `id` already had, the next
     /// [`render`](Gui::render) repaints the whole window
@@ -288,8 +288,8 @@ fn frame_size(window: DeviceSize) -> DeviceSize {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::geom::DeviceRect;
-    use tidepool_core::input::InputEvent;
+    use cargobay_core::geom::DeviceRect;
+    use cargobay_core::input::InputEvent;
 
     use super::*;
 

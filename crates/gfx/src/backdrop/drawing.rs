@@ -17,7 +17,7 @@
 //! which the [backdrop's module documentation](super#the-drawings)
 //! describes.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! A drawing is prepared once per window size ([`ArtPaint::new`]): each
 //! shape becomes one or two elements (its fill, then its stroke), each a
@@ -29,8 +29,8 @@
 //! not depend on the window, since every piece is evaluated at the pixel's
 //! centre alone.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::DeviceSize;
+use cargobay_core::color::Color;
+use cargobay_core::geom::DeviceSize;
 
 use super::{Rgba, Rule, check, premultiply};
 use crate::GfxError;
@@ -395,7 +395,7 @@ pub const MAX_PATH_COMMANDS: usize = 256;
 pub const MAX_DRAWING_COMMANDS: usize = 4096;
 
 /// The most a curve may be from the lines it is flattened into, in device
-/// pixels: 1/32, as `tidepool-font` flattens glyphs.
+/// pixels: 1/32, as `cargobay-font` flattens glyphs.
 const TOLERANCE: f64 = 1.0 / 32.0;
 
 /// The most lines one curve is flattened into. At [`TOLERANCE`], a

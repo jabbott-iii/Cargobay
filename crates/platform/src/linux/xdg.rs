@@ -19,7 +19,7 @@
 //! environment and a home directory passed in, so that the rules are tested
 //! without the process's own, the rule for a variable ([`absolute`]), and
 //! the tests of the defaults, the overrides, the ignored values and the
-//! missing home. Adapted for Tidepool: the name is always `tidepool`, there
+//! missing home. Adapted for Cargobay: the name is always `cargobay`, there
 //! is a cache folder, and the logs are a folder in the data folder; the
 //! tools' folders ([`resolve_tool`]) are new.
 
@@ -30,13 +30,13 @@ use std::path::PathBuf;
 use crate::Error;
 use crate::paths::UserDirs;
 
-/// Tidepool's folder in each base folder.
-const NAME: &str = "tidepool";
+/// Cargobay's folder in each base folder.
+const NAME: &str = "cargobay";
 
 /// The folder of the logs in the data folder.
 const LOGS: &str = "logs";
 
-/// Finds Tidepool's folders from this process's environment.
+/// Finds Cargobay's folders from this process's environment.
 pub(crate) fn user_dirs() -> Result<UserDirs, Error> {
     // `home_dir` reads `HOME`, and asks the user database if it is unset
     // or empty.
@@ -63,7 +63,7 @@ pub(crate) fn rustup_home() -> Result<PathBuf, Error> {
     )
 }
 
-/// Finds Tidepool's folders. `var` reads an environment variable, and
+/// Finds Cargobay's folders. `var` reads an environment variable, and
 /// `home` finds the home directory; `home` is called only if a default
 /// needs it, and at most once.
 fn resolve(
@@ -171,9 +171,9 @@ mod tests {
         assert_eq!(
             resolve(env(&[]), home("/home/ada")).expect("a home"),
             dirs(
-                "/home/ada/.config/tidepool",
-                "/home/ada/.local/share/tidepool",
-                "/home/ada/.cache/tidepool"
+                "/home/ada/.config/cargobay",
+                "/home/ada/.local/share/cargobay",
+                "/home/ada/.cache/cargobay"
             )
         );
     }
@@ -188,9 +188,9 @@ mod tests {
         assert_eq!(
             resolve(env(&vars), no_home).expect("no home needed"),
             dirs(
-                "/cfg/tidepool",
-                "/srv/data/tidepool",
-                "/var/cache/ada/tidepool"
+                "/cfg/cargobay",
+                "/srv/data/cargobay",
+                "/var/cache/ada/cargobay"
             )
         );
     }
@@ -201,32 +201,32 @@ mod tests {
         assert_eq!(
             found(&[("XDG_CONFIG_HOME", "/cfg")]),
             dirs(
-                "/cfg/tidepool",
-                "/h/.local/share/tidepool",
-                "/h/.cache/tidepool"
+                "/cfg/cargobay",
+                "/h/.local/share/cargobay",
+                "/h/.cache/cargobay"
             )
         );
         assert_eq!(
             found(&[("XDG_DATA_HOME", "/data")]),
             dirs(
-                "/h/.config/tidepool",
-                "/data/tidepool",
-                "/h/.cache/tidepool"
+                "/h/.config/cargobay",
+                "/data/cargobay",
+                "/h/.cache/cargobay"
             )
         );
         assert_eq!(
             found(&[("XDG_CACHE_HOME", "/cache")]),
             dirs(
-                "/h/.config/tidepool",
-                "/h/.local/share/tidepool",
-                "/cache/tidepool"
+                "/h/.config/cargobay",
+                "/h/.local/share/cargobay",
+                "/cache/cargobay"
             )
         );
     }
 
     #[test]
     fn empty_and_relative_variables_are_ignored() {
-        for value in ["", "relative/path", "./cfg", "~/.config", "tidepool"] {
+        for value in ["", "relative/path", "./cfg", "~/.config", "cargobay"] {
             let vars = [
                 ("XDG_CONFIG_HOME", value),
                 ("XDG_DATA_HOME", value),
@@ -235,9 +235,9 @@ mod tests {
             assert_eq!(
                 resolve(env(&vars), home("/home/ada")).expect("a home"),
                 dirs(
-                    "/home/ada/.config/tidepool",
-                    "/home/ada/.local/share/tidepool",
-                    "/home/ada/.cache/tidepool"
+                    "/home/ada/.config/cargobay",
+                    "/home/ada/.local/share/cargobay",
+                    "/home/ada/.cache/cargobay"
                 ),
                 "{value:?}"
             );
@@ -280,7 +280,7 @@ mod tests {
         let found = resolve(var, home("/h")).expect("a home");
         assert_eq!(
             found.data,
-            PathBuf::from(OsString::from_vec(b"/srv/caf\xe9/tidepool".to_vec()))
+            PathBuf::from(OsString::from_vec(b"/srv/caf\xe9/cargobay".to_vec()))
         );
         assert_eq!(found.logs, found.data.join("logs"));
     }

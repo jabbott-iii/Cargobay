@@ -49,7 +49,7 @@
 //! keeps Tab within itself and gives focus back when it closes (ADR-0052).
 //!
 //! [`theme`] reads a theme file's tokens into a [`Theme`], and bundles
-//! `tidepool-dark`, jabbott.dev's tokens (ADR-0047); the tree holds the
+//! `cargobay-dark`, jabbott.dev's tokens (ADR-0047); the tree holds the
 //! theme its widgets paint with. [`widgets`] has the controls, in
 //! jabbott.dev's design language: buttons, chips, fields, the scrollbar,
 //! the status dot, titles and breadcrumbs (ADR-0049); and the collections,
@@ -58,9 +58,9 @@
 //! block, and the overlays: the modal dialog, the tooltip, the toast and
 //! the command palette (ADR-0052).
 //!
-//! `ui` depends on `tidepool-core`, whose geometry, colors and input types
-//! it uses, on `tidepool-codec`, whose TOML parser reads theme files, and
-//! on `tidepool-text`, whose grapheme cluster boundaries its fields edit
+//! `ui` depends on `cargobay-core`, whose geometry, colors and input types
+//! it uses, on `cargobay-codec`, whose TOML parser reads theme files, and
+//! on `cargobay-text`, whose grapheme cluster boundaries its fields edit
 //! by. It has no `unsafe`, no OS calls and no fonts.
 
 // rustdoc does not apply the workspace `unsafe_code = "deny"` to doc tests,

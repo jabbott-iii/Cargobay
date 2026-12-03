@@ -15,8 +15,8 @@
 //! From an X key event's key code to [`Key`] (ADR-0039).
 //!
 //! Ported from nadir-platform `linux/keymap.rs`, with its tests. Adapted
-//! for Tidepool: the crate names, `Key` from `tidepool_core::input`, the
-//! codes from `tidepool_sys::linux::evdev`, and these comments.
+//! for Cargobay: the crate names, `Key` from `cargobay_core::input`, the
+//! codes from `cargobay_sys::linux::evdev`, and these comments.
 //!
 //! An X server on Linux reports a key as the kernel's evdev code plus 8.
 //! That holds wherever the server's keyboard rules are `evdev`: the `evdev`
@@ -24,7 +24,7 @@
 //! desktop. The code names a physical key and does not depend on the
 //! keyboard layout, as [`Key`] does not. A server whose key codes are
 //! another's (the old `kbd` driver's `xfree86` codes) gives wrong keys,
-//! and Tidepool does not detect it; typed text still comes out right,
+//! and Cargobay does not detect it; typed text still comes out right,
 //! since it is looked up by Xlib.
 //!
 //! Every [`Key`] has a code here, so this backend has no keys it cannot
@@ -33,8 +33,8 @@
 
 use core::ffi::c_uint;
 
-use tidepool_core::input::Key;
-use tidepool_sys::linux::evdev as ev;
+use cargobay_core::input::Key;
+use cargobay_sys::linux::evdev as ev;
 
 /// What an X server adds to an evdev code to make a keycode.
 const X_KEYCODE_OFFSET: c_uint = 8;

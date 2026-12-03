@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The fuzz target of `tidepool-editor`: `keymap`, one test named after it
+//! The fuzz target of `cargobay-editor`: `keymap`, one test named after it
 //! (ADR-0027, ADR-0064, `docs/04-quality.md` → "Fuzz smoke").
 //!
 //! A plain `cargo test` runs its saved crashes (`fuzz/crashes/keymap/`) and
@@ -53,17 +53,17 @@
 //!   reads back the same, twice; keys that do not read give an offset at a
 //!   character boundary of the keys, and a message with nothing unescaped.
 
-use tidepool_codec::CodecError;
-use tidepool_codec::toml::{self, ErrorKind};
-use tidepool_core::input::{InputEvent, Key, Modifiers};
-use tidepool_core::testing::fuzz::{Outcome, Target};
-use tidepool_editor::EditorError;
-use tidepool_editor::command::Registry;
-use tidepool_editor::keymap::{
+use cargobay_codec::CodecError;
+use cargobay_codec::toml::{self, ErrorKind};
+use cargobay_core::input::{InputEvent, Key, Modifiers};
+use cargobay_core::testing::fuzz::{Outcome, Target};
+use cargobay_editor::EditorError;
+use cargobay_editor::command::Registry;
+use cargobay_editor::keymap::{
     DEFAULT_TOML, Engine, Keymap, Layer, Limits, MAX_MODE_DEPTH, Problem, ProblemKind, Resolution,
     Sequence, Step, is_mode_name,
 };
-use tidepool_editor::shell::commands;
+use cargobay_editor::shell::commands;
 
 /// The repository root, where `fuzz/` and `keymaps/` are.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -75,7 +75,7 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 /// `edge-*` seeds exactly at one. Built from the defaults, so that a field
 /// added later keeps its default.
 const LIMITS: Limits = {
-    let mut toml = tidepool_codec::Limits::DEFAULT;
+    let mut toml = cargobay_codec::Limits::DEFAULT;
     toml.max_input_bytes = 16 * 1024;
     toml.max_depth = 8;
     toml.max_string_bytes = 128;
@@ -193,7 +193,7 @@ fn read_keymap(input: &[u8]) {
     // The user's layer, parsed as the binary parses `settings.toml`: within
     // `codec`'s default limits, so that its tables may have far more
     // entries than the keymap's limits read.
-    if let Ok(root) = toml::parse(&text, tidepool_codec::Limits::DEFAULT)
+    if let Ok(root) = toml::parse(&text, cargobay_codec::Limits::DEFAULT)
         && let Some(user) = root.get("keymap").and_then(|keymap| keymap.as_table())
     {
         let keymap = Keymap::read(DEFAULT_TOML, Some(user), &registry, LIMITS)
@@ -421,7 +421,7 @@ fn check_keys(keys: &str) {
 
 #[test]
 fn keymap() {
-    // Tidepool's own keymaps, read where they are.
+    // Cargobay's own keymaps, read where they are.
     let outcome = Target::new(ROOT, "keymap", read_keymap)
         .seeds_in("keymaps", &["toml"])
         .dictionary(TOKENS)
@@ -505,7 +505,7 @@ fn the_edge_seeds_sit_exactly_at_each_limit() {
             (Ok(keymap), "bindings") => {
                 keymap.problems()
                     == [Problem::TooManyBindings {
-                        layer: tidepool_editor::keymap::Layer::Default,
+                        layer: cargobay_editor::keymap::Layer::Default,
                         max: lower.max_bindings,
                     }]
             }
@@ -515,7 +515,7 @@ fn the_edge_seeds_sit_exactly_at_each_limit() {
             (Ok(keymap), "modes") => {
                 keymap.problems()
                     == [Problem::TooManyModes {
-                        layer: tidepool_editor::keymap::Layer::Default,
+                        layer: cargobay_editor::keymap::Layer::Default,
                         max: lower.max_modes,
                     }]
             }

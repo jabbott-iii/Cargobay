@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The fuzz targets of `tidepool-codec`: `json`, `toml` and `qoi`, one test
+//! The fuzz targets of `cargobay-codec`: `json`, `toml` and `qoi`, one test
 //! each, named after the target (ADR-0027, `docs/04-quality.md` → "Fuzz
 //! smoke").
 //!
@@ -57,13 +57,13 @@
 //! entry points, with the same checks: the parser itself then sees every
 //! input.
 
-use tidepool_codec::json::{self, Dialect};
-use tidepool_codec::qoi::{self, Channels, ColorSpace};
-use tidepool_codec::toml::{
+use cargobay_codec::json::{self, Dialect};
+use cargobay_codec::qoi::{self, Channels, ColorSpace};
+use cargobay_codec::toml::{
     self, Document, EditErrorKind, Span, Step, Table, TableKind, ValueKind,
 };
-use tidepool_codec::{CodecError, Limits};
-use tidepool_core::testing::fuzz::{Outcome, Target};
+use cargobay_codec::{CodecError, Limits};
+use cargobay_core::testing::fuzz::{Outcome, Target};
 
 /// The repository root, where `fuzz/` is.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");

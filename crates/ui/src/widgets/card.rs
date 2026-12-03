@@ -18,8 +18,8 @@
 
 use std::fmt;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::TextLength;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::TextLength;
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -70,8 +70,8 @@ const HEADING: f32 =
 /// holds text and controls.
 ///
 /// ```
-/// use tidepool_ui::a11y::Role;
-/// use tidepool_ui::widgets::{Card, Control};
+/// use cargobay_ui::a11y::Role;
+/// use cargobay_ui::widgets::{Card, Control};
 ///
 /// let card = Card::new("rust-analyzer").kicker("Toolchain").text("2026-11-17, up to date").tab("Ready");
 /// let semantics = card.semantics();

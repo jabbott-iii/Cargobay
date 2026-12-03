@@ -19,8 +19,8 @@
 
 use std::sync::Arc;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{check, check_sized};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{check, check_sized};
 
 use super::node::{Child, FILL_LEAF, MAX_CHILDREN, MAX_LEAF, MIN_LEAF, Node};
 use super::tree::{chunk, cut_point};

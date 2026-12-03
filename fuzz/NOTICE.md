@@ -1,6 +1,6 @@
 # Notice for `fuzz/`
 
-The seeds in `fuzz/corpus/` are hand-made for Tidepool, under its license
+The seeds in `fuzz/corpus/` are hand-made for Cargobay, under its license
 (`LICENSE`, `NOTICE`).
 
 The inputs saved in `fuzz/crashes/` are made by mutating seeds, and some

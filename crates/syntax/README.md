@@ -1,11 +1,11 @@
-# tidepool-syntax
+# cargobay-syntax
 
 Incremental syntax highlighting: hand-written lexers for Rust, Markdown and
 TOML, the language-pack format, bracket matching and indentation rules.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`lang` and `editor` use it; it lexes `tidepool-text` buffers, reads the
-packs' TOML with `tidepool-codec`, and matches with `tidepool-regex`.
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`lang` and `editor` use it; it lexes `cargobay-text` buffers, reads the
+packs' TOML with `cargobay-codec`, and matches with `cargobay-regex`.
 
 Layer 2, services. It may use `core`, `codec`, `text` and `regex`, as its
 row of the dependency matrix in
@@ -38,7 +38,7 @@ land in M6.2.
 - Design: [`docs/subsystems/languages.md`](../../docs/subsystems/languages.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0005
   (Rust and Markdown first); ADR-0013 (packs are TOML).
-- API reference: `cargo doc -p tidepool-syntax --open`
+- API reference: `cargo doc -p cargobay-syntax --open`
 
 ## Rules
 
@@ -53,7 +53,7 @@ land in M6.2.
 ## Checks
 
 ```bash
-cargo test -p tidepool-syntax
+cargo test -p cargobay-syntax
 ```
 
 `cargo xtask ci` runs the whole gate.

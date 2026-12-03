@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-gfx`.
+//! The error type for `cargobay-gfx`.
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! Only making a framebuffer, a view, a mask or the backdrop can fail. A
 //! draw call never fails and never panics: geometry it cannot draw draws
@@ -22,12 +22,12 @@
 
 use std::fmt;
 
-use tidepool_core::geom::{DeviceRect, DeviceSize};
+use cargobay_core::geom::{DeviceRect, DeviceSize};
 
 use crate::clip::SPACE;
 use crate::framebuffer::MAX_DIMENSION;
 
-/// Errors produced by `tidepool-gfx`.
+/// Errors produced by `cargobay-gfx`.
 ///
 /// Non-exhaustive: later versions may add variants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

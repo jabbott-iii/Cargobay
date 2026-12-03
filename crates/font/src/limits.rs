@@ -14,7 +14,7 @@
 
 //! Size limits that bound what the font parser and the rasterizer accept.
 //!
-//! New in Tidepool, in the shape of `tidepool_codec::Limits`: a `Copy`
+//! New in Cargobay, in the shape of `cargobay_codec::Limits`: a `Copy`
 //! struct with a `const` [`Limits::DEFAULT`], built from the defaults by
 //! whoever needs other bounds.
 
@@ -60,7 +60,7 @@
 /// theirs:
 ///
 /// ```
-/// use tidepool_font::Limits;
+/// use cargobay_font::Limits;
 ///
 /// let limits = Limits {
 ///     max_file_bytes: 1024 * 1024,
@@ -112,7 +112,7 @@ pub struct Limits {
     /// [`outline::rasterize`](crate::outline::rasterize) makes, in pixels.
     /// Checked on the scaled control box, before the bitmap is allocated.
     ///
-    /// Default 4,096. A glyph at the largest size Tidepool draws text (a
+    /// Default 4,096. A glyph at the largest size Cargobay draws text (a
     /// heading of a few dozen pixels at scale 4) is a few hundred pixels,
     /// and even a glyph of several ems at 1,000 pixels an em fits. It
     /// bounds a bitmap to 16 MiB, and the rasterizer's working rows to

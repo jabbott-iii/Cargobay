@@ -15,7 +15,7 @@
 //! The JSON writers. Both produce strict RFC 8259 JSON: no comments and no
 //! trailing commas, so any JSON parser can read the result.
 //!
-//! Ported from nadir-codec `json/write.rs`. Adapted for Tidepool: numbers
+//! Ported from nadir-codec `json/write.rs`. Adapted for Cargobay: numbers
 //! are a [`Number`](super::Number), which is never NaN or infinite, so
 //! nothing has to be written as `null` and the writers cannot fail; float
 //! formatting moved to `Number`'s `Display`.
@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn pretty_output_puts_each_entry_on_its_own_line() {
         let value = object(&[
-            ("name", string("tidepool-codec")),
+            ("name", string("cargobay-codec")),
             ("version", int(1)),
             ("targets", Value::Array(vec![string("lib"), Value::Null])),
             (
@@ -253,7 +253,7 @@ mod tests {
             ),
         ]);
         let expected = r#"{
-  "name": "tidepool-codec",
+  "name": "cargobay-codec",
   "version": 1,
   "targets": [
     "lib",

@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-workspace`.
+//! The error type for `cargobay-workspace`.
 //!
-//! New in Tidepool (M4.7, ADR-0067), with the errors of buffers, the file
+//! New in Cargobay (M4.7, ADR-0067), with the errors of buffers, the file
 //! tree and sessions from M4.11.
 
 use std::error::Error;
@@ -23,11 +23,11 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tidepool_codec::CodecError;
-use tidepool_core::path::{self, PathError};
-use tidepool_text::TextError;
+use cargobay_codec::CodecError;
+use cargobay_core::path::{self, PathError};
+use cargobay_text::TextError;
 
-/// Errors produced by `tidepool-workspace`: opening a [folder](crate::folder),
+/// Errors produced by `cargobay-workspace`: opening a [folder](crate::folder),
 /// reading its ignore files, the [trust store](crate::trust), the
 /// [settings](crate::settings), [buffers](crate::buffers), the
 /// [file tree](crate::files) and [sessions](crate::session).
@@ -43,14 +43,14 @@ use tidepool_text::TextError;
 #[non_exhaustive]
 pub enum WorkspaceError {
     /// A path could not be canonicalized or resolved, or is not UTF-8
-    /// ([`tidepool_core::path`]).
+    /// ([`cargobay_core::path`]).
     Path(PathError),
     /// The path given as a folder's root is not a directory.
     NotAFolder {
         /// The canonical path.
         path: PathBuf,
     },
-    /// A file Tidepool reads is not a regular file: a directory, a device
+    /// A file Cargobay reads is not a regular file: a directory, a device
     /// or a pipe, or a symbolic link where links are not followed (an
     /// ignore file, as Git reads them).
     NotRegularFile {
@@ -105,7 +105,7 @@ pub enum WorkspaceError {
         /// The parser's error, which says where and what.
         source: CodecError,
     },
-    /// A settings or trust file has a `version` this version of Tidepool
+    /// A settings or trust file has a `version` this version of Cargobay
     /// does not read: not the whole number 1.
     Version {
         /// The file.
@@ -157,7 +157,7 @@ pub enum WorkspaceError {
         key: String,
     },
     /// A settings or trust file that cannot be used, so it is not
-    /// replaced: Tidepool does not overwrite text it does not understand,
+    /// replaced: Cargobay does not overwrite text it does not understand,
     /// or a newer version's file.
     Unwritable {
         /// The file.
@@ -167,7 +167,7 @@ pub enum WorkspaceError {
         reason: Arc<WorkspaceError>,
     },
     /// The settings file's document refused the edit
-    /// ([`Document::set`](tidepool_codec::toml::Document::set)), as when a
+    /// ([`Document::set`](cargobay_codec::toml::Document::set)), as when a
     /// key's table is a value of another kind.
     Edit {
         /// The file.
@@ -182,20 +182,20 @@ pub enum WorkspaceError {
         /// What the operating system reported.
         source: io::Error,
     },
-    /// A file could not be saved ([`tidepool_text::file::save`], or
-    /// [`tidepool_text::file::write_in_place`]). The file is as it was,
+    /// A file could not be saved ([`cargobay_text::file::save`], or
+    /// [`cargobay_text::file::write_in_place`]). The file is as it was,
     /// unless the step was the directory's sync, after which it holds the
     /// new text, or a step of a write in place, which says what the file
-    /// may hold ([`tidepool_text::FileStep`]).
+    /// may hold ([`cargobay_text::FileStep`]).
     Save {
         /// The file.
         path: PathBuf,
         /// The save's error, with the step that failed.
         source: TextError,
     },
-    /// A workspace's settings file, or its `.tidepool` folder, that is a
-    /// symbolic link, or a `.tidepool` that is not a folder: a workspace's
-    /// settings are read and written only at `.tidepool/settings.toml`
+    /// A workspace's settings file, or its `.cargobay` folder, that is a
+    /// symbolic link, or a `.cargobay` that is not a folder: a workspace's
+    /// settings are read and written only at `.cargobay/settings.toml`
     /// itself, so that a setting never edits another file.
     Linked {
         /// The link, or what is not a folder.
@@ -209,7 +209,7 @@ pub enum WorkspaceError {
         path: PathBuf,
     },
     /// A file could not be loaded into a buffer
-    /// ([`tidepool_text::file::load`]): it cannot be read, or is not a
+    /// ([`cargobay_text::file::load`]): it cannot be read, or is not a
     /// regular file.
     Load {
         /// The file, by its canonical path.
@@ -231,7 +231,7 @@ pub enum WorkspaceError {
         why: crate::buffers::ReadOnly,
     },
     /// A save of this buffer is already running: saves of one buffer are
-    /// serialized ([`tidepool_text::History::checkpoint`]).
+    /// serialized ([`cargobay_text::History::checkpoint`]).
     SaveInFlight {
         /// The buffer's file.
         path: PathBuf,
@@ -312,7 +312,7 @@ impl fmt::Display for WorkspaceError {
             }
             Self::Version { path } => write!(
                 f,
-                "`{}` has a `version` this Tidepool does not read; it reads 1",
+                "`{}` has a `version` this Cargobay does not read; it reads 1",
                 path::display(path)
             ),
             Self::BadTrustFile { path, reason } => {
@@ -361,7 +361,7 @@ impl fmt::Display for WorkspaceError {
             Self::Linked { path } => write!(
                 f,
                 "`{}` is a symbolic link or not a folder; a workspace's settings are read and \
-                 written only at `.tidepool/settings.toml` itself",
+                 written only at `.cargobay/settings.toml` itself",
                 path::display(path)
             ),
             Self::Untrusted { path } => write!(

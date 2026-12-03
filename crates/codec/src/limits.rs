@@ -14,14 +14,14 @@
 
 //! Size limits that bound what a parser will accept.
 //!
-//! Ported from nadir-codec `limits.rs`. Adapted for Tidepool: the fields
+//! Ported from nadir-codec `limits.rs`. Adapted for Cargobay: the fields
 //! that bound JSON (input size and number length are new), defaults sized
 //! for `cargo metadata` and language-server traffic instead of game assets,
-//! and a `const` [`Limits::DEFAULT`] like `tidepool_core::cli::Limits`. The
+//! and a `const` [`Limits::DEFAULT`] like `cargobay_core::cli::Limits`. The
 //! image bounds came with `qoi` (M2.4): Nadir's `max_texture_dimension` is
 //! [`Limits::max_image_dimension`] here, and both it and
 //! [`Limits::max_decoded_bytes`] default to the largest framebuffer
-//! `tidepool-gfx` makes, not to a game's textures. The audio bounds stay in
+//! `cargobay-gfx` makes, not to a game's textures. The audio bounds stay in
 //! Nadir; decompression bounds arrive with `inflate` and `zip`.
 
 /// Upper bounds a parser enforces on its input, so that a malformed or
@@ -32,7 +32,7 @@
 /// that fields added later for other formats keep their defaults:
 ///
 /// ```
-/// use tidepool_codec::Limits;
+/// use cargobay_codec::Limits;
 ///
 /// let limits = Limits {
 ///     max_input_bytes: 512 * 1024 * 1024,
@@ -139,9 +139,9 @@ impl Limits {
     ///   to 96 MB of entries (96 bytes each) and 16 MB of index, besides
     ///   what the values and keys hold.
     /// - `max_image_dimension`: 16,384 pixels, the largest width or height
-    ///   of a framebuffer in `tidepool-gfx` (its `framebuffer::MAX_DIMENSION`,
+    ///   of a framebuffer in `cargobay-gfx` (its `framebuffer::MAX_DIMENSION`,
     ///   a 4K display at scale 4), so that any frame it draws can be read
-    ///   back. This crate does not depend on `tidepool-gfx`: the two are kept
+    ///   back. This crate does not depend on `cargobay-gfx`: the two are kept
     ///   equal by hand.
     /// - `max_decoded_bytes`: 1 GiB, exactly the largest image those
     ///   dimensions allow, 16,384 × 16,384 pixels of 4 bytes. Lower it to

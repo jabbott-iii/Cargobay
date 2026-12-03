@@ -17,7 +17,7 @@
 //! kicker (`.kicker`). None takes focus or handles an event; each gives
 //! itself its role and the name its owner gives it.
 
-use tidepool_core::geom::{Point, Rect, Size};
+use cargobay_core::geom::{Point, Rect, Size};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -77,7 +77,7 @@ impl Status {
 /// status of, its value the status's [name](Status::name).
 ///
 /// ```
-/// use tidepool_ui::widgets::{Control, Status, StatusDot};
+/// use cargobay_ui::widgets::{Control, Status, StatusDot};
 ///
 /// let dot = StatusDot::new("rust-analyzer", Status::Ready);
 /// assert_eq!(dot.semantics().value.as_deref(), Some("ready"));
@@ -191,8 +191,8 @@ impl Line {
 /// edge. A heading in the accessibility tree, named as written.
 ///
 /// ```
-/// use tidepool_ui::a11y::Role;
-/// use tidepool_ui::widgets::{Control, SectionTitle};
+/// use cargobay_ui::a11y::Role;
+/// use cargobay_ui::widgets::{Control, SectionTitle};
 ///
 /// assert_eq!(SectionTitle::new("Problems").semantics().role, Role::Heading);
 /// ```

@@ -15,8 +15,8 @@
 //! `cargo xtask headers`: every source file starts with the Apache-2.0
 //! header of `LICENSE`'s appendix, in its comment syntax (ADR-0021).
 //!
-//! Ported from nadir xtask `headers.rs`. Adapted for Tidepool: the kinds of
-//! source Tidepool has (Rust, shell scripts, workflows, and the demo page's
+//! Ported from nadir xtask `headers.rs`. Adapted for Cargobay: the kinds of
+//! source Cargobay has (Rust, shell scripts, workflows, and the demo page's
 //! HTML, CSS and JavaScript, ADR-0030), files exempt by path, the walk that
 //! `deps` and `unsafe-audit` share ([`walk::scan`]), symbolic links
 //! reported instead of skipped, a size bound, and a leading byte-order mark
@@ -336,8 +336,8 @@ mod tests {
                 Some((Style::Slashes, First::Nothing)),
             ),
             ("xtask/src/main.RS", Some((Style::Slashes, First::Nothing))),
-            ("site/tidepool.js", Some((Style::Slashes, First::Nothing))),
-            ("site/tidepool.css", Some((Style::Block, First::Nothing))),
+            ("site/cargobay.js", Some((Style::Slashes, First::Nothing))),
+            ("site/cargobay.css", Some((Style::Block, First::Nothing))),
             ("site/index.html", Some((Style::Markup, First::Doctype))),
             ("site/PAGE.HTML", Some((Style::Markup, First::Doctype))),
             ("scripts/check-deps.sh", Some((Style::Hash, First::Shebang))),
@@ -372,7 +372,7 @@ mod tests {
             ("site/llms.txt", None),
             ("docs/features.jsonc", None),
             ("site/index.htm", None),
-            ("site/tidepool.mjs", None),
+            ("site/cargobay.mjs", None),
             ("LICENSE", None),
             ("NOTICE", None),
             (".gitignore", None),
@@ -608,7 +608,7 @@ mod tests {
             "site/page.js",
             with_header(Style::Slashes, None, "'use strict';\n"),
         );
-        tree.write("site/llms.txt", "# Tidepool\n");
+        tree.write("site/llms.txt", "# Cargobay\n");
         tree.write("site/bad.html", "<!doctype html>\n<html></html>\n");
         tree.write("site/bad.css", "a {}\n");
         tree.write("site/bad.js", "'use strict';\n");

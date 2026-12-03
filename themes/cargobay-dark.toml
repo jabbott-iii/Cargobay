@@ -1,15 +1,15 @@
-# tidepool-dark: Tidepool's default theme, in jabbott.dev's design language
+# cargobay-dark: Cargobay's default theme, in jabbott.dev's design language
 # (ADR-0004). The tokens and their values are docs/subsystems/ui-and-theme.md
 # → Tokens, taken from jabbott.dev's `:root`; the format is ADR-0047's.
 #
-# `tidepool-ui` reads every table but `[contrast]`, which
+# `cargobay-ui` reads every table but `[contrast]`, which
 # `cargo xtask theme` reads: it prints the contrast table of the spec and
 # fails when a pair listed in `[[contrast.use]]` is below its minimum.
 # A change here re-blesses the golden frames it changes, after review
 # (docs/04-quality.md → "Golden frames").
 
 version = 1
-name = "tidepool-dark"
+name = "cargobay-dark"
 
 # Each color: `value`, in `core::color`'s syntax (`#rrggbb`, `#rrggbbaa` or
 # `rgba(r,g,b,a)`); `solid`, for a translucent value only, the value

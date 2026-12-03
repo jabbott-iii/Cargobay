@@ -24,7 +24,7 @@ so they can fill them in. Until **Coverage floor** is filled in, treat it as "10
 branches".
 
 - **Test commands:** `cargo xtask ci`, which runs `cargo test` and `cargo xtask golden` with the
-  other checks, on Linux as `TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci` so that the window tests
+  other checks, on Linux as `CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci` so that the window tests
   run; and `cargo xtask fuzz-smoke`
 - **Coverage command:** none: coverage tools such as cargo-llvm-cov are third-party crates
   (`AGENTS.md` rule 1), and running Rust's own `llvm-tools` from `xtask`, which starts only `cargo`
@@ -34,7 +34,7 @@ branches".
 - **Mutation command:** none: cargo-mutants is a third-party crate; a task's review may make
   mutations by hand, restore the code, and report them (ADR-0071)
 - **Performance budgets:** the budgets in "Budgets" in `docs/00-overview.md`, measured on the
-  reference machine by the suites of `tidepool-bench` in `bench/` (`cargo xtask bench`) against
+  reference machine by the suites of `cargobay-bench` in `bench/` (`cargo xtask bench`) against
   `bench/baseline.json`; a run marks a median more than 10% slower and never fails (ADR-0035), so no
   check fails the build on a budget yet (ADR-0071)
 - **Security checks:** the fuzz targets in each parser's `tests/fuzz.rs`, with seeds in

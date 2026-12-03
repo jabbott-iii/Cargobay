@@ -1,9 +1,9 @@
 # C4 architecture: containers and components
 
-These diagrams show Tidepool in two of the C4 model's views. The container
+These diagrams show Cargobay in two of the C4 model's views. The container
 view shows the programs, the files they use, and the people and outside
 systems around them. The component views show the crates inside the
-`tidepool` binary, the modules inside `xtask`, and the parts that exist only
+`cargobay` binary, the modules inside `xtask`, and the parts that exist only
 for development: the fuzzer, the golden frames, the test harness, the
 benchmark harness, and the fake tool crate still to come.
 
@@ -16,7 +16,7 @@ Drawn from the code and docs as of roadmap task M3.4 (2026-11-22, version 0.1), 
 | Dark blue, rounded | A person |
 | Blue box | Built: a container, crate or module the code has now |
 | Blue cylinder | Files the code reads or writes now |
-| Grey box or cylinder | Outside Tidepool: a program, a service, or the developer's own files |
+| Grey box or cylinder | Outside Cargobay: a program, a service, or the developer's own files |
 | White box or cylinder with a dashed border | Planned: not built yet; the label names the task that builds it |
 | Solid arrow | Uses, runs, reads, writes or depends on, as labelled, in the code now |
 | Dotted arrow labelled "planned M#.#" | Planned: added by that roadmap task |
@@ -32,41 +32,41 @@ is drawn planned, with the task that gives it code first.
 
 ## 1. Containers
 
-Tidepool is one binary for the developer, and dev-only tools for the people
-who work on Tidepool. The two are drawn apart, and the binary in three
+Cargobay is one binary for the developer, and dev-only tools for the people
+who work on Cargobay. The two are drawn apart, and the binary in three
 views: its frontends and files, the tools it drives, and the language
 agents.
 
-### 1.1 The tidepool binary, its frontends and its files
+### 1.1 The cargobay binary, its frontends and its files
 
-The binary is `crates/app`, run as `cargo tp`. It has a GUI and a TUI
+The binary is `crates/app`, run as `cargo cb`. It has a GUI and a TUI
 frontend. Its `main` runs the event-driven main loop (M3.8, ADR-0012,
 ADR-0059): it reads two settings, opens the GUI's window and shows the
 shell (M3.4, ADR-0060), a `ui` tree the GUI paints, until the window is
 closed; every other arrow from it is planned.
 
-- Tidepool's TOML files are `settings.toml` in the user config directory,
+- Cargobay's TOML files are `settings.toml` in the user config directory,
   the keymaps and `languages/ID.toml` (M6.2). The default keymap,
-  `keymaps/default.toml`, is compiled into `tidepool-editor` (M4.6,
+  `keymaps/default.toml`, is compiled into `cargobay-editor` (M4.6,
   ADR-0064). The binary reads `settings.toml`'s `[ui] side_panel` and
   `bottom_panel` (M3.4, ADR-0060) and its `[keymap]` tables, the user's
-  bindings (M4.6, ADR-0064), read-only, through `tidepool-workspace`'s
+  bindings (M4.6, ADR-0064), read-only, through `cargobay-workspace`'s
   settings (M4.7, ADR-0067), which can also write a value back with the
   file's comments kept; the binary writes nothing yet.
-- The theme is not read at run time: `tidepool-ui` compiles
-  `themes/tidepool-dark.toml` in with `include_str!`, and `gui`'s first
+- The theme is not read at run time: `cargobay-ui` compiles
+  `themes/cargobay-dark.toml` in with `include_str!`, and `gui`'s first
   frame takes its two text colors, `text` and `text-3`, from it (M3.2,
   ADR-0047); its backdrop is still `gfx`'s `BackdropStyle::jabbott_dev()`. The file is drawn with the repository's
   files (1.5); no task loads a user's theme yet.
 - The managed-tool records are the `toolchains/TOOL.toml` descriptors and
   `toolchains.toml` in user data, which records what was found (M5.1).
 - A workspace folder is one of the developer's projects, with its own
-  `.tidepool/settings.toml`; the binary is to open, trust, edit and save
-  it (M4.3), through `tidepool-workspace`'s folders and trust (M4.7) and
+  `.cargobay/settings.toml`; the binary is to open, trust, edit and save
+  it (M4.3), through `cargobay-workspace`'s folders and trust (M4.7) and
   its buffers and file tree (M4.11).
 - A folder's session, the editors it had open and how they were split,
   is one TOML file a folder in `sessions/` in the user data folder, never
-  in the project (ADR-0068). `tidepool-workspace`'s `session` reads and
+  in the project (ADR-0068). `cargobay-workspace`'s `session` reads and
   writes it (M4.11); the binary is to restore it when a folder opens and
   save it (M4.3).
 
@@ -74,13 +74,13 @@ closed; every other arrow from it is planned.
 flowchart LR
     p_dev(["Developer<br/>edits Rust and Markdown,<br/>builds and signs<br/>Android and iOS apps"])
 
-    subgraph b_tidepool["Tidepool"]
-        subgraph b_bin["The tidepool binary"]
+    subgraph b_cargobay["Cargobay"]
+        subgraph b_bin["The cargobay binary"]
             c_app["Main loop and wiring<br/>the event-driven loop (M3.8),<br/>the shell's wiring (M3.4),<br/>--print-startup-time (M2.6)"]
-            c_gui["GUI frontend, tidepool-gui<br/>a native window<br/>in the jabbott.dev look<br/>today the first frame (M2.6),<br/>a ui tree it paints (M3.8),<br/>in the bundled theme (M3.2)"]
-            c_tui["TUI frontend, tidepool-tui<br/>tidepool --tui, terminal cells<br/>planned M7.1"]
+            c_gui["GUI frontend, cargobay-gui<br/>a native window<br/>in the jabbott.dev look<br/>today the first frame (M2.6),<br/>a ui tree it paints (M3.8),<br/>in the bundled theme (M3.2)"]
+            c_tui["TUI frontend, cargobay-tui<br/>cargobay --tui, terminal cells<br/>planned M7.1"]
         end
-        s_toml[("Settings and Tidepool's<br/>TOML files<br/>settings.toml read (M3.4),<br/>its [keymap] (M4.6),<br/>through workspace (M4.7),<br/>planned M6.2")]
+        s_toml[("Settings and Cargobay's<br/>TOML files<br/>settings.toml read (M3.4),<br/>its [keymap] (M4.6),<br/>through workspace (M4.7),<br/>planned M6.2")]
         s_desc[("Managed-tool records<br/>descriptors, toolchains.toml<br/>planned M5.1")]
         s_session[("Session files<br/>sessions/ in user data,<br/>one a folder, read and<br/>written by workspace's<br/>session (M4.11)")]
     end
@@ -109,7 +109,7 @@ flowchart LR
 ### 1.2 The tools the binary drives
 
 Every tool is found, installed, updated and started by
-`tidepool-toolchain` (ADR-0002), with consent before any install; that
+`cargobay-toolchain` (ADR-0002), with consent before any install; that
 crate's first task is M5.1. The core binary opens no sockets but its
 connection to the local X server, over a Unix socket only (ADR-0039),
 and the network is reached only through child processes (ADR-0009). What each
@@ -132,7 +132,7 @@ arrow's task adds:
 
 ```mermaid
 flowchart LR
-    c_app["The tidepool binary<br/>today the loop and the<br/>first frame (M3.8)"]
+    c_app["The cargobay binary<br/>today the loop and the<br/>first frame (M3.8)"]
     e_curl["curl<br/>HTTPS only"]
     e_rust["rustup, the Rust<br/>toolchain, cargo"]
     e_ra["rust-analyzer<br/>LSP over stdio"]
@@ -159,24 +159,24 @@ flowchart LR
 
 ### 1.3 The language agents
 
-Agents speak the Tidepool Agent Protocol (TAP) over stdio (M9.3). The
+Agents speak the Cargobay Agent Protocol (CAP) over stdio (M9.3). The
 reference agents live in their own Cargo workspace, `agents/`, and are
-never linked into Tidepool (`docs/01-architecture.md` → "Layers"):
-`tp-agent-mock` (M9.2), and `tp-agent-local` and `tp-agent-claude` (M9.6),
+never linked into Cargobay (`docs/01-architecture.md` → "Layers"):
+`cb-agent-mock` (M9.2), and `cb-agent-local` and `cb-agent-claude` (M9.6),
 which reach a model server through `curl`, or over plain HTTP on loopback.
-Any other program with an `agent.toml` that speaks TAP is an agent too.
+Any other program with an `agent.toml` that speaks CAP is an agent too.
 
 ```mermaid
 flowchart TB
-    subgraph b_tidepool["Tidepool"]
-        c_app["The tidepool binary<br/>today the loop and the<br/>first frame (M3.8)"]
+    subgraph b_cargobay["Cargobay"]
+        c_app["The cargobay binary<br/>today the loop and the<br/>first frame (M3.8)"]
         c_agents["Reference agents<br/>the agents/ workspace<br/>planned M9.2, M9.6"]
     end
-    e_agents["Other language agents<br/>with an agent.toml,<br/>speaking TAP"]
+    e_agents["Other language agents<br/>with an agent.toml,<br/>speaking CAP"]
     e_models["Model servers<br/>Anthropic's Messages API,<br/>a user-run server<br/>on 127.0.0.1"]
 
-    c_app -.->|"planned M9.3:<br/>TAP over stdio"| c_agents
-    c_app -.->|"planned M9.3:<br/>TAP over stdio"| e_agents
+    c_app -.->|"planned M9.3:<br/>CAP over stdio"| c_agents
+    c_app -.->|"planned M9.3:<br/>CAP over stdio"| e_agents
     c_agents -.->|"planned M9.6:<br/>curl, or HTTP on loopback"| e_models
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
@@ -204,26 +204,26 @@ GitHub Actions. It starts no program but `cargo` (ADR-0017, ADR-0027).
   Linux.
 - `pages.yml` runs `cargo xtask site` once CI has passed on a push to
   `main`, and deploys the page it builds to GitHub Pages, at
-  <https://jabbott.dev/Tidepool/> once the repository's Pages source is
+  <https://jabbott.dev/Cargobay/> once the repository's Pages source is
   "GitHub Actions" (ADR-0030).
 - `cargo` is the pinned toolchain, 1.100.0, from `rust-toolchain.toml`.
 
 ```mermaid
 flowchart TB
-    p_contrib(["Contributor<br/>works on Tidepool"])
+    p_contrib(["Contributor<br/>works on Cargobay"])
     e_gha["GitHub Actions<br/>ci.yml on Linux (under<br/>xvfb-run), macOS and<br/>Windows; pages.yml"]
     e_cargo["cargo<br/>the pinned toolchain,<br/>1.100.0"]
-    e_pages["GitHub Pages<br/>jabbott.dev/Tidepool/"]
+    e_pages["GitHub Pages<br/>jabbott.dev/Cargobay/"]
 
     subgraph b_dev["Dev-only, in the repository"]
         c_xtask["xtask, run as cargo xtask<br/>ci, deps, layers, crates,<br/>features, unsafe-audit,<br/>headers, workflows, ucd,<br/>theme, golden, fuzz-smoke,<br/>site, bench"]
-        c_bench["tidepool-bench, bench/<br/>the benchmark harness<br/>and the text suites (M1.9),<br/>the atlas fill (M2.5),<br/>the palette repaint (M3.3),<br/>the editor view (M4.1),<br/>keystrokes (M4.2), a<br/>100 MB file's open (M4.11)"]
-        c_testkit["tidepool-testkit<br/>planned: fake tools M5.1,<br/>fake LSP server M6.1"]
+        c_bench["cargobay-bench, bench/<br/>the benchmark harness<br/>and the text suites (M1.9),<br/>the atlas fill (M2.5),<br/>the palette repaint (M3.3),<br/>the editor view (M4.1),<br/>keystrokes (M4.2), a<br/>100 MB file's open (M4.11)"]
+        c_testkit["cargobay-testkit<br/>planned: fake tools M5.1,<br/>fake LSP server M6.1"]
         s_baseline[("bench/baseline.json<br/>the reference machine's<br/>numbers (M1.9)")]
     end
 
     p_contrib -->|"runs cargo xtask"| c_xtask
-    p_contrib -->|"runs cargo test,<br/>cargo tp"| e_cargo
+    p_contrib -->|"runs cargo test,<br/>cargo cb"| e_cargo
     e_gha -->|"ci.yml: cargo xtask ci,<br/>then fuzz-smoke;<br/>pages.yml: cargo xtask site"| c_xtask
     e_gha -->|"pages.yml deploys<br/>target/site"| e_pages
     c_xtask -->|"starts only cargo"| e_cargo
@@ -243,8 +243,8 @@ flowchart TB
     class e_gha,e_cargo,e_pages external
 ```
 
-- Which crates' tests may use `tidepool-testkit` is decided in M5.1: today
-  the matrix lets only `tidepool-bench` use it (`docs/04-quality.md` →
+- Which crates' tests may use `cargobay-testkit` is decided in M5.1: today
+  the matrix lets only `cargobay-bench` use it (`docs/04-quality.md` →
   `layers`).
 
 ### 1.5 What the development tools read and write
@@ -255,11 +255,11 @@ generated grapheme tables, the golden references of the scenes that
 input the replay died on. `site` also writes the demo page into
 `target/site`, or the directory `--out` names, and `golden` what the
 scenes drew, and a failing scene's images, into `target/golden`.
-`tidepool-bench`, which `cargo xtask bench` runs, reads
+`cargobay-bench`, which `cargo xtask bench` runs, reads
 `bench/baseline.json` and writes it only with `--save` (ADR-0035).
-`theme` reads each `themes/*.toml`, and building `tidepool-ui` compiles
-`themes/tidepool-dark.toml` in (M3.2, ADR-0047); building
-`tidepool-editor` compiles `keymaps/default.toml` in, and the `keymap`
+`theme` reads each `themes/*.toml`, and building `cargobay-ui` compiles
+`themes/cargobay-dark.toml` in (M3.2, ADR-0047); building
+`cargobay-editor` compiles `keymaps/default.toml` in, and the `keymap`
 fuzz target reads `keymaps/` as seeds (M4.6, ADR-0064).
 `codeql.yml` analyzes the Rust code and the workflows.
 
@@ -270,7 +270,7 @@ flowchart LR
 
     subgraph b_dev["The repository"]
         c_xtask["xtask"]
-        c_bench["tidepool-bench"]
+        c_bench["cargobay-bench"]
         s_repo[("Manifests, lockfiles,<br/>.cargo/config.toml,<br/>source, READMEs,<br/>LICENSE and NOTICE<br/>copies, docs, workflows")]
         s_ucd[("crates/text/ucd/18.0.0<br/>the Unicode data files")]
         s_tables[("crates/text/src/pos/<br/>grapheme/tables.rs<br/>the generated tables")]
@@ -280,7 +280,7 @@ flowchart LR
         s_golden[("tests/golden/*.qoi<br/>the golden references")]
         s_goldout[("target/golden<br/>what the scenes drew,<br/>a failing scene's<br/>actual and diff images")]
         s_baseline[("bench/baseline.json")]
-        s_themes[("themes/tidepool-dark.toml<br/>the bundled theme<br/>(M3.2)")]
+        s_themes[("themes/cargobay-dark.toml<br/>the bundled theme<br/>(M3.2)")]
         s_keymaps[("keymaps/default.toml<br/>the default keymap<br/>(M4.6)")]
     end
 
@@ -298,8 +298,8 @@ flowchart LR
     e_cargo -->|"cargo xtask bench:<br/>cargo run --release"| c_bench
     c_bench -->|"reads; --save<br/>writes it"| s_baseline
     c_xtask -->|"theme: reads<br/>each themes/*.toml,<br/>checks its contrast"| s_themes
-    e_cargo -->|"building tidepool-ui<br/>compiles it in<br/>(include_str!)"| s_themes
-    e_cargo -->|"building tidepool-editor<br/>compiles it in; the<br/>keymap target reads it"| s_keymaps
+    e_cargo -->|"building cargobay-ui<br/>compiles it in<br/>(include_str!)"| s_themes
+    e_cargo -->|"building cargobay-editor<br/>compiles it in; the<br/>keymap target reads it"| s_keymaps
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
@@ -312,7 +312,7 @@ flowchart LR
 - `fuzz/crashes/` holds files only after a finding or a replay; the
   engine makes its directories as it needs them.
 
-## 2. Components of the tidepool binary
+## 2. Components of the cargobay binary
 
 The binary's crates by layer (`docs/01-architecture.md` → "Layers"), in
 five diagrams. Every arrow is an edge of the dependency matrix. Only
@@ -323,7 +323,7 @@ and `editor`, M3.4, and `workspace`, M4.7), `editor` (on `core` and `ui`,
 M3.4, `text`, M4.1, and `codec`, M4.6), `workspace` (on `core`, `codec`
 and `text`, M4.7, and `platform`, M4.11) and `ui` (on
 `core`, M3.1, `codec`, M3.2, and `text`, M3.6) declare dependencies yet; their
-edges, and the three dev-dependencies on `tidepool-core` that the tests
+edges, and the three dev-dependencies on `cargobay-core` that the tests
 of `codec`, `text` and `font` use, are solid. Every
 other edge is dotted and labelled with the task the roadmap or spec ties to
 its use. The diagrams run left to right, from a crate to the crates it
@@ -343,17 +343,17 @@ atlas and its golden scenes (M2.5). The other two crates are empty.
 ```mermaid
 flowchart LR
     subgraph L1["Layer 1"]
-        k_platform["tidepool-platform<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>window, events with the<br/>Waker, surface, on X11<br/>over a Unix socket (M2.2)<br/>clipboard, paths,<br/>dirs (M2.7)<br/>file metadata (M4.10)<br/>planned: watch M4.5,<br/>process M5.7, pty M5.9,<br/>terminal M7.1, macOS<br/>M11.7, M11.8, M11.1,<br/>Windows M12.1, M12.2"]
-        k_codec["tidepool-codec<br/>json: JSON and JSONC,<br/>compact and pretty<br/>writers (M1.4)<br/>toml: the TOML 1.1<br/>parser with spans (M1.7)<br/>and Document, which<br/>edits it (M1.5)<br/>Limits, CodecError<br/>qoi: QOI images, decoded<br/>and encoded (M2.4)<br/>planned M10.7,<br/>M10.2, M11.3"]
-        k_text["tidepool-text<br/>rope, pos with grapheme<br/>tables (M1.1)<br/>selection, transaction,<br/>history (M1.2)<br/>encoding, file with<br/>the atomic save (M1.3)<br/>the save's two steps,<br/>write_in_place (M4.11)"]
-        k_regex["tidepool-regex<br/>planned M4.8: parser,<br/>NFA, Pike VM,<br/>Unicode classes"]
-        k_gfx["tidepool-gfx<br/>framebuffer, raster,<br/>blend, clip, image,<br/>glyph, damage,<br/>backdrop (M2.3)<br/>golden scenes in<br/>tests/golden.rs (M2.4)"]
-        k_font["tidepool-font<br/>ttf, outline, Limits,<br/>FontError (M2.8)<br/>bundled, fallback,<br/>layout, atlas, golden<br/>scenes (M2.5)"]
-        k_markdown["tidepool-markdown<br/>planned M6.5:<br/>CommonMark and<br/>GFM parser"]
+        k_platform["cargobay-platform<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>window, events with the<br/>Waker, surface, on X11<br/>over a Unix socket (M2.2)<br/>clipboard, paths,<br/>dirs (M2.7)<br/>file metadata (M4.10)<br/>planned: watch M4.5,<br/>process M5.7, pty M5.9,<br/>terminal M7.1, macOS<br/>M11.7, M11.8, M11.1,<br/>Windows M12.1, M12.2"]
+        k_codec["cargobay-codec<br/>json: JSON and JSONC,<br/>compact and pretty<br/>writers (M1.4)<br/>toml: the TOML 1.1<br/>parser with spans (M1.7)<br/>and Document, which<br/>edits it (M1.5)<br/>Limits, CodecError<br/>qoi: QOI images, decoded<br/>and encoded (M2.4)<br/>planned M10.7,<br/>M10.2, M11.3"]
+        k_text["cargobay-text<br/>rope, pos with grapheme<br/>tables (M1.1)<br/>selection, transaction,<br/>history (M1.2)<br/>encoding, file with<br/>the atomic save (M1.3)<br/>the save's two steps,<br/>write_in_place (M4.11)"]
+        k_regex["cargobay-regex<br/>planned M4.8: parser,<br/>NFA, Pike VM,<br/>Unicode classes"]
+        k_gfx["cargobay-gfx<br/>framebuffer, raster,<br/>blend, clip, image,<br/>glyph, damage,<br/>backdrop (M2.3)<br/>golden scenes in<br/>tests/golden.rs (M2.4)"]
+        k_font["cargobay-font<br/>ttf, outline, Limits,<br/>FontError (M2.8)<br/>bundled, fallback,<br/>layout, atlas, golden<br/>scenes (M2.5)"]
+        k_markdown["cargobay-markdown<br/>planned M6.5:<br/>CommonMark and<br/>GFM parser"]
     end
     subgraph L0["Layer 0: foundations"]
-        k_core["tidepool-core<br/>error, log, testing, rng,<br/>hash with sha256, cli,<br/>civil, input, geom,<br/>color, cancel (M0.2)<br/>testing::fuzz (M1.6)<br/>path (M1.8)"]
-        k_sys["tidepool-sys<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>dynlib, linux::libc,<br/>linux::x11 and its<br/>Xlib table (M2.1)<br/>write(2), setlocale,<br/>linux::evdev, typed<br/>text (M2.2)<br/>selections and<br/>properties (M2.7)<br/>geteuid, getegid,<br/>mode bits (M4.10)<br/>planned: inotify M4.5,<br/>processes and PTY<br/>M5.7, M5.9, terminal<br/>M7.1, macOS M11.7,<br/>M11.8, Windows<br/>M12.1, M12.2"]
+        k_core["cargobay-core<br/>error, log, testing, rng,<br/>hash with sha256, cli,<br/>civil, input, geom,<br/>color, cancel (M0.2)<br/>testing::fuzz (M1.6)<br/>path (M1.8)"]
+        k_sys["cargobay-sys<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>dynlib, linux::libc,<br/>linux::x11 and its<br/>Xlib table (M2.1)<br/>write(2), setlocale,<br/>linux::evdev, typed<br/>text (M2.2)<br/>selections and<br/>properties (M2.7)<br/>geteuid, getegid,<br/>mode bits (M4.10)<br/>planned: inotify M4.5,<br/>processes and PTY<br/>M5.7, M5.9, terminal<br/>M7.1, macOS M11.7,<br/>M11.8, Windows<br/>M12.1, M12.2"]
     end
 
     k_platform -->|"input, geom, log"| k_core
@@ -399,19 +399,19 @@ crate.
 ```mermaid
 flowchart LR
     subgraph L2["Layer 2: services"]
-        k_rpc["tidepool-rpc<br/>planned M6.1: JSON-RPC<br/>transport, LSP messages<br/>TAP messages M9.3<br/>DAP M13.1"]
-        k_toolchain["tidepool-toolchain<br/>planned M5.1: descriptor,<br/>detect, registry<br/>process, sessions,<br/>secret M5.2<br/>download, install M5.3"]
-        k_syntax["tidepool-syntax<br/>planned M6.2: Rust,<br/>Markdown and TOML<br/>lexers, language packs<br/>declarative pack<br/>lexers M13.2"]
-        k_term["tidepool-term<br/>planned M5.8:<br/>VT parser and grid"]
-        k_workspace["tidepool-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)<br/>planned: search and the<br/>finder index M4.4,<br/>watch M4.5"]
-        k_ui["tidepool-ui<br/>tree, layout, focus,<br/>input, metrics, draw,<br/>a11y, UiError (M3.1)<br/>theme (M3.2)<br/>widgets: the<br/>controls (M3.6),<br/>collections, tab strip,<br/>splitter, card, code<br/>block (M3.7)<br/>overlay, and the<br/>modal, tooltip, toast,<br/>palette (M3.3)"]
+        k_rpc["cargobay-rpc<br/>planned M6.1: JSON-RPC<br/>transport, LSP messages<br/>CAP messages M9.3<br/>DAP M13.1"]
+        k_toolchain["cargobay-toolchain<br/>planned M5.1: descriptor,<br/>detect, registry<br/>process, sessions,<br/>secret M5.2<br/>download, install M5.3"]
+        k_syntax["cargobay-syntax<br/>planned M6.2: Rust,<br/>Markdown and TOML<br/>lexers, language packs<br/>declarative pack<br/>lexers M13.2"]
+        k_term["cargobay-term<br/>planned M5.8:<br/>VT parser and grid"]
+        k_workspace["cargobay-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)<br/>planned: search and the<br/>finder index M4.4,<br/>watch M4.5"]
+        k_ui["cargobay-ui<br/>tree, layout, focus,<br/>input, metrics, draw,<br/>a11y, UiError (M3.1)<br/>theme (M3.2)<br/>widgets: the<br/>controls (M3.6),<br/>collections, tab strip,<br/>splitter, card, code<br/>block (M3.7)<br/>overlay, and the<br/>modal, tooltip, toast,<br/>palette (M3.3)"]
     end
     subgraph L01["Layers 0 and 1"]
-        k_platform["tidepool-platform"]
-        k_codec["tidepool-codec"]
-        k_text["tidepool-text"]
-        k_regex["tidepool-regex<br/>planned M4.8"]
-        k_core["tidepool-core"]
+        k_platform["cargobay-platform"]
+        k_codec["cargobay-codec"]
+        k_text["cargobay-text"]
+        k_regex["cargobay-regex<br/>planned M4.8"]
+        k_core["cargobay-core"]
     end
 
     k_rpc -.->|"planned M6.1"| k_core
@@ -443,7 +443,7 @@ flowchart LR
 - `toolchain` first needs `platform` in M5.1, whose `detect` searches the
   standard tool locations that `platform::dirs` gives (M2.7). It reaches
   the OS through `platform::process` (M5.7, used from M5.2) and starts
-  every outside program Tidepool drives. `term` gets its PTY from
+  every outside program Cargobay drives. `term` gets its PTY from
   `platform::pty` (M5.9); the terminal panel (M5.4) reaches it through
   `term`, since `editor`'s row has no `platform`.
 
@@ -455,22 +455,22 @@ through `toolchain`.
 ```mermaid
 flowchart LR
     subgraph L3["Layer 3: features"]
-        k_lang["tidepool-lang<br/>planned M6.7: registry,<br/>session, rust<br/>features M6.8, M6.3<br/>cargo M6.4<br/>markdown M6.6<br/>dap M13.1"]
-        k_vcs["tidepool-vcs<br/>planned M8.1: git status,<br/>diff hunks, gutter<br/>blame and history M8.3"]
-        k_agent["tidepool-agent<br/>planned M9.3: manifest,<br/>host, tap, context,<br/>consent<br/>predict, merge M9.4"]
-        k_mobile["tidepool-mobile<br/>planned M10.2: inspect<br/>Android signing M10.3<br/>Gradle M10.4, iOS M11.3"]
+        k_lang["cargobay-lang<br/>planned M6.7: registry,<br/>session, rust<br/>features M6.8, M6.3<br/>cargo M6.4<br/>markdown M6.6<br/>dap M13.1"]
+        k_vcs["cargobay-vcs<br/>planned M8.1: git status,<br/>diff hunks, gutter<br/>blame and history M8.3"]
+        k_agent["cargobay-agent<br/>planned M9.3: manifest,<br/>host, cap, context,<br/>consent<br/>predict, merge M9.4"]
+        k_mobile["cargobay-mobile<br/>planned M10.2: inspect<br/>Android signing M10.3<br/>Gradle M10.4, iOS M11.3"]
     end
     subgraph L2["Layer 2: services"]
-        k_rpc["tidepool-rpc<br/>planned M6.1"]
-        k_toolchain["tidepool-toolchain<br/>planned M5.1"]
-        k_syntax["tidepool-syntax<br/>planned M6.2"]
-        k_workspace["tidepool-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)"]
+        k_rpc["cargobay-rpc<br/>planned M6.1"]
+        k_toolchain["cargobay-toolchain<br/>planned M5.1"]
+        k_syntax["cargobay-syntax<br/>planned M6.2"]
+        k_workspace["cargobay-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)"]
     end
     subgraph L01["Layers 0 and 1"]
-        k_codec["tidepool-codec"]
-        k_text["tidepool-text"]
-        k_markdown["tidepool-markdown<br/>planned M6.5"]
-        k_core["tidepool-core"]
+        k_codec["cargobay-codec"]
+        k_text["cargobay-text"]
+        k_markdown["cargobay-markdown<br/>planned M6.5"]
+        k_core["cargobay-core"]
     end
 
     k_lang -.->|"planned M6.7"| k_core
@@ -506,7 +506,7 @@ flowchart LR
 
 ### 2.4 Layer 4: the editor
 
-`tidepool-editor` is where every feature is written once (ADR-0003); it
+`cargobay-editor` is where every feature is written once (ADR-0003); it
 draws through `ui` and never depends on `gui` or `tui`. Its thirteen edges
 are added as its parts land: those to `core` and `ui` came with the shell
 (M3.4), the one to `text` with the editor view (M4.1), and the one to
@@ -514,26 +514,26 @@ are added as its parts land: those to `core` and `ui` came with the shell
 
 ```mermaid
 flowchart LR
-    k_editor["tidepool-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)<br/>planned: vim mode M7.2<br/>every panel"]
+    k_editor["cargobay-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)<br/>planned: vim mode M7.2<br/>every panel"]
 
     subgraph L3["Layer 3"]
-        k_lang["tidepool-lang<br/>planned M6.7"]
-        k_vcs["tidepool-vcs<br/>planned M8.1"]
-        k_agent["tidepool-agent<br/>planned M9.3"]
-        k_mobile["tidepool-mobile<br/>planned M10.2"]
+        k_lang["cargobay-lang<br/>planned M6.7"]
+        k_vcs["cargobay-vcs<br/>planned M8.1"]
+        k_agent["cargobay-agent<br/>planned M9.3"]
+        k_mobile["cargobay-mobile<br/>planned M10.2"]
     end
     subgraph L2["Layer 2"]
-        k_syntax["tidepool-syntax<br/>planned M6.2"]
-        k_term["tidepool-term<br/>planned M5.8"]
-        k_workspace["tidepool-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)"]
-        k_ui["tidepool-ui<br/>(M3.1, M3.2, M3.6,<br/>M3.7, M3.3, M4.1)"]
+        k_syntax["cargobay-syntax<br/>planned M6.2"]
+        k_term["cargobay-term<br/>planned M5.8"]
+        k_workspace["cargobay-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)"]
+        k_ui["cargobay-ui<br/>(M3.1, M3.2, M3.6,<br/>M3.7, M3.3, M4.1)"]
     end
     subgraph L01["Layers 0 and 1"]
-        k_codec["tidepool-codec"]
-        k_text["tidepool-text"]
-        k_regex["tidepool-regex<br/>planned M4.8"]
-        k_markdown["tidepool-markdown<br/>planned M6.5"]
-        k_core["tidepool-core"]
+        k_codec["cargobay-codec"]
+        k_text["cargobay-text"]
+        k_regex["cargobay-regex<br/>planned M4.8"]
+        k_markdown["cargobay-markdown<br/>planned M6.5"]
+        k_core["cargobay-core"]
     end
 
     k_editor -->|"input, geometry (M3.4)"| k_core
@@ -574,23 +574,23 @@ labelled with the task whose work needs it.
 
 ```mermaid
 flowchart LR
-    k_app["tidepool, crates/app:<br/>the binary<br/>--print-startup-time (M2.6)<br/>the main loop (M3.8)<br/>the shell's wiring,<br/>settings (M3.4, M4.7)"]
+    k_app["cargobay, crates/app:<br/>the binary<br/>--print-startup-time (M2.6)<br/>the main loop (M3.8)<br/>the shell's wiring,<br/>settings (M3.4, M4.7)"]
     subgraph L4["Layer 4: views, frontends"]
-        k_editor["tidepool-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)"]
-        k_gui["tidepool-gui<br/>Gui, first_frame,<br/>GuiError (M2.6)<br/>the theme's text<br/>colors (M3.2)<br/>Painter, FontMetrics,<br/>Icon (M3.5)<br/>render, the backdrop's<br/>builders (M3.8)<br/>icons, set_icon (M3.4)"]
-        k_tui["tidepool-tui<br/>planned M7.1: renderer<br/>and input decoder"]
+        k_editor["cargobay-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)"]
+        k_gui["cargobay-gui<br/>Gui, first_frame,<br/>GuiError (M2.6)<br/>the theme's text<br/>colors (M3.2)<br/>Painter, FontMetrics,<br/>Icon (M3.5)<br/>render, the backdrop's<br/>builders (M3.8)<br/>icons, set_icon (M3.4)"]
+        k_tui["cargobay-tui<br/>planned M7.1: renderer<br/>and input decoder"]
     end
     subgraph L2["Layer 2"]
-        k_ui["tidepool-ui<br/>(M3.1, M3.2, M3.6,<br/>M3.7, M3.3, M4.1)"]
-        k_workspace["tidepool-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)"]
+        k_ui["cargobay-ui<br/>(M3.1, M3.2, M3.6,<br/>M3.7, M3.3, M4.1)"]
+        k_workspace["cargobay-workspace<br/>folder, trust,<br/>settings (M4.7)<br/>buffers, files,<br/>session (M4.11)"]
     end
     subgraph L01["Layers 0 and 1"]
-        k_gfx["tidepool-gfx"]
-        k_font["tidepool-font"]
-        k_platform["tidepool-platform"]
-        k_codec["tidepool-codec"]
-        k_text["tidepool-text"]
-        k_core["tidepool-core"]
+        k_gfx["cargobay-gfx"]
+        k_font["cargobay-font"]
+        k_platform["cargobay-platform"]
+        k_codec["cargobay-codec"]
+        k_text["cargobay-text"]
+        k_core["cargobay-core"]
     end
 
     k_app -->|"Gui (M2.6)"| k_gui
@@ -627,7 +627,7 @@ flowchart LR
 
 ## 3. Components of xtask
 
-`xtask` links only `tidepool-core` and `tidepool-codec`, its row in the
+`xtask` links only `cargobay-core` and `cargobay-codec`, its row in the
 matrix, and starts no program but `cargo`. Its modules are drawn in three
 views: the commands and the checks, what the checks build on, and what each
 check reads, runs and writes.
@@ -640,7 +640,7 @@ last (M3.2), and in its `LATER` table the commands still to come; `site`
 runs the same steps through `check`'s one runner (ADR-0030). `golden` is a step of `ci`, and
 `main.rs` also runs it on its own, for its `--bless` (ADR-0044). `bench`
 is handled before the command line is parsed, so every argument after it
-goes to `tidepool-bench` (ADR-0035).
+goes to `cargobay-bench` (ADR-0035).
 
 ```mermaid
 flowchart LR
@@ -660,9 +660,9 @@ flowchart LR
     end
     m_fuzz["fuzz<br/>fuzz-smoke: the TARGETS<br/>table, a cargo test per<br/>target, the verdict"]
     m_site["site, with site::page<br/>the demo page: the gate,<br/>two examples, the features,<br/>into target/site"]
-    m_bench["bench<br/>passes every argument<br/>after bench to<br/>tidepool-bench"]
+    m_bench["bench<br/>passes every argument<br/>after bench to<br/>cargobay-bench"]
     m_cargo["cargo<br/>the module that<br/>starts cargo"]
-    k_core["tidepool-core"]
+    k_core["cargobay-core"]
 
     m_main --> m_check
     m_main -->|"golden, for<br/>its --bless"| m_golden
@@ -718,8 +718,8 @@ flowchart LR
     m_lexer["lexer<br/>just enough of a Rust<br/>lexer for the audit"]
     m_cargo["cargo<br/>argv only, stdin closed,<br/>CARGO_NET_OFFLINE=true<br/>reads SKIPPED: and<br/>test result: lines"]
     m_error["error<br/>the Error type"]
-    k_core["tidepool-core"]
-    k_codec["tidepool-codec"]
+    k_core["cargobay-core"]
+    k_codec["cargobay-codec"]
     e_cargo["cargo<br/>the one program<br/>xtask starts"]
 
     m_deps --> m_metadata
@@ -767,8 +767,8 @@ flowchart LR
     m_crates["crates<br/>task_line, read_file"]
     m_metadata["metadata"]
     m_cargo["cargo<br/>capture"]
-    k_core["tidepool-core"]
-    k_codec["tidepool-codec"]
+    k_core["cargobay-core"]
+    k_codec["cargobay-codec"]
 
     m_site -->|"the ci steps"| m_check
     m_site -->|"parse, tasks,<br/>status"| m_features
@@ -825,9 +825,9 @@ flowchart LR
     s_rs[("Every .rs file")]
     s_source[("Source files: .rs, .sh, .github/workflows YAML,<br/>.html, .css, .js")]
     s_features[("docs/features.jsonc")]
-    s_site[("site/: index.html, llms.txt,<br/>tidepool.css, tidepool.js;<br/>rust-toolchain.toml")]
+    s_site[("site/: index.html, llms.txt,<br/>cargobay.css, cargobay.js;<br/>rust-toolchain.toml")]
     s_git[(".git: HEAD, its loose ref<br/>or packed-refs")]
-    s_out[("target/site, or --out DIR,<br/>marked .tidepool-site")]
+    s_out[("target/site, or --out DIR,<br/>marked .cargobay-site")]
     s_wf[(".github/workflows YAML files")]
     s_ucd[("crates/text/ucd/18.0.0")]
     s_tables[("crates/text/src/pos/grapheme/tables.rs")]
@@ -854,7 +854,7 @@ flowchart LR
     m_site -->|"writes the page,<br/>removes only what<br/>it wrote before"| s_out
     m_site -->|"the ci steps, then<br/>cargo run --example, twice"| e_cargo
     m_site -->|"the gate's golden step:<br/>empties and rewrites it"| s_goldout
-    m_bench -->|"cargo run --release --quiet -p tidepool-bench"| e_cargo
+    m_bench -->|"cargo run --release --quiet -p cargobay-bench"| e_cargo
     m_unsafe -->|"lexes"| s_rs
     m_unsafe -->|"cargo metadata --offline --no-deps, the crate roots"| e_cargo
     m_headers -->|"checks the header at the top of each"| s_source
@@ -864,7 +864,7 @@ flowchart LR
     m_fuzz -->|"checks the table against them, keeps died-HASH"| s_fuzz
     m_fuzz -->|"cargo test --profile fuzz, a target at a time"| e_cargo
     m_golden -->|"cargo metadata --offline --no-deps: the members with a golden test"| e_cargo
-    m_golden -->|"cargo test --package PACKAGE --test golden, TIDEPOOL_GOLDEN_DIR set"| e_cargo
+    m_golden -->|"cargo test --package PACKAGE --test golden, CARGOBAY_GOLDEN_DIR set"| e_cargo
     m_golden -->|"decodes each; --bless writes the scenes named"| s_golden
     m_golden -->|"empties it, reads the PAM files, writes a failing scene's images"| s_goldout
     m_theme -->|"reads each with codec toml, its colors with core color; prints the contrast table"| s_themes
@@ -886,7 +886,7 @@ flowchart LR
 
 ## 4. The dev-only parts
 
-What exists only to test and measure Tidepool: the fuzzer, the
+What exists only to test and measure Cargobay: the fuzzer, the
 property-test harness, the benchmark harness and the golden frames are
 built; the fakes are planned.
 
@@ -894,35 +894,35 @@ built; the fakes are planned.
 
 Each parser crate has its targets in `tests/fuzz.rs`, run by every `cargo
 test` on the saved crashes and seeds alone, and on mutated inputs when
-`fuzz-smoke` sets `TIDEPOOL_FUZZ_SECS` (ADR-0027).
+`fuzz-smoke` sets `CARGOBAY_FUZZ_SECS` (ADR-0027).
 
 ```mermaid
 flowchart TB
-    c_smoke["xtask fuzz-smoke, xtask/src/fuzz.rs<br/>TARGETS: json, toml and qoi in tidepool-codec, encoding in tidepool-text, ttf in tidepool-font, theme in tidepool-ui, keymap in tidepool-editor, ignore, settings and session in tidepool-workspace"]
-    e_cargo["cargo test --profile fuzz -p PACKAGE --test fuzz -- --exact TARGET --nocapture<br/>with TIDEPOOL_FUZZ_SECS, TIDEPOOL_FUZZ_SEED, and TIDEPOOL_FUZZ_REPLAY=1 for --replay"]
-    subgraph b_codec["tidepool-codec: tests/fuzz.rs"]
+    c_smoke["xtask fuzz-smoke, xtask/src/fuzz.rs<br/>TARGETS: json, toml and qoi in cargobay-codec, encoding in cargobay-text, ttf in cargobay-font, theme in cargobay-ui, keymap in cargobay-editor, ignore, settings and session in cargobay-workspace"]
+    e_cargo["cargo test --profile fuzz -p PACKAGE --test fuzz -- --exact TARGET --nocapture<br/>with CARGOBAY_FUZZ_SECS, CARGOBAY_FUZZ_SEED, and CARGOBAY_FUZZ_REPLAY=1 for --replay"]
+    subgraph b_codec["cargobay-codec: tests/fuzz.rs"]
         t_json["test json<br/>json::parse_bytes and json::parse, both dialects, small Limits"]
         t_toml["test toml<br/>toml::parse_bytes and toml::parse, spans checked"]
         t_qoi["test qoi<br/>qoi::decode with small Limits, each image encoded and decoded again"]
     end
-    subgraph b_text["tidepool-text: tests/fuzz.rs"]
+    subgraph b_text["cargobay-text: tests/fuzz.rs"]
         t_enc["test encoding<br/>decode, Decoder fed in pieces, encode"]
     end
-    subgraph b_font["tidepool-font: tests/fuzz.rs"]
+    subgraph b_font["cargobay-font: tests/fuzz.rs"]
         t_ttf["test ttf<br/>ttf::Font::parse with small Limits, outlines, rasterize twice, kerning"]
     end
-    subgraph b_ui["tidepool-ui: tests/fuzz.rs"]
+    subgraph b_ui["cargobay-ui: tests/fuzz.rs"]
         t_theme["test theme<br/>theme::Theme::parse with small Limits, what reads keeps the format's rules (M3.2)"]
     end
-    subgraph b_editor["tidepool-editor: tests/fuzz.rs"]
+    subgraph b_editor["cargobay-editor: tests/fuzz.rs"]
         t_keymap["test keymap<br/>keymap::Keymap::read as a file and as a user layer, Sequence::parse, and an Engine over each keymap, with small Limits (M4.6)"]
     end
-    subgraph b_workspace["tidepool-workspace: tests/fuzz.rs"]
+    subgraph b_workspace["cargobay-workspace: tests/fuzz.rs"]
         t_ignore["test ignore<br/>folder::IgnoreFile::parse with small IgnoreLimits, Ignore::is_ignored, the globs against a port of Git's wildmatch (M4.7)"]
         t_settings["test settings<br/>settings::SettingsFile and Settings::resolve as a user's and a trusted workspace's file, values written back, trust::parse (M4.7)"]
         t_session["test session<br/>session::parse within the session's limits, each session written back with to_text and read again (M4.11)"]
     end
-    subgraph b_fuzz["tidepool-core: testing::fuzz"]
+    subgraph b_fuzz["cargobay-core: testing::fuzz"]
         f_api["fuzz.rs<br/>Target: new, seeds_in, dictionary, memory_cap, run<br/>Outcome, Summary, Finding, FuzzError, keep_died"]
         f_engine["engine<br/>the target on its own thread with a 2 MiB stack<br/>the caller is the watchdog, HANG_LIMIT 5 s"]
         f_mutate["mutate<br/>1 to 16 changes to a seed: bit flips, inserts, deletes, splices, tokens, length steps, boundary integers"]
@@ -983,10 +983,10 @@ flowchart TB
 ### 4.2 Test support: property tests, benchmarks and fakes
 
 The property-test harness in `core::testing` (`check`, `check_sized` and
-`assert_approx`, seeded by `TIDEPOOL_SEED`, and `rng::Pcg32`) is built and
+`assert_approx`, seeded by `CARGOBAY_SEED`, and `rng::Pcg32`) is built and
 used by the tests of `codec` and `text`, through a dev-dependency, and by
 those of `ui` (M3.1), whose library depends on `core`. The benchmark harness,
-`tidepool-bench` (M1.9), warms each suite up, takes samples within a time
+`cargobay-bench` (M1.9), warms each suite up, takes samples within a time
 budget, and reports the median and p95 against `bench/baseline.json`; its
 suites measure the text engine: rope edits, positions, 10,000-caret
 keystrokes, typing and graphemes (ADR-0035), the glyph atlas's fill
@@ -998,7 +998,7 @@ the main loop does and its damage painted with `gui`'s `Painter` into a
 `gfx` framebuffer (M4.1), and the opening of a 100 MB file as a worker
 and the main loop open one, through `workspace`'s `Buffers`, against the
 budget of 1 s (M4.11, ADR-0068).
-`tidepool-testkit` is an
+`cargobay-testkit` is an
 empty crate; its edges are the matrix's row for it. `testkit` keeps fake
 tools in
 `crates/testkit/fake-tools/` (M5.1), and the fake LSP server's transcripts
@@ -1006,23 +1006,23 @@ in `crates/testkit/transcripts/` (M6.1).
 
 ```mermaid
 flowchart LR
-    t_codec["tidepool-codec tests<br/>tests/json.rs, toml.rs<br/>and qoi.rs"]
-    t_text["tidepool-text tests<br/>tests/edits.rs, model.rs,<br/>positions.rs, unit tests"]
-    t_ui["tidepool-ui tests<br/>tests/layout.rs, a11y.rs,<br/>theme.rs, widgets.rs,<br/>unit tests"]
+    t_codec["cargobay-codec tests<br/>tests/json.rs, toml.rs<br/>and qoi.rs"]
+    t_text["cargobay-text tests<br/>tests/edits.rs, model.rs,<br/>positions.rs, unit tests"]
+    t_ui["cargobay-ui tests<br/>tests/layout.rs, a11y.rs,<br/>theme.rs, widgets.rs,<br/>unit tests"]
     c_xtask["xtask"]
-    c_bench["tidepool-bench, bench/<br/>harness, baseline, cli,<br/>suites::text, suites::font,<br/>suites::ui, suites::editor,<br/>suites::workspace,<br/>the binary"]
+    c_bench["cargobay-bench, bench/<br/>harness, baseline, cli,<br/>suites::text, suites::font,<br/>suites::ui, suites::editor,<br/>suites::workspace,<br/>the binary"]
     s_baseline[("bench/baseline.json")]
-    c_testkit["tidepool-testkit<br/>dev-only<br/>planned M5.1: fake tools<br/>planned M6.1: fake LSP<br/>server, transcripts"]
-    k_core["tidepool-core<br/>testing: check,<br/>check_sized,<br/>assert_approx<br/>rng: Pcg32"]
-    k_codec["tidepool-codec"]
-    k_text["tidepool-text"]
-    k_font["tidepool-font"]
-    k_gfx["tidepool-gfx"]
-    k_ui["tidepool-ui"]
-    k_gui["tidepool-gui"]
-    k_editor["tidepool-editor"]
-    k_workspace["tidepool-workspace"]
-    k_rpc["tidepool-rpc<br/>planned M6.1"]
+    c_testkit["cargobay-testkit<br/>dev-only<br/>planned M5.1: fake tools<br/>planned M6.1: fake LSP<br/>server, transcripts"]
+    k_core["cargobay-core<br/>testing: check,<br/>check_sized,<br/>assert_approx<br/>rng: Pcg32"]
+    k_codec["cargobay-codec"]
+    k_text["cargobay-text"]
+    k_font["cargobay-font"]
+    k_gfx["cargobay-gfx"]
+    k_ui["cargobay-ui"]
+    k_gui["cargobay-gui"]
+    k_editor["cargobay-editor"]
+    k_workspace["cargobay-workspace"]
+    k_rpc["cargobay-rpc<br/>planned M6.1"]
 
     t_codec -->|"dev-dependency:<br/>property tests"| k_core
     t_text -->|"dev-dependency:<br/>property tests"| k_core
@@ -1050,12 +1050,12 @@ flowchart LR
     class c_testkit,k_rpc planned
 ```
 
-- The matrix lets `tidepool-bench` use any workspace crate, and lets only
-  it use `tidepool-testkit`, and only from `[dev-dependencies]`. The edges
+- The matrix lets `cargobay-bench` use any workspace crate, and lets only
+  it use `cargobay-testkit`, and only from `[dev-dependencies]`. The edges
   from the tests of `toolchain`, `vcs`, `mobile`, `rpc` and `lang` to
   `testkit` are decided in M5.1, so none is drawn.
-- The mock agent `tp-agent-mock` (M9.2), in `agents/`, plays the same part
-  for TAP: the conformance suite runs against it.
+- The mock agent `cb-agent-mock` (M9.2), in `agents/`, plays the same part
+  for CAP: the conformance suite runs against it.
 
 ### 4.3 The golden frames
 
@@ -1075,24 +1075,24 @@ decodes the QOI references and writes the QOI images. `golden` asks
 
 ```mermaid
 flowchart TB
-    c_golden["xtask golden, xtask/src/golden.rs<br/>SCENES: tidepool-gfx, tolerance 0; tidepool-font, tolerance 1; tidepool-gui, tolerance 0<br/>cargo xtask golden, with --bless SCENE..., and the golden step of ci"]
-    e_cargo["cargo test --package PACKAGE --test golden<br/>with TIDEPOOL_GOLDEN_DIR=target/golden/rendered/PACKAGE"]
-    subgraph b_gfx["tidepool-gfx: tests/golden.rs"]
+    c_golden["xtask golden, xtask/src/golden.rs<br/>SCENES: cargobay-gfx, tolerance 0; cargobay-font, tolerance 1; cargobay-gui, tolerance 0<br/>cargo xtask golden, with --bless SCENE..., and the golden step of ci"]
+    e_cargo["cargo test --package PACKAGE --test golden<br/>with CARGOBAY_GOLDEN_DIR=target/golden/rendered/PACKAGE"]
+    subgraph b_gfx["cargobay-gfx: tests/golden.rs"]
         t_scenes["14 scenes, one test each, gfx_fill_rect to gfx_backdrop_scale_2<br/>each primitive, clipping, a layer, images, glyph masks, the backdrop at scale 1 and 2"]
     end
-    subgraph b_font["tidepool-font: tests/golden.rs"]
+    subgraph b_font["cargobay-font: tests/golden.rs"]
         t_font["8 scenes, one test each, font_saira to font_layout_scale_2<br/>both faces at 11 to 24 px, the uppercase labels, fallback, truncation, wrapping and tabs, at scale 1 and 2"]
     end
-    k_font["tidepool-font library<br/>bundled, layout, Atlas"]
-    subgraph b_gui["tidepool-gui: tests/golden.rs, with tests/controls/mod.rs, tests/components/mod.rs and tests/overlays/mod.rs"]
+    k_font["cargobay-font library<br/>bundled, layout, Atlas"]
+    subgraph b_gui["cargobay-gui: tests/golden.rs, with tests/controls/mod.rs, tests/components/mod.rs and tests/overlays/mod.rs"]
         t_ui["23 scenes, one test each, ui_rect to ui_scale_1_5<br/>ui trees painted by the painter: each draw command, clips and layers, at scale 1 and 2, and a mix at 1.5"]
         t_controls["16 scenes in controls/mod.rs, one test each, ui_buttons to ui_breadcrumbs_scale_2 (M3.6)<br/>ui's buttons, chips, text input, search field, scrollbar, status dot, titles and breadcrumbs, each a grid of a row a variant and a column a state: rest, hover, focus, pressed, disabled, at scale 1 and 2"]
         t_components["14 scenes in components/mod.rs, one test each, ui_list to ui_code_block_scale_2 (M3.7)<br/>ui's list, tree view, table, tab strip, splitter, card and code block, each a grid of a row a variant and a column a state: rest, hover, focus, pressed, disabled and each one's own, such as a selected row or tab, at scale 1 and 2"]
         t_overlays["8 scenes in overlays/mod.rs, one test each, ui_modal to ui_palette_scale_2 (M3.3)<br/>ui's modal dialog over a window it makes inert, tooltip, toast, and command palette, each a grid of a row a variant and a column a state, such as hover, keyboard focus, pressed and disabled, at scale 1 and 2"]
     end
-    k_gui["tidepool-gui library<br/>Painter, FontMetrics, Icon"]
-    k_gfx["tidepool-gfx library<br/>Framebuffer, raster, image, glyph, backdrop"]
-    k_codec["tidepool-codec<br/>qoi::decode, qoi::encode"]
+    k_gui["cargobay-gui library<br/>Painter, FontMetrics, Icon"]
+    k_gfx["cargobay-gfx library<br/>Framebuffer, raster, image, glyph, backdrop"]
+    k_codec["cargobay-codec<br/>qoi::decode, qoi::encode"]
     s_rendered[("target/golden/rendered/PACKAGE/SCENE.pam<br/>premultiplied RGBA, rows from the top")]
     s_images[("target/golden/SCENE.actual.qoi and SCENE.diff.qoi<br/>a failing scene's images")]
     s_refs[("tests/golden/SCENE.qoi<br/>the references")]
@@ -1104,7 +1104,7 @@ flowchart TB
     e_cargo -->|"runs"| t_controls
     e_cargo -->|"runs"| t_components
     e_cargo -->|"runs"| t_overlays
-    t_ui -->|"lays out with tidepool-ui, paints with"| k_gui
+    t_ui -->|"lays out with cargobay-ui, paints with"| k_gui
     t_ui -->|"each writes what it painted"| s_rendered
     t_controls -->|"puts ui::widgets in each state by events, paints each cell with"| k_gui
     t_controls -->|"each writes its grid"| s_rendered
@@ -1136,7 +1136,7 @@ flowchart TB
   writes nothing when a scene command failed, a file could not be read,
   or a name is no scene's, but another scene's failure does not stop it.
 - `ci` draws each scene twice: `test` runs the same tests with
-  `TIDEPOOL_GOLDEN_DIR` unset, so they draw and write nothing, and then
+  `CARGOBAY_GOLDEN_DIR` unset, so they draw and write nothing, and then
   `golden` draws them again and compares.
 
 ## The crates
@@ -1154,32 +1154,32 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
 
 | Package | Path | Layer | `unsafe` | Built (task) | Planned (tasks) | Declared workspace dependencies |
 | :- | :- | :- | :- | :- | :- | :- |
-| `tidepool-core` | `crates/core` | 0, foundations | deny | `error`, `log`, `testing`, `rng`, `hash`, `cli`, `civil`, `input`, `geom`, `color`, `cancel` (M0.2); `testing::fuzz` (M1.6); `path` (M1.8) | — | none |
-| `tidepool-sys` | `crates/sys` | 0, foundations | allowed | the crate root (M0.1); `dynlib`, `linux::libc`, `linux::x11` with the `Xlib` table (M2.1); `write(2)`, `setlocale`, `linux::evdev`, typed text and variadic tables (M2.2); the selections and properties the clipboard calls (M2.7); `geteuid`, `getegid` and the mode bits (M4.10) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M12.1, M12.2 | none |
-| `tidepool-platform` | `crates/platform` | 1, OS behavior, formats, engines | allowed | the crate root (M0.1); `window`, `events` with the `Waker`, `surface` and the error, on Linux through X11 (M2.2); `clipboard`, `paths` and `dirs` on Linux (M2.7); `file` on Linux (M4.10); the identity in `file::Metadata`, `file::FileId`, and `file::metadata_of` (M4.12) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M11.1, M12.1, M12.2 | `core`, `sys` |
-| `tidepool-codec` | `crates/codec` | 1, OS behavior, formats, engines | deny | `json` (M1.4), `toml` (M1.7) and its `Document` (M1.5), fuzz targets `json` and `toml` (M1.6); `qoi` and its fuzz target (M2.4) | M10.7, M10.2, M11.3 | `core`, dev only |
-| `tidepool-text` | `crates/text` | 1, OS behavior, formats, engines | deny | `rope`, `pos` (M1.1); `selection`, `transaction`, `history` (M1.2); `encoding`, `file` (M1.3); fuzz target `encoding` (M1.6); `file::prepare`, `PreparedSave` and `file::write_in_place` (M4.11, ADR-0069); `file::write_in_place_if` and `InPlace` (M4.12) | none: every planned module exists | `core`, dev only |
-| `tidepool-regex` | `crates/regex` | 1, OS behavior, formats, engines | deny | nothing | M4.8 | none |
-| `tidepool-gfx` | `crates/gfx` | 1, OS behavior, formats, engines | deny | `framebuffer`, `clip`, `blend`, `raster`, `image`, `glyph`, `damage`, `backdrop` and the error (M2.3); the golden scenes in `tests/golden.rs` (M2.4) | none: every planned module exists | `core` |
-| `tidepool-font` | `crates/font` | 1, OS behavior, formats, engines | deny | `ttf`, `outline`, `Limits` and the error, and fuzz target `ttf` (M2.8); `bundled`, `fallback`, `layout`, `atlas`, and the golden scenes in `tests/golden.rs` (M2.5) | none: every planned module exists | `core`, dev only |
-| `tidepool-markdown` | `crates/markdown` | 1, OS behavior, formats, engines | deny | nothing | M6.5 | none |
-| `tidepool-rpc` | `crates/rpc` | 2, services | deny | nothing | M6.1, M9.3, M13.1 | none |
-| `tidepool-toolchain` | `crates/toolchain` | 2, services | deny | nothing | M5.1, M5.2, M5.3, M5.5, M10.1, M11.2, M12.3, M15.8 | none |
-| `tidepool-syntax` | `crates/syntax` | 2, services | deny | nothing | M6.2, M13.2, M13.3, M15.8 | none |
-| `tidepool-term` | `crates/term` | 2, services | deny | nothing | M5.8, M5.4 | none |
-| `tidepool-workspace` | `crates/workspace` | 2, services | deny | `folder` with its ignore files, `trust`, `settings` and the error, and fuzz targets `ignore` and `settings` (M4.7); `buffers`, the file tree model of `files`, `session`, the error's variants for them, and fuzz target `session` (M4.11); answers bound to one question, `buffers::Answer`, `Buffer::asked` and `WorkspaceError::AnswerToAnotherBuffer` (M4.12) | M4.4, M4.5 | `core`, `platform`, `codec`, `text` |
-| `tidepool-ui` | `crates/ui` | 2, services | deny | `tree`, `layout`, `focus`, `input`, `metrics`, `draw`, `a11y` and the error (M3.1); `theme`, with the bundled `themes/tidepool-dark.toml`, the error's theme variants and fuzz target `theme` (M3.2); `widgets`, the controls, the theme the tree holds and `UiError::WrongWidget` (M3.6); `widgets`' collections (list, tree view, table), tab strip, splitter, card and code block, which each layout binds (M3.7); `overlay`, `widgets`' modal dialog, tooltip, toast, and command palette, `Row::matched`, `Response::blocked`, the accessibility tree's `modal`, `description`, and `active`, `TextMetrics::scale`, `input::PRESS_SLOP`, and the error's overlay variants (M3.3); the `current-line` token, and `widgets::is_hidden` and `widgets::flag_at` made public for the editor view (M4.1) | none: `anim` has no task yet | `core`, `codec`, `text` |
-| `tidepool-lang` | `crates/lang` | 3, language and tool features | deny | nothing | M6.7, M6.8, M6.3, M6.4, M6.6, M13.1 | none |
-| `tidepool-vcs` | `crates/vcs` | 3, language and tool features | deny | nothing | M8.1, M8.3 | none |
-| `tidepool-agent` | `crates/agent` | 3, language and tool features | deny | nothing | M9.3, M9.4 | none |
-| `tidepool-mobile` | `crates/mobile` | 3, language and tool features | deny | nothing | M10.2, M10.3, M10.4, M10.5, M10.6, M11.3, M11.4, M11.5 | none |
-| `tidepool-editor` | `crates/editor` | 4, views and frontends | deny | the shell, `shell`, with its commands and matcher, `shell::commands`, and its widgets, `shell::parts` (M3.4); the editor view, `view`, with its error, `EditorError` (M4.1); the command registry, `command`, and the keymaps and their engine, `keymap`, with the default keymap `keymaps/default.toml` and fuzz target `keymap` (M4.6); editing, `edit`, with the editing commands' bindings in the default keymap (M4.2) | M4.3, M4.4, M5.4, M5.6, M6.2, M6.7, M6.8, M6.3, M6.6, M7.2, M7.3, M7.4, M8.2, M8.3, M9.4, M9.5, M10.6, M11.6, M13.4, M15.5, M15.6, M15.7, M15.8 | `core`, `codec`, `text`, `ui` |
-| `tidepool-gui` | `crates/gui` | 4, views and frontends | deny | `Gui`, `first_frame`, the error, and the window test (M2.6), with `Gui::render` painting `ui` frames, the backdrop built on threads of its own and `first_frame::tree` (M3.8); the first frame's text colors from `ui`'s bundled theme (M3.2); `paint::Painter`, `metrics::FontMetrics`, `icon::Icon` and `ui`'s golden scenes (M3.5); the golden scenes of `ui`'s controls in `tests/controls/mod.rs` (M3.6); the golden scenes of `ui`'s M3.7 components in `tests/components/mod.rs` (M3.7); the golden scenes of `ui`'s overlays in `tests/overlays/mod.rs` (M3.3); the activity bar's six icons, `icons`, and `Gui::set_icon` (M3.4) | — | `core`, `platform`, `gfx`, `font`, `ui` |
-| `tidepool-tui` | `crates/tui` | 4, views and frontends | deny | nothing | M7.1, M7.5 | none |
-| `tidepool` (app) | `crates/app` | 5, application | deny | a `main` (M0.1) that opens the window, shows the first frame and takes `--print-startup-time` (M2.6); the event-driven main loop, with its window test (M3.8); the shell's wiring, the settings and the shell's golden scenes (M3.4); the editor view's golden scenes (M4.1); the user's keymap, `settings.toml`'s `[keymap]` (M4.6); the settings read through `workspace::settings` (M4.7) | M4.9, M7.1, M7.5, M14.4 | `core`, `platform`, `codec`, `workspace`, `gui`, `ui`, `editor` |
+| `cargobay-core` | `crates/core` | 0, foundations | deny | `error`, `log`, `testing`, `rng`, `hash`, `cli`, `civil`, `input`, `geom`, `color`, `cancel` (M0.2); `testing::fuzz` (M1.6); `path` (M1.8) | — | none |
+| `cargobay-sys` | `crates/sys` | 0, foundations | allowed | the crate root (M0.1); `dynlib`, `linux::libc`, `linux::x11` with the `Xlib` table (M2.1); `write(2)`, `setlocale`, `linux::evdev`, typed text and variadic tables (M2.2); the selections and properties the clipboard calls (M2.7); `geteuid`, `getegid` and the mode bits (M4.10) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M12.1, M12.2 | none |
+| `cargobay-platform` | `crates/platform` | 1, OS behavior, formats, engines | allowed | the crate root (M0.1); `window`, `events` with the `Waker`, `surface` and the error, on Linux through X11 (M2.2); `clipboard`, `paths` and `dirs` on Linux (M2.7); `file` on Linux (M4.10); the identity in `file::Metadata`, `file::FileId`, and `file::metadata_of` (M4.12) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M11.1, M12.1, M12.2 | `core`, `sys` |
+| `cargobay-codec` | `crates/codec` | 1, OS behavior, formats, engines | deny | `json` (M1.4), `toml` (M1.7) and its `Document` (M1.5), fuzz targets `json` and `toml` (M1.6); `qoi` and its fuzz target (M2.4) | M10.7, M10.2, M11.3 | `core`, dev only |
+| `cargobay-text` | `crates/text` | 1, OS behavior, formats, engines | deny | `rope`, `pos` (M1.1); `selection`, `transaction`, `history` (M1.2); `encoding`, `file` (M1.3); fuzz target `encoding` (M1.6); `file::prepare`, `PreparedSave` and `file::write_in_place` (M4.11, ADR-0069); `file::write_in_place_if` and `InPlace` (M4.12) | none: every planned module exists | `core`, dev only |
+| `cargobay-regex` | `crates/regex` | 1, OS behavior, formats, engines | deny | nothing | M4.8 | none |
+| `cargobay-gfx` | `crates/gfx` | 1, OS behavior, formats, engines | deny | `framebuffer`, `clip`, `blend`, `raster`, `image`, `glyph`, `damage`, `backdrop` and the error (M2.3); the golden scenes in `tests/golden.rs` (M2.4) | none: every planned module exists | `core` |
+| `cargobay-font` | `crates/font` | 1, OS behavior, formats, engines | deny | `ttf`, `outline`, `Limits` and the error, and fuzz target `ttf` (M2.8); `bundled`, `fallback`, `layout`, `atlas`, and the golden scenes in `tests/golden.rs` (M2.5) | none: every planned module exists | `core`, dev only |
+| `cargobay-markdown` | `crates/markdown` | 1, OS behavior, formats, engines | deny | nothing | M6.5 | none |
+| `cargobay-rpc` | `crates/rpc` | 2, services | deny | nothing | M6.1, M9.3, M13.1 | none |
+| `cargobay-toolchain` | `crates/toolchain` | 2, services | deny | nothing | M5.1, M5.2, M5.3, M5.5, M10.1, M11.2, M12.3, M15.8 | none |
+| `cargobay-syntax` | `crates/syntax` | 2, services | deny | nothing | M6.2, M13.2, M13.3, M15.8 | none |
+| `cargobay-term` | `crates/term` | 2, services | deny | nothing | M5.8, M5.4 | none |
+| `cargobay-workspace` | `crates/workspace` | 2, services | deny | `folder` with its ignore files, `trust`, `settings` and the error, and fuzz targets `ignore` and `settings` (M4.7); `buffers`, the file tree model of `files`, `session`, the error's variants for them, and fuzz target `session` (M4.11); answers bound to one question, `buffers::Answer`, `Buffer::asked` and `WorkspaceError::AnswerToAnotherBuffer` (M4.12) | M4.4, M4.5 | `core`, `platform`, `codec`, `text` |
+| `cargobay-ui` | `crates/ui` | 2, services | deny | `tree`, `layout`, `focus`, `input`, `metrics`, `draw`, `a11y` and the error (M3.1); `theme`, with the bundled `themes/cargobay-dark.toml`, the error's theme variants and fuzz target `theme` (M3.2); `widgets`, the controls, the theme the tree holds and `UiError::WrongWidget` (M3.6); `widgets`' collections (list, tree view, table), tab strip, splitter, card and code block, which each layout binds (M3.7); `overlay`, `widgets`' modal dialog, tooltip, toast, and command palette, `Row::matched`, `Response::blocked`, the accessibility tree's `modal`, `description`, and `active`, `TextMetrics::scale`, `input::PRESS_SLOP`, and the error's overlay variants (M3.3); the `current-line` token, and `widgets::is_hidden` and `widgets::flag_at` made public for the editor view (M4.1) | none: `anim` has no task yet | `core`, `codec`, `text` |
+| `cargobay-lang` | `crates/lang` | 3, language and tool features | deny | nothing | M6.7, M6.8, M6.3, M6.4, M6.6, M13.1 | none |
+| `cargobay-vcs` | `crates/vcs` | 3, language and tool features | deny | nothing | M8.1, M8.3 | none |
+| `cargobay-agent` | `crates/agent` | 3, language and tool features | deny | nothing | M9.3, M9.4 | none |
+| `cargobay-mobile` | `crates/mobile` | 3, language and tool features | deny | nothing | M10.2, M10.3, M10.4, M10.5, M10.6, M11.3, M11.4, M11.5 | none |
+| `cargobay-editor` | `crates/editor` | 4, views and frontends | deny | the shell, `shell`, with its commands and matcher, `shell::commands`, and its widgets, `shell::parts` (M3.4); the editor view, `view`, with its error, `EditorError` (M4.1); the command registry, `command`, and the keymaps and their engine, `keymap`, with the default keymap `keymaps/default.toml` and fuzz target `keymap` (M4.6); editing, `edit`, with the editing commands' bindings in the default keymap (M4.2) | M4.3, M4.4, M5.4, M5.6, M6.2, M6.7, M6.8, M6.3, M6.6, M7.2, M7.3, M7.4, M8.2, M8.3, M9.4, M9.5, M10.6, M11.6, M13.4, M15.5, M15.6, M15.7, M15.8 | `core`, `codec`, `text`, `ui` |
+| `cargobay-gui` | `crates/gui` | 4, views and frontends | deny | `Gui`, `first_frame`, the error, and the window test (M2.6), with `Gui::render` painting `ui` frames, the backdrop built on threads of its own and `first_frame::tree` (M3.8); the first frame's text colors from `ui`'s bundled theme (M3.2); `paint::Painter`, `metrics::FontMetrics`, `icon::Icon` and `ui`'s golden scenes (M3.5); the golden scenes of `ui`'s controls in `tests/controls/mod.rs` (M3.6); the golden scenes of `ui`'s M3.7 components in `tests/components/mod.rs` (M3.7); the golden scenes of `ui`'s overlays in `tests/overlays/mod.rs` (M3.3); the activity bar's six icons, `icons`, and `Gui::set_icon` (M3.4) | — | `core`, `platform`, `gfx`, `font`, `ui` |
+| `cargobay-tui` | `crates/tui` | 4, views and frontends | deny | nothing | M7.1, M7.5 | none |
+| `cargobay` (app) | `crates/app` | 5, application | deny | a `main` (M0.1) that opens the window, shows the first frame and takes `--print-startup-time` (M2.6); the event-driven main loop, with its window test (M3.8); the shell's wiring, the settings and the shell's golden scenes (M3.4); the editor view's golden scenes (M4.1); the user's keymap, `settings.toml`'s `[keymap]` (M4.6); the settings read through `workspace::settings` (M4.7) | M4.9, M7.1, M7.5, M14.4 | `core`, `platform`, `codec`, `workspace`, `gui`, `ui`, `editor` |
 | `xtask` | `xtask` | 6, tools | deny | `deps`, `layers`, `unsafe-audit`, `ci` (M0.3), with `unsafe-audit`'s rules for doc tests, proc macros and pass-through macros (M0.15); `headers` (M0.7); `workflows` (M0.8); `crates` (M0.9), with ADR-0028's sections and order and the `LICENSE` and `NOTICE` copies (M0.13); escaped paths, links never resolved (M0.10); `ucd` (M1.1); `fuzz-smoke` (M1.6); `features` and `site`, with `headers` for HTML, CSS and JS (M0.14, which awaits its published page); `bench` (M1.9); `golden`, a step of `ci` (M2.4); `theme`, the last step of `ci` (M3.2) | `tools` (M5.1), `package` (M11.6, M12.4, M14.4) | `core`, `codec` |
-| `tidepool-bench` | `bench` | 6, tools | deny | `harness`, `baseline`, `cli`, `suites::text` and the binary (M1.9); `suites::font` (M2.5); `suites::ui` (M3.3); `suites::editor` (M4.1), with the keystroke suites (M4.2); `suites::workspace`, opening a 100 MB file (M4.11) | suites for M4.4, M9.4, M14.3, M15.2, M15.5 | `core`, `codec`, `text`, `font`, `gfx`, `ui`, `gui`, `editor`, `workspace` |
-| `tidepool-testkit` | `crates/testkit` | 6, tools (dev-only) | deny | nothing | M5.1, M6.1 | none |
+| `cargobay-bench` | `bench` | 6, tools | deny | `harness`, `baseline`, `cli`, `suites::text` and the binary (M1.9); `suites::font` (M2.5); `suites::ui` (M3.3); `suites::editor` (M4.1), with the keystroke suites (M4.2); `suites::workspace`, opening a 100 MB file (M4.11) | suites for M4.4, M9.4, M14.3, M15.2, M15.5 | `core`, `codec`, `text`, `font`, `gfx`, `ui`, `gui`, `editor`, `workspace` |
+| `cargobay-testkit` | `crates/testkit` | 6, tools (dev-only) | deny | nothing | M5.1, M6.1 | none |
 
 ## Sources
 
@@ -1205,7 +1205,7 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
   `crates/ui/src/lib.rs`, `crates/ui/src/theme.rs`,
   `crates/ui/src/overlay.rs`,
   `crates/ui/src/widgets.rs` and `crates/ui/src/widgets/`,
-  `crates/gui/src/first_frame.rs`, `themes/tidepool-dark.toml`,
+  `crates/gui/src/first_frame.rs`, `themes/cargobay-dark.toml`,
   `crates/app/src/main.rs`, every file in
   `bench/src/`, `crates/testkit/src/lib.rs`
 - `xtask/Cargo.toml` and every file in `xtask/src/`

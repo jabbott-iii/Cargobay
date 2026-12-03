@@ -19,7 +19,7 @@
 //! - `n_`: the RFC requires a parser to reject these. A few are JSONC
 //!   extensions, which [`Dialect::Jsonc`] accepts.
 //! - `i_`: the RFC leaves these to the implementation. Each one records
-//!   Tidepool's choice, as the `json` module documents it.
+//!   Cargobay's choice, as the `json` module documents it.
 //!
 //! The cases were written by hand from the suite's case names; the files
 //! were not copied. Each case names the error kind it must fail with, in
@@ -33,9 +33,9 @@
 
 mod common;
 
+use cargobay_codec::json::{self, Dialect, Value};
+use cargobay_codec::{CodecError, Limits};
 use common::identical;
-use tidepool_codec::json::{self, Dialect, Value};
-use tidepool_codec::{CodecError, Limits};
 
 /// What a case must do in one dialect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -578,7 +578,7 @@ fn rejected() -> Vec<Case> {
     ]
 }
 
-/// The `i_` cases Tidepool accepts.
+/// The `i_` cases Cargobay accepts.
 fn implementation_defined_accepted() -> Vec<Case> {
     vec![
         // Underflow rounds to zero.
@@ -599,7 +599,7 @@ fn implementation_defined_accepted() -> Vec<Case> {
     ]
 }
 
-/// The `i_` cases Tidepool rejects.
+/// The `i_` cases Cargobay rejects.
 fn implementation_defined_rejected() -> Vec<Case> {
     vec![
         // Magnitudes beyond f64 are errors, not infinities.

@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-bench"
+name = "cargobay-bench"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,15 +13,15 @@ publish = false
 # `workspace` opens the 100 MB file of its suite, and `text` saves the
 # baseline atomically.
 [dependencies]
-tidepool-core = { path = "../crates/core" }
-tidepool-codec = { path = "../crates/codec" }
-tidepool-text = { path = "../crates/text" }
-tidepool-font = { path = "../crates/font" }
-tidepool-gfx = { path = "../crates/gfx" }
-tidepool-ui = { path = "../crates/ui" }
-tidepool-gui = { path = "../crates/gui" }
-tidepool-editor = { path = "../crates/editor" }
-tidepool-workspace = { path = "../crates/workspace" }
+cargobay-core = { path = "../crates/core" }
+cargobay-codec = { path = "../crates/codec" }
+cargobay-text = { path = "../crates/text" }
+cargobay-font = { path = "../crates/font" }
+cargobay-gfx = { path = "../crates/gfx" }
+cargobay-ui = { path = "../crates/ui" }
+cargobay-gui = { path = "../crates/gui" }
+cargobay-editor = { path = "../crates/editor" }
+cargobay-workspace = { path = "../crates/workspace" }
 
 [lints]
 workspace = true

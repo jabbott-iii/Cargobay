@@ -22,13 +22,13 @@
 //! Ported in part from nadir-platform `linux/x11/input.rs`: `Incoming` and
 //! its decoding, the extra buttons, [`focus_change`], the close message,
 //! the held keys and the shortcut rule of [`push_typed`]. Adapted for
-//! Tidepool: events are `tidepool_core::input::InputEvent`s, with logical
+//! Cargobay: events are `cargobay_core::input::InputEvent`s, with logical
 //! positions and the modifiers held; keys carry their modifiers
 //! ([`modifiers`]), wheel steps are lines with positive `y` down, and side
 //! buttons are buttons; consecutive motions are reported as the last of
 //! them; exposures are reported; buttons are passed on as they come,
 //! without Nadir's record of which are down; and Nadir's handling of the
-//! copies an input method server sends back is left out, since Tidepool
+//! copies an input method server sends back is left out, since Cargobay
 //! opens only Xlib's own input method (ADR-0039), which sends none.
 //!
 //! One case can leave a key held. While a window manager holds a keyboard
@@ -38,11 +38,11 @@
 
 use core::ffi::{c_int, c_long, c_uint};
 
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
 // The constants are used as `xlib::KeyPress`, not imported by name: in a
 // pattern, a bare name that is not upper case reads as a new variable.
-use tidepool_sys::linux::x11::{self as xlib, Atom, XEvent};
+use cargobay_sys::linux::x11::{self as xlib, Atom, XEvent};
 
 use super::keymap;
 use super::selection::{Request, SelectionEvent};
@@ -502,7 +502,7 @@ impl Translator {
     }
 
     /// A position in the window, from device pixels to logical units.
-    fn position(&self, x: c_int, y: c_int) -> tidepool_core::geom::Point {
+    fn position(&self, x: c_int, y: c_int) -> cargobay_core::geom::Point {
         self.scale.to_logical(DevicePoint::new(x, y))
     }
 
@@ -545,7 +545,7 @@ impl Translator {
         &mut self,
         pressed: bool,
         button: c_uint,
-        position: tidepool_core::geom::Point,
+        position: cargobay_core::geom::Point,
         state: c_uint,
         events: &mut Vec<Event>,
     ) {
@@ -616,8 +616,8 @@ impl Translator {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::geom::Point;
-    use tidepool_sys::linux::x11::{
+    use cargobay_core::geom::Point;
+    use cargobay_sys::linux::x11::{
         Bool, ButtonPress, ButtonRelease, ClientMessage, ConfigureNotify, ControlMask, Expose,
         False, FocusIn, FocusOut, KeyPress, KeyRelease, Mod1Mask, Mod4Mask, MotionNotify,
         NotifyGrab, NotifyUngrab, PropertyDelete, PropertyNotify, SelectionClear, SelectionNotify,

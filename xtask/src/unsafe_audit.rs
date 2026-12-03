@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `cargo xtask unsafe-audit`: `unsafe` stays in `tidepool-sys` and
-//! `tidepool-platform`, and each use there is documented.
+//! `cargo xtask unsafe-audit`: `unsafe` stays in `cargobay-sys` and
+//! `cargobay-platform`, and each use there is documented.
 //!
-//! Ported from nadir xtask `unsafe_audit.rs`. Adapted for Tidepool: two
+//! Ported from nadir xtask `unsafe_audit.rs`. Adapted for Cargobay: two
 //! crates instead of three, `// SAFETY:` must be a line comment in the same
 //! statement as the block, and the `# Safety` and `extern` block rules
 //! below are new.
@@ -43,7 +43,7 @@
 //!   `pub`, with or without `const`, `async` or an `extern` ABI, including
 //!   declarations in `extern` blocks: its outer doc comments (or `#[doc =
 //!   "..."]` attributes) have no `# Safety` line.
-//! - **An `extern` block outside `tidepool-sys`**, or one in `sys` that is
+//! - **An `extern` block outside `cargobay-sys`**, or one in `sys` that is
 //!   not declared `unsafe extern`.
 //! - **An exported macro that takes its caller's tokens and holds
 //!   `unsafe`**: in the two crates, a `#[macro_export]` `macro_rules!`
@@ -168,15 +168,15 @@ use doc_tests::{DocLine, Fragment, Place};
 /// The crates that may contain `unsafe`: package name and directory,
 /// relative to the repository root.
 const UNSAFE_CRATES: [(&str, &str); 2] = [
-    ("tidepool-sys", "crates/sys"),
-    ("tidepool-platform", "crates/platform"),
+    ("cargobay-sys", "crates/sys"),
+    ("cargobay-platform", "crates/platform"),
 ];
 
 /// Which of [`UNSAFE_CRATES`] may declare `extern` blocks.
 const DECLARATIONS: usize = 0;
 
 /// The same crates, for messages.
-const UNSAFE_NAMES: &str = "tidepool-sys and tidepool-platform";
+const UNSAFE_NAMES: &str = "cargobay-sys and cargobay-platform";
 
 /// The file in each of [`UNSAFE_CRATES`] that may relax the `unsafe_code`
 /// lint, relative to the crate's directory.
@@ -382,7 +382,7 @@ impl Audit {
             } else if token.is_word("extern") && file.is_extern_block(index) {
                 if unsafe_crate != Some(DECLARATIONS) {
                     self.violations.push(format!(
-                        "{path}:{line}: `extern` block outside tidepool-sys: raw OS \
+                        "{path}:{line}: `extern` block outside cargobay-sys: raw OS \
                          declarations live only there"
                     ));
                 } else if !index
@@ -1686,18 +1686,18 @@ mod tests {
         audit(files).violations
     }
 
-    /// The violations for `text` as a file of `tidepool-platform`.
+    /// The violations for `text` as a file of `cargobay-platform`.
     fn platform(text: &str) -> Vec<String> {
         violations(&[("crates/platform/src/window.rs", text)])
     }
 
-    /// The violations for `text` as a file of `tidepool-sys`.
+    /// The violations for `text` as a file of `cargobay-sys`.
     fn sys(text: &str) -> Vec<String> {
         violations(&[("crates/sys/src/linux/x11.rs", text)])
     }
 
     fn outside(path: &str, line: usize) -> String {
-        format!("{path}:{line}: `unsafe` is only allowed in tidepool-sys and tidepool-platform")
+        format!("{path}:{line}: `unsafe` is only allowed in cargobay-sys and cargobay-platform")
     }
 
     fn undocumented(line: usize, what: &str) -> String {
@@ -1751,7 +1751,7 @@ mod tests {
             "crates/text/tests/rope.rs",
             "crates/app/src/main.rs",
             "xtask/src/main.rs",
-            "agents/tp-agent-mock/src/main.rs",
+            "agents/cb-agent-mock/src/main.rs",
             "bench/src/main.rs",
             "build.rs",
             // Names that only start like an unsafe crate's directory.
@@ -1813,7 +1813,7 @@ mod tests {
             [
                 format!(
                     "{path}:2: `allow(unsafe_code)` is only allowed in the crate roots of \
-                     tidepool-sys and tidepool-platform"
+                     cargobay-sys and cargobay-platform"
                 ),
                 outside(path, 7),
             ]
@@ -1831,7 +1831,7 @@ mod tests {
     fn doc_test(path: &str, line: usize) -> String {
         format!(
             "{path}:{line}: a code block in the documentation, which rustdoc may compile as a doc \
-             test, holds `unsafe`, which only tidepool-sys and tidepool-platform may use: every \
+             test, holds `unsafe`, which only cargobay-sys and cargobay-platform may use: every \
              block counts, `ignore` and `text` too, since the `unsafe_code` lint can miss `unsafe` \
              that another crate's macro expands. Inline code in prose is fine (ADR-0037)"
         )
@@ -2628,7 +2628,7 @@ mod tests {
 
     #[test]
     fn an_exported_macro_may_not_wrap_its_caller_s_tokens_in_unsafe() {
-        // `tidepool_platform::in_unsafe!(*p)` in a crate that denies
+        // `cargobay_platform::in_unsafe!(*p)` in a crate that denies
         // `unsafe_code` compiles, and that crate has no `unsafe` token.
         assert_eq!(
             platform(
@@ -2851,7 +2851,7 @@ mod tests {
         assert_eq!(
             platform("unsafe extern \"C\" { fn f(); }\n"),
             [
-                "crates/platform/src/window.rs:1: `extern` block outside tidepool-sys: raw OS \
+                "crates/platform/src/window.rs:1: `extern` block outside cargobay-sys: raw OS \
               declarations live only there"
             ]
         );
@@ -2867,7 +2867,7 @@ mod tests {
         assert_eq!(
             violations(&[("crates/text/src/lib.rs", "extern \"C\" { fn f(); }\n")]),
             [
-                "crates/text/src/lib.rs:1: `extern` block outside tidepool-sys: raw OS \
+                "crates/text/src/lib.rs:1: `extern` block outside cargobay-sys: raw OS \
               declarations live only there"
             ]
         );
@@ -2899,7 +2899,7 @@ mod tests {
         let not_allowed = |path: &str, line: usize, level: &str| {
             format!(
                 "{path}:{line}: `{level}(unsafe_code)` is only allowed in the crate roots of \
-                 tidepool-sys and tidepool-platform"
+                 cargobay-sys and cargobay-platform"
             )
         };
         for path in [
@@ -2990,8 +2990,8 @@ mod tests {
             report.notes,
             [
                 "`unsafe` uses per crate (review any growth):",
-                "  tidepool-sys           1",
-                "  tidepool-platform      4",
+                "  cargobay-sys           1",
+                "  cargobay-platform      4",
                 "Rust files scanned: 5",
                 "crate roots checked: 0",
                 "library crate roots that must forbid `unsafe` in doc tests: 0",
@@ -3214,7 +3214,7 @@ mod tests {
             audit.report().violations,
             [
                 ".claude/worktrees/x/crates/sys/src/lib.rs:1: `allow(unsafe_code)` is only \
-                 allowed in the crate roots of tidepool-sys and tidepool-platform"
+                 allowed in the crate roots of cargobay-sys and cargobay-platform"
             ]
         );
     }
@@ -3422,9 +3422,9 @@ mod tests {
             format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
         };
         // The two crates' libraries need nothing.
-        tree.write("crates/sys/Cargo.toml", package("tidepool-sys"));
+        tree.write("crates/sys/Cargo.toml", package("cargobay-sys"));
         tree.write("crates/sys/src/lib.rs", "#![allow(unsafe_code)]\n");
-        tree.write("crates/platform/Cargo.toml", package("tidepool-platform"));
+        tree.write("crates/platform/Cargo.toml", package("cargobay-platform"));
         tree.write("crates/platform/src/lib.rs", "#![allow(unsafe_code)]\n");
         // A library without it fails; its other targets need nothing: a
         // test, a build script, an example with a crate type of its own.
@@ -3486,7 +3486,7 @@ mod tests {
     fn proc_macro(src: &str, name: &str, package: &str) -> String {
         format!(
             "{src}: the proc-macro target `{name}` of `{package}` is a proc-macro crate, which no \
-             workspace under the repository may have, tidepool-sys and tidepool-platform \
+             workspace under the repository may have, cargobay-sys and cargobay-platform \
              included: a proc macro can make the `unsafe` keyword from a string, with a span for \
              which rustc skips the `unsafe_code` lint, and this audit reads only the string \
              (ADR-0037)"
@@ -3508,9 +3508,9 @@ mod tests {
                  [lib]\nproc-macro = true\n"
             )
         };
-        tree.write("crates/sys/Cargo.toml", package("tidepool-sys"));
+        tree.write("crates/sys/Cargo.toml", package("cargobay-sys"));
         tree.write("crates/sys/src/lib.rs", "#![allow(unsafe_code)]\n");
-        tree.write("crates/platform/Cargo.toml", package("tidepool-platform"));
+        tree.write("crates/platform/Cargo.toml", package("cargobay-platform"));
         tree.write("crates/platform/src/lib.rs", "#![allow(unsafe_code)]\n");
         tree.write("crates/gfx/Cargo.toml", package("gfx"));
         tree.write(
@@ -3521,11 +3521,11 @@ mod tests {
         tree.write("crates/plain/src/lib.rs", "//! Plain.\n");
         let (violations, notes) = audit_with_crate_roots(&tree);
         let mut expected = [
-            proc_macro("crates/sys/src/lib.rs", "tidepool_sys", "tidepool-sys"),
+            proc_macro("crates/sys/src/lib.rs", "cargobay_sys", "cargobay-sys"),
             proc_macro(
                 "crates/platform/src/lib.rs",
-                "tidepool_platform",
-                "tidepool-platform",
+                "cargobay_platform",
+                "cargobay-platform",
             ),
             proc_macro("crates/gfx/src/lib.rs", "gfx", "gfx"),
             proc_macro("crates/plain/src/lib.rs", "plain", "plain"),
@@ -3557,7 +3557,7 @@ mod tests {
         tree.write("crates/platform/src/lib.rs", "#![allow(unsafe_code)]\n");
         tree.write(
             "crates/plat/Cargo.toml",
-            "[package]\nname = \"tidepool-platform\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            "[package]\nname = \"cargobay-platform\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
         );
         tree.write("crates/plat/src/lib.rs", "//! Not platform.\n");
         let mut expected = [
@@ -3565,8 +3565,8 @@ mod tests {
             lets_doc_tests_use_unsafe(
                 "crates/plat/src/lib.rs",
                 "lib",
-                "tidepool_platform",
-                "tidepool-platform",
+                "cargobay_platform",
+                "cargobay-platform",
             ),
         ];
         expected.sort();
@@ -3688,7 +3688,7 @@ mod tests {
             [
                 outside("build.rs", 1),
                 "crates/text/.gen/m.rs:1: `allow(unsafe_code)` is only allowed in the crate roots \
-                 of tidepool-sys and tidepool-platform"
+                 of cargobay-sys and cargobay-platform"
                     .to_string(),
                 "crates/text/src/big.rs: larger than 64 bytes, so it was not audited".to_string(),
                 "crates/text/src/binary.rs: not UTF-8, so it was not audited".to_string(),

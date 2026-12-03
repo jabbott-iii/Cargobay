@@ -14,7 +14,7 @@
 
 //! Helpers shared by the JSON integration tests.
 
-use tidepool_codec::json::Value;
+use cargobay_codec::json::Value;
 
 /// Equality that also tells `0.0` from `-0.0`, which `==` treats as equal.
 pub(crate) fn identical(a: &Value, b: &Value) -> bool {

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Builds the demo page and publishes it at https://jabbott.dev/Tidepool/
+# Builds the demo page and publishes it at https://jabbott.dev/Cargobay/
 # through GitHub Pages, each time CI passes on a push to main (ADR-0030).
 # It is specified in docs/04-quality.md -> "CI (GitHub Actions)", under
 # "Demo page". Ported from Nadir's pages.yml (its ADR-0029).
@@ -62,7 +62,7 @@ jobs:
   gate:
     name: Decide
     if: >-
-      github.repository == 'jabbott-iii/Tidepool' &&
+      github.repository == 'jabbott-iii/Cargobay' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'workflow_run' &&
         github.event.workflow_run.conclusion == 'success' &&
@@ -246,7 +246,7 @@ jobs:
           fi
           date="$(git log -1 --format=%cs)"
           subject="$(git log -1 --format=%s)"
-          TIDEPOOL_SITE_COMMIT="$commit" TIDEPOOL_SITE_DATE="$date" TIDEPOOL_SITE_SUBJECT="$subject" cargo xtask site
+          CARGOBAY_SITE_COMMIT="$commit" CARGOBAY_SITE_DATE="$date" CARGOBAY_SITE_SUBJECT="$subject" cargo xtask site
           echo "::${token}::"
 
       # Named for the attempt: an artifact belongs to the whole run, and

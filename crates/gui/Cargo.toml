@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-gui"
+name = "cargobay-gui"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -10,11 +10,11 @@ publish = false
 # `platform`'s window, `gfx` to draw, `font` to set text, and `core`'s
 # geometry and colors.
 [dependencies]
-tidepool-core = { path = "../core" }
-tidepool-platform = { path = "../platform" }
-tidepool-gfx = { path = "../gfx" }
-tidepool-font = { path = "../font" }
-tidepool-ui = { path = "../ui" }
+cargobay-core = { path = "../core" }
+cargobay-platform = { path = "../platform" }
+cargobay-gfx = { path = "../gfx" }
+cargobay-font = { path = "../font" }
+cargobay-ui = { path = "../ui" }
 
 [lints]
 workspace = true

@@ -1,19 +1,19 @@
-# Subsystem: `tidepool-editor` and `tidepool-workspace`
+# Subsystem: `cargobay-editor` and `cargobay-workspace`
 
 `editor` is where features live: the editor view, the keymap engine
 (including vim mode), and every panel. It renders through `ui` and never
 knows which frontend is drawing. `workspace` is the project model under it.
 
-## `tidepool-workspace`
+## `cargobay-workspace`
 
 | Module | Provides |
 | :- | :- |
-| `folder` | Workspace roots, `.tidepool/` directory, `.tidepoolignore` and `.gitignore` matching |
+| `folder` | Workspace roots, `.cargobay/` directory, `.cargobayignore` and `.gitignore` matching |
 | `trust` | Trust state per folder (ADR-0014), stored in user data |
-| `settings` | Defaults → user `settings.toml` → workspace `.tidepool/settings.toml`; unknown keys preserved; invalid values fall back with a warning |
+| `settings` | Defaults → user `settings.toml` → workspace `.cargobay/settings.toml`; unknown keys preserved; invalid values fall back with a warning |
 | `files` | File tree model, fuzzy file finder index (M4.4) |
 | `watch` | Debounced file events from `platform`, with a polling fallback |
-| `search` | Project search on workers with `tidepool-regex`; streaming results |
+| `search` | Project search on workers with `cargobay-regex`; streaming results |
 | `buffers` | Open buffers keyed by canonical path, loaded and saved on workers; external-change detection and reload/merge prompts (M4.5) |
 | `session` | Open editors, layout, cursors; restored on start |
 
@@ -22,14 +22,14 @@ rustdoc is authoritative for the rules, names and limits; in short:
 
 - **A folder is one root,** opened by its canonical path, so that trust
   and every comparison of paths see one spelling. Its own files are in
-  `.tidepool/` under it. A workspace of several roots holds one `Folder`
+  `.cargobay/` under it. A workspace of several roots holds one `Folder`
   for each.
 - **Ignore files follow gitignore(5).** A `.gitignore` or
-  `.tidepoolignore` in any folder applies below it, and the root's
+  `.cargobayignore` in any folder applies below it, and the root's
   `.git/info/exclude` beneath them all. A `.git` is always ignored;
   nothing inside an ignored folder can be included again; then the
-  `.tidepoolignore` files decide, the deepest first, then the
-  `.gitignore` files, then the exclude file, so a `.tidepoolignore` can
+  `.cargobayignore` files decide, the deepest first, then the
+  `.gitignore` files, then the exclude file, so a `.cargobayignore` can
   include again what a `.gitignore` ignores. Patterns are matched on
   bytes with case kept, by stepping a set of states through the path
   rather than by backtracking, so a hostile pattern such as `*a*a*a…b`
@@ -45,11 +45,11 @@ rustdoc is authoritative for the rules, names and limits; in short:
   folder already runs the build scripts of the folders in it; declining
   the prompt stores nothing. A trust file that cannot be used grants
   nothing and is never overwritten.
-- **Settings are typed and layered.** Each part of Tidepool declares its
+- **Settings are typed and layered.** Each part of Cargobay declares its
   settings in a `Schema`: a boolean, a whole number in a range, a string
   from a list of choices, or a table its owner reads (the keymap). A value
   comes from the defaults, then the user's `settings.toml`, then the
-  folder's `.tidepool/settings.toml`, which is not even read until the
+  folder's `.cargobay/settings.toml`, which is not even read until the
   folder is trusted, since a project's settings can bind keys and, later,
   name programs to run. A value that is not valid falls back to the layer
   below with a warning naming the file and the key; a file that cannot be
@@ -59,7 +59,7 @@ rustdoc is authoritative for the rules, names and limits; in short:
   `codec::toml`'s document model, which keeps every other byte, comments
   and unknown keys included, and saves it through `text::file::save`. A
   file that cannot be used is never replaced, and a workspace's file is
-  read and written only at `.tidepool/settings.toml` itself, never
+  read and written only at `.cargobay/settings.toml` itself, never
   through a symbolic link, so a setting never edits another of the
   project's files. `Settings::resolve` uses a workspace's file only when
   a constructor that asks the trust store made it.
@@ -125,7 +125,7 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
   cursors (1,024 at most), primary cursor and scroll. It is read as
   untrusted input, within its limits, never panicking.
 
-## `tidepool-editor`
+## `cargobay-editor`
 
 ### Editor view
 
@@ -294,11 +294,11 @@ window's clipboard to it.
 ### Shell layout (jabbott.dev look, `docs/subsystems/ui-and-theme.md`)
 
 ```
-┌─ TIDEPOOL ── workspace ─────────────────────────── title strip, teal glow rule ─┐
+┌─ CARGOBAY ── workspace ─────────────────────────── title strip, teal glow rule ─┐
 │ ▣ │ EXPLORER            │ breadcrumb / path                                        │
 │ ⌕ │ ▌OPEN EDITORS       │                                                          │
 │ ⑂ │  main.rs            │                editor (editor-bg)                         │
-│ ⚙ │ ▌TIDEPOOL           │                                                          │
+│ ⚙ │ ▌CARGOBAY           │                                                          │
 │ ⬡ │  crates/            ├──────────────────────────────────────────────────────────┤
 │ ✦ │  docs/              │ PROBLEMS  TERMINAL  OUTPUT  DEVICES     bottom panel       │
 ├───┴─────────────────────┴──────────────────────────────────────────────────────────┤
@@ -310,7 +310,7 @@ Activity bar views: Explorer, Search, Source Control, Toolchains, Devices
 (Android/iOS), Agents.
 
 What is built (M3.4, ADR-0060): `editor::shell` builds this frame in a `ui`
-tree, and the `tidepool` binary shows it in `gui`'s window. The rustdoc of
+tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
 `editor::shell` is authoritative for its sizes and behavior; in short:
 
 - a title strip 40 high, with the brand, the workspace's line (`NO
@@ -364,7 +364,7 @@ tree, and the `tidepool` binary shows it in `gui`'s window. The rustdoc of
 - Command tests drive `editor` headlessly and assert buffer, cursor and
   view state.
 - Golden frames of the shell at 1280×800 and 1920×1080, with the palette
-  open, and at scale 2, drawn by the `tidepool` binary's `tests/golden.rs`
+  open, and at scale 2, drawn by the `cargobay` binary's `tests/golden.rs`
   over the backdrop (M3.4, ADR-0060); TUI snapshots of the same layout
   (M7.5).
 - Golden frames of the editor view alone, drawn by the same
@@ -374,7 +374,7 @@ tree, and the `tidepool` binary shows it in `gui`'s window. The rustdoc of
   on, and at 400 × 240 at scale 2; 10,000 lines scrolled to their end
   and sideways, with pointer focus (the cursor, and no focus outline);
   and a line past 10,000 bytes scrolled to its cut marker.
-- The scrolling budget (M4.1): `tidepool-bench`'s `editor` suites scroll
+- The scrolling budget (M4.1): `cargobay-bench`'s `editor` suites scroll
   the view a wheel notch at a time through 10,000 lines at 1920 × 1080,
   with soft wrap off, and on through lines a fifth of which wrap,
   painting each frame's damage, and time the notch that first lays out
@@ -413,7 +413,7 @@ tree, and the `tidepool` binary shows it in `gui`'s window. The rustdoc of
   test, which prints its seed when it fails, that random commands keep
   the selection in the text and undo brings the first text back. Unit
   tests check the bounded motions on long lines.
-- The keystroke budgets (M4.2): `tidepool-bench`'s `editor/keystroke`
+- The keystroke budgets (M4.2): `cargobay-bench`'s `editor/keystroke`
   suite types at 10,000 carets of 100 MB at 1920 × 1080, and its
   `editor/crafted` suites run seven keystrokes on each of M1.1's crafted
   100 MB lines, each painting its frame (`docs/04-quality.md` →
@@ -430,7 +430,7 @@ tree, and the `tidepool` binary shows it in `gui`'s window. The rustdoc of
   `settings.rs` the layers, each kind's fallback and its logged warning,
   unusable files, an untrusted workspace's file never read, writing back
   with comments and unknown keys kept, writes refused unchanged, a
-  workspace's file or `.tidepool` that is a link (to a file outside the
+  workspace's file or `.cargobay` that is a link (to a file outside the
   folder, or to its own `Cargo.toml`) neither read nor written, and a
   workspace's file that no trusted folder gave left unused. The fuzz targets `ignore` and
   `settings` (`crates/workspace/tests/fuzz.rs`) check the precedence
@@ -464,7 +464,7 @@ tree, and the `tidepool` binary shows it in `gui`'s window. The rustdoc of
   selection is restored only where it fits the file. The fuzz target
   `session` (`crates/workspace/tests/fuzz.rs`) reads any bytes as a
   session file (`docs/04-quality.md` → "Fuzz smoke").
-- The open budget (M4.11): `tidepool-bench`'s `workspace/buffers/open/100mb`
+- The open budget (M4.11): `cargobay-bench`'s `workspace/buffers/open/100mb`
   opens a 100 MB file as a worker and the main loop would
   (`docs/04-quality.md` → "Benchmarks").
 - Responsiveness suite with slow fakes (`docs/04-quality.md`).

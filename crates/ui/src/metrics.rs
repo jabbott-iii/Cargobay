@@ -16,7 +16,7 @@
 //! trait the frontends implement, and [`FixedMetrics`], a fixed-advance
 //! implementation for tests and headless use.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! `ui` knows nothing about fonts or cells. Widgets measure text through a
 //! [`TextMetrics`] that the frontend hands to [`Tree::layout`] and
@@ -26,7 +26,7 @@
 //! [`Tree::layout`]: crate::tree::Tree::layout
 //! [`Tree::frame`]: crate::tree::Tree::frame
 
-use tidepool_core::geom::Size;
+use cargobay_core::geom::Size;
 
 use crate::layout::MAX_EXTENT;
 
@@ -58,7 +58,7 @@ pub enum Weight {
 /// line height, as the spec's typography table gives them.
 ///
 /// ```
-/// use tidepool_ui::metrics::{Family, TextStyle, Weight};
+/// use cargobay_ui::metrics::{Family, TextStyle, Weight};
 ///
 /// // The eyebrow over a panel group: Saira 11 px, 600, tracked 0.28em.
 /// let eyebrow = TextStyle::new(Family::Ui, 11.0).weight(Weight::SemiBold).letter_spacing(0.28);
@@ -179,7 +179,7 @@ pub trait TextMetrics {
 /// finite; every result is clamped to 0 to [`MAX_EXTENT`].
 ///
 /// ```
-/// use tidepool_ui::metrics::{Family, FixedMetrics, TextMetrics, TextStyle};
+/// use cargobay_ui::metrics::{Family, FixedMetrics, TextMetrics, TextStyle};
 ///
 /// let style = TextStyle::new(Family::Mono, 10.0);
 /// assert_eq!(FixedMetrics::DEFAULT.width("abcd", &style), 24.0);

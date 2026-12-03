@@ -1,12 +1,12 @@
-# tidepool-term
+# cargobay-term
 
 The integrated terminal's VT parser (ECMA-48 and an xterm subset) and its
 grid, with scrollback, reflow and wide characters. Full-screen programs such
 as `vim`, `less` and `htop` must run correctly in it.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `editor`'s terminal panel shows its grid; it reads a PTY that
-`tidepool-platform` opens.
+`cargobay-platform` opens.
 
 Layer 2, services. It may use `core` and `platform`, as its row of the
 dependency matrix in
@@ -35,10 +35,10 @@ Nothing to use yet: the VT parser and grid land in M5.8.
 
 - Design:
   [`docs/subsystems/toolchains.md`](../../docs/subsystems/toolchains.md)
-  ("`tidepool-term`")
+  ("`cargobay-term`")
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0018
   (Unicode data; M5.8 asks to extend it for display width).
-- API reference: `cargo doc -p tidepool-term --open`
+- API reference: `cargo doc -p cargobay-term --open`
 
 ## Rules
 
@@ -53,7 +53,7 @@ Nothing to use yet: the VT parser and grid land in M5.8.
 ## Checks
 
 ```bash
-cargo test -p tidepool-term
+cargo test -p cargobay-term
 ```
 
 `cargo xtask ci` runs the whole gate.

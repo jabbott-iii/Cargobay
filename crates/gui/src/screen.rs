@@ -21,18 +21,18 @@
 //! the backdrop's builds; [`Gui`](crate::Gui)'s documentation says what the
 //! window shows, and why.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 
 use std::time::Instant;
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DeviceRect, DeviceSize, Scale};
-use tidepool_gfx::backdrop::Backdrop;
-use tidepool_gfx::damage::Damage;
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_ui::Tree;
-use tidepool_ui::draw::IconId;
-use tidepool_ui::theme::Token;
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DeviceRect, DeviceSize, Scale};
+use cargobay_gfx::backdrop::Backdrop;
+use cargobay_gfx::damage::Damage;
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_ui::Tree;
+use cargobay_ui::draw::IconId;
+use cargobay_ui::theme::Token;
 
 use crate::{GuiError, Icon, Painter};
 
@@ -280,15 +280,15 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use tidepool_core::color::Color;
-    use tidepool_core::geom::{DevicePoint, Rect};
-    use tidepool_font::outline::OutlinePoint;
-    use tidepool_gfx::backdrop::BackdropStyle;
-    use tidepool_platform::surface::PixelsError;
-    use tidepool_ui::draw::{DrawList, PaintContext};
-    use tidepool_ui::layout::Style;
-    use tidepool_ui::theme::{LIMITS, TIDEPOOL_DARK_TOML, Theme};
-    use tidepool_ui::{Node, NodeId, Widget};
+    use cargobay_core::color::Color;
+    use cargobay_core::geom::{DevicePoint, Rect};
+    use cargobay_font::outline::OutlinePoint;
+    use cargobay_gfx::backdrop::BackdropStyle;
+    use cargobay_platform::surface::PixelsError;
+    use cargobay_ui::draw::{DrawList, PaintContext};
+    use cargobay_ui::layout::Style;
+    use cargobay_ui::theme::{CARGOBAY_DARK_TOML, LIMITS, Theme};
+    use cargobay_ui::{Node, NodeId, Widget};
 
     use super::*;
     use crate::{FIRST_FRAME_WAIT, icons};
@@ -663,8 +663,8 @@ mod tests {
         assert_eq!(frame.pixel(at), Some(bg()));
 
         let lighter =
-            TIDEPOOL_DARK_TOML.replace("bg = { value = \"#0b0c0d\"", "bg = { value = \"#202428\"");
-        assert_ne!(lighter, TIDEPOOL_DARK_TOML);
+            CARGOBAY_DARK_TOML.replace("bg = { value = \"#0b0c0d\"", "bg = { value = \"#202428\"");
+        assert_ne!(lighter, CARGOBAY_DARK_TOML);
         tree.set_theme(Arc::new(Theme::parse(&lighter, LIMITS).expect("a theme")));
         let (rects, frame) = render(&mut screen, &mut tree).expect("a present");
         assert_eq!(rects, whole(size));
@@ -681,7 +681,7 @@ mod tests {
         // token the flat base is cleared to, which `cargo xtask theme`
         // measures text against, so that the backdrop arriving changes no
         // contrast.
-        let theme = Theme::tidepool_dark();
+        let theme = Theme::cargobay_dark();
         let style = BackdropStyle::jabbott_dev();
         assert_eq!(style.bg, theme.color(Token::Bg));
         // Its drawings keep their own colors too, which are the theme's

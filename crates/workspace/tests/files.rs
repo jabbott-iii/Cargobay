@@ -22,9 +22,9 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::files::{EntryKind, FileTree, ReadDirJob, Row};
-use tidepool_workspace::folder::Folder;
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::files::{EntryKind, FileTree, ReadDirJob, Row};
+use cargobay_workspace::folder::Folder;
 
 /// A fresh scratch folder for one test, removed when the test passes.
 struct Scratch(PathBuf);
@@ -32,7 +32,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("tidepool-workspace-files")
+            .join("cargobay-workspace-files")
             .join(format!("{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("make the scratch folder");

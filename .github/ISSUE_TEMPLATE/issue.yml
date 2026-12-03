@@ -1,14 +1,14 @@
 name: Issue
-description: Report a bug, propose a feature or change, take a roadmap task, or ask about Tidepool. One form for every kind of issue.
+description: Report a bug, propose a feature or change, take a roadmap task, or ask about Cargobay. One form for every kind of issue.
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time. Please search the [existing issues](https://github.com/jabbott-iii/Tidepool/issues?q=is%3Aissue) and the [roadmap](https://github.com/jabbott-iii/Tidepool/blob/main/docs/roadmap.md) first: if one covers this, comment there instead.
+        Thanks for taking the time. Please search the [existing issues](https://github.com/jabbott-iii/Cargobay/issues?q=is%3Aissue) and the [roadmap](https://github.com/jabbott-iii/Cargobay/blob/main/docs/roadmap.md) first: if one covers this, comment there instead.
 
-        **Do not report a security vulnerability here.** Report it privately, as [SECURITY.md](https://github.com/jabbott-iii/Tidepool/blob/main/SECURITY.md) describes.
+        **Do not report a security vulnerability here.** Report it privately, as [SECURITY.md](https://github.com/jabbott-iii/Cargobay/blob/main/SECURITY.md) describes.
 
-        Tidepool is an IDE written in Rust with no third-party crates, still in development. The status line of the [README](https://github.com/jabbott-iii/Tidepool/blob/main/README.md) says what works today, and [docs/00-overview.md](https://github.com/jabbott-iii/Tidepool/blob/main/docs/00-overview.md) gives its goals and non-goals.
+        Cargobay is an IDE written in Rust with no third-party crates, still in development. The status line of the [README](https://github.com/jabbott-iii/Cargobay/blob/main/README.md) says what works today, and [docs/00-overview.md](https://github.com/jabbott-iii/Cargobay/blob/main/docs/00-overview.md) gives its goals and non-goals.
   - type: dropdown
     id: kind
     attributes:
@@ -45,7 +45,7 @@ body:
         - toolchain (managed tools, installs, processes, secrets)
         - term (integrated terminal)
         - vcs (git)
-        - agent or agents/ (TAP, AI context, predictive text)
+        - agent or agents/ (CAP, AI context, predictive text)
         - mobile (Android, iOS)
         - app (the binary, startup, crash handling)
         - xtask, CI or the Claude Code setup
@@ -103,7 +103,7 @@ body:
     attributes:
       label: Logs and output
       description: |
-        Command output, a panic message, or Tidepool's log (`tidepool.log` in the user data directory; `docs/03-platforms.md` says where).
+        Command output, a panic message, or Cargobay's log (`cargobay.log` in the user data directory; `docs/03-platforms.md` says where).
         Remove user names, paths, keys, passwords and anything else you do not want to share.
       render: text
   - type: textarea

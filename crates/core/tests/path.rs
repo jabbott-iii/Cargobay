@@ -15,7 +15,7 @@
 //! Tests of `core::path::canonicalize`, `resolve` and `under` on real
 //! files, through the public API only.
 //!
-//! New in Tidepool. Each test works in a directory of its own under
+//! New in Cargobay. Each test works in a directory of its own under
 //! `target/tmp`, and builds what it expects from that directory's
 //! canonical path (its anchor), so the same assertions hold on every OS.
 //! There is no `cfg` here (ADR-0033): where an OS differs, the test lets
@@ -35,8 +35,8 @@ use std::ops::Deref;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use tidepool_core::path::{self, PathError};
-use tidepool_core::testing::check;
+use cargobay_core::path::{self, PathError};
+use cargobay_core::testing::check;
 
 /// A test's scratch directory. It is removed when the test passes; a
 /// failing test leaves it behind for inspection.
@@ -65,7 +65,7 @@ impl Deref for Scratch {
 /// way.
 fn scratch_dir(test: &str) -> (Scratch, PathBuf) {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("tidepool-core-path")
+        .join("cargobay-core-path")
         .join(format!("{test}-{}", std::process::id()));
     if dir.exists() {
         fs::remove_dir_all(&dir).expect("remove the previous run's directory");

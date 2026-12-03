@@ -16,9 +16,9 @@
 //! resolving keys as they go down (the [`keymap`](super) module
 //! documentation, "The engine").
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 
-use tidepool_core::input::InputEvent;
+use cargobay_core::input::InputEvent;
 
 use super::{Action, Keymap, Lookup, MAX_MODE_DEPTH, Step};
 

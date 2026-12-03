@@ -16,20 +16,20 @@
 //! selections and answering for them, and asking their owners for their
 //! text (ADR-0042).
 //!
-//! New in Tidepool; Nadir has no clipboard. It follows ICCCM 2.0's
+//! New in Cargobay; Nadir has no clipboard. It follows ICCCM 2.0's
 //! selections ("Peer-to-Peer Communication by Means of Selections"), but
 //! for two things: it refuses `MULTIPLE`, and it asks at `CurrentTime`
 //! (ADR-0042 says why). `docs/03-platforms.md` → Clipboard describes it.
 //!
 //! - **Owning:** [`Clipboard::set`] keeps the text and writes nothing to
-//!   `TIDEPOOL_TIMESTAMP`, replacing whatever another client left there;
-//!   the [`PropertyNotify`](tidepool_sys::linux::x11::PropertyNotify) of
+//!   `CARGOBAY_TIMESTAMP`, replacing whatever another client left there;
+//!   the [`PropertyNotify`](cargobay_sys::linux::x11::PropertyNotify) of
 //!   that write, told by its request number from another client's earlier
 //!   one, carries the server's time, at which the window claims the
 //!   selection. The window waits for the server so that the claim is made
 //!   before `set_selection` returns. It answers each
-//!   [`SelectionRequest`](tidepool_sys::linux::x11::SelectionRequest) for
-//!   it until a [`SelectionClear`](tidepool_sys::linux::x11::SelectionClear)
+//!   [`SelectionRequest`](cargobay_sys::linux::x11::SelectionRequest) for
+//!   it until a [`SelectionClear`](cargobay_sys::linux::x11::SelectionClear)
 //!   says another client took it.
 //! - **Sending:** a text longer than one part goes by `INCR`: the window
 //!   writes the next part each time the requestor deletes the property,
@@ -39,7 +39,7 @@
 //! - **Asking:** [`Clipboard::request`] asks for `UTF8_STRING` into one of
 //!   the window's own properties for the selection, a different one each
 //!   time, and the
-//!   [`SelectionNotify`](tidepool_sys::linux::x11::SelectionNotify) that
+//!   [`SelectionNotify`](cargobay_sys::linux::x11::SelectionNotify) that
 //!   names it says the answer is there: the text, or `INCR`, after which
 //!   the property's new values are the next parts, for at most a minute
 //!   in all. However many writes come between two waits, the property is
@@ -57,8 +57,8 @@ use core::ffi::{c_long, c_ulong};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tidepool_core::log::{debug, warn};
-use tidepool_sys::linux::x11::{
+use cargobay_core::log::{debug, warn};
+use cargobay_sys::linux::x11::{
     Atom, CurrentTime, NoEventMask, PropertyChangeMask, Time, Window, XA_ATOM, XA_INTEGER,
     XA_PRIMARY,
 };
@@ -175,19 +175,19 @@ impl Atoms {
             targets: connection.intern(c"TARGETS"),
             timestamp: connection.intern(c"TIMESTAMP"),
             incr: connection.intern(c"INCR"),
-            stamp: connection.intern(c"TIDEPOOL_TIMESTAMP"),
+            stamp: connection.intern(c"CARGOBAY_TIMESTAMP"),
             answers: [
                 [
-                    connection.intern(c"TIDEPOOL_CLIPBOARD_0"),
-                    connection.intern(c"TIDEPOOL_CLIPBOARD_1"),
-                    connection.intern(c"TIDEPOOL_CLIPBOARD_2"),
-                    connection.intern(c"TIDEPOOL_CLIPBOARD_3"),
+                    connection.intern(c"CARGOBAY_CLIPBOARD_0"),
+                    connection.intern(c"CARGOBAY_CLIPBOARD_1"),
+                    connection.intern(c"CARGOBAY_CLIPBOARD_2"),
+                    connection.intern(c"CARGOBAY_CLIPBOARD_3"),
                 ],
                 [
-                    connection.intern(c"TIDEPOOL_PRIMARY_0"),
-                    connection.intern(c"TIDEPOOL_PRIMARY_1"),
-                    connection.intern(c"TIDEPOOL_PRIMARY_2"),
-                    connection.intern(c"TIDEPOOL_PRIMARY_3"),
+                    connection.intern(c"CARGOBAY_PRIMARY_0"),
+                    connection.intern(c"CARGOBAY_PRIMARY_1"),
+                    connection.intern(c"CARGOBAY_PRIMARY_2"),
+                    connection.intern(c"CARGOBAY_PRIMARY_3"),
                 ],
             ],
         }

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The fuzz target of `tidepool-text`: `encoding`, the decoder of
-//! [`tidepool_text::encoding`], one test named after it (ADR-0027,
+//! The fuzz target of `cargobay-text`: `encoding`, the decoder of
+//! [`cargobay_text::encoding`], one test named after it (ADR-0027,
 //! `docs/04-quality.md` → "Fuzz smoke").
 //!
 //! A plain `cargo test` runs its saved crashes (`fuzz/crashes/encoding/`)
@@ -40,8 +40,8 @@
 
 use std::ops::Range;
 
-use tidepool_core::testing::fuzz::{Outcome, Target};
-use tidepool_text::encoding::{Decoded, Decoder, Encoding, Format, decode, encode};
+use cargobay_core::testing::fuzz::{Outcome, Target};
+use cargobay_text::encoding::{Decoded, Decoder, Encoding, Format, decode, encode};
 
 /// The repository root, where `fuzz/` is.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");

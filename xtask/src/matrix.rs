@@ -15,7 +15,7 @@
 //! The dependency matrix, read from `docs/01-architecture.md` at run time
 //! so that the document stays the source of truth.
 //!
-//! New for Tidepool. (Nadir's xtask kept the matrix in code and compared it
+//! New for Cargobay. (Nadir's xtask kept the matrix in code and compared it
 //! with the document in a test.)
 //!
 //! The matrix is the first table after the `## Dependency matrix` heading,
@@ -24,13 +24,13 @@
 //! then one row per crate:
 //!
 //! - **Crate:** the package name in backticks, optionally followed by a
-//!   one-word alias in parentheses: `` `tidepool` (app) ``.
+//!   one-word alias in parentheses: `` `cargobay` (app) ``.
 //! - **Allowed:** one of
 //!   - `—` (or `-`): no workspace crate;
 //!   - `all crates above`: every crate in an earlier row;
 //!   - `any workspace crate`: every workspace member;
 //!   - a comma-separated list of names in backticks, each a package name,
-//!     a package name without its `tidepool-` prefix, or an alias, then
+//!     a package name without its `cargobay-` prefix, or an alias, then
 //!     optionally the note `(used only as a dev-dependency)`, which marks
 //!     the row's own crate as one that others may use only from
 //!     `[dev-dependencies]`.
@@ -668,7 +668,7 @@ fn is_name(text: &str) -> bool {
 /// Resolves every short name to a package name.
 fn resolve(raw: &[RawRow]) -> Result<Matrix, (usize, String)> {
     let lookup = |short: &str| -> Option<&str> {
-        let prefixed = format!("tidepool-{short}");
+        let prefixed = format!("cargobay-{short}");
         raw.iter()
             .find(|row| row.name == short)
             .or_else(|| raw.iter().find(|row| row.name == prefixed))
@@ -727,12 +727,12 @@ mod tests {
         ## Dependency matrix\n\nSome words.\n\n\
         | Crate | Allowed workspace dependencies |\n\
         | :- | :- |\n\
-        | `tidepool-core` | — |\n\
-        | `tidepool-codec` | `core` |\n\
-        | `tidepool` (app) | all crates above |\n\
+        | `cargobay-core` | — |\n\
+        | `cargobay-codec` | `core` |\n\
+        | `cargobay` (app) | all crates above |\n\
         | `xtask` | `core`, `codec` |\n\
-        | `tidepool-bench` | any workspace crate |\n\
-        | `tidepool-testkit` | `core`, `codec` (used only as a dev-dependency) |\n\
+        | `cargobay-bench` | any workspace crate |\n\
+        | `cargobay-testkit` | `core`, `codec` (used only as a dev-dependency) |\n\
         \nAfter the table.\n\n## Workspace layout\n\n| a | b |\n| - | - |\n| `x` | `y` |\n";
 
     fn names(items: &[&str]) -> Allowed {
@@ -760,34 +760,34 @@ mod tests {
         assert_eq!(
             summary,
             [
-                ("tidepool-core", 15, &names(&[]), false),
-                ("tidepool-codec", 16, &names(&["tidepool-core"]), false),
+                ("cargobay-core", 15, &names(&[]), false),
+                ("cargobay-codec", 16, &names(&["cargobay-core"]), false),
                 (
-                    "tidepool",
+                    "cargobay",
                     17,
-                    &names(&["tidepool-core", "tidepool-codec"]),
+                    &names(&["cargobay-core", "cargobay-codec"]),
                     false
                 ),
                 (
                     "xtask",
                     18,
-                    &names(&["tidepool-core", "tidepool-codec"]),
+                    &names(&["cargobay-core", "cargobay-codec"]),
                     false
                 ),
-                ("tidepool-bench", 19, &Allowed::AnyWorkspaceCrate, false),
+                ("cargobay-bench", 19, &Allowed::AnyWorkspaceCrate, false),
                 (
-                    "tidepool-testkit",
+                    "cargobay-testkit",
                     20,
-                    &names(&["tidepool-core", "tidepool-codec"]),
+                    &names(&["cargobay-core", "cargobay-codec"]),
                     true
                 ),
             ]
         );
         assert_eq!(matrix.rows[3].written, "`core`, `codec`");
         let xtask = matrix.row("xtask").expect("xtask has a row");
-        assert!(xtask.allows("tidepool-codec"));
-        assert!(!xtask.allows("tidepool"));
-        assert!(matrix.row("tidepool-bench").unwrap().allows("anything"));
+        assert!(xtask.allows("cargobay-codec"));
+        assert!(!xtask.allows("cargobay"));
+        assert!(matrix.row("cargobay-bench").unwrap().allows("anything"));
         assert!(matrix.row("missing").is_none());
     }
 
@@ -800,32 +800,32 @@ mod tests {
     #[test]
     fn aliases_resolve_and_unknown_names_are_errors() {
         let text = SMALL.replace(
-            "| `tidepool-bench` | any workspace crate |",
-            "| `tidepool-bench` | `app`, `xtask` |",
+            "| `cargobay-bench` | any workspace crate |",
+            "| `cargobay-bench` | `app`, `xtask` |",
         );
         let matrix = parse(&text).unwrap();
         assert_eq!(
-            matrix.row("tidepool-bench").unwrap().allowed,
-            names(&["tidepool", "xtask"])
+            matrix.row("cargobay-bench").unwrap().allowed,
+            names(&["cargobay", "xtask"])
         );
         let text = SMALL.replace(
-            "| `tidepool-codec` | `core` |",
-            "| `tidepool-codec` | `cor` |",
+            "| `cargobay-codec` | `core` |",
+            "| `cargobay-codec` | `cor` |",
         );
         assert_eq!(
             detail(&text),
             (
                 16,
-                "`cor` in the row for `tidepool-codec` names no crate in the matrix".to_string()
+                "`cor` in the row for `cargobay-codec` names no crate in the matrix".to_string()
             )
         );
         let text = SMALL.replace(
-            "| `tidepool-codec` | `core` |",
-            "| `tidepool-codec` | `codec` |",
+            "| `cargobay-codec` | `core` |",
+            "| `cargobay-codec` | `codec` |",
         );
         assert_eq!(
             detail(&text),
-            (16, "`tidepool-codec` lists itself".to_string())
+            (16, "`cargobay-codec` lists itself".to_string())
         );
     }
 
@@ -833,45 +833,45 @@ mod tests {
     fn a_change_the_parser_does_not_understand_is_an_error() {
         for (from, to, line) in [
             (
-                "| `tidepool-core` | — |",
-                "| `tidepool-core` | nothing |",
+                "| `cargobay-core` | — |",
+                "| `cargobay-core` | nothing |",
                 15,
             ),
-            ("| `tidepool-core` | — |", "| tidepool-core | — |", 15),
+            ("| `cargobay-core` | — |", "| cargobay-core | — |", 15),
             (
-                "| `tidepool-core` | — |",
-                "| `tidepool-core` (x y) | — |",
+                "| `cargobay-core` | — |",
+                "| `cargobay-core` (x y) | — |",
                 15,
             ),
             (
-                "| `tidepool-core` | — |",
-                "| `tidepool-core` | — | extra |",
+                "| `cargobay-core` | — |",
+                "| `cargobay-core` | — | extra |",
                 15,
             ),
-            ("| `tidepool-core` | — |", "| `tidepool-core` |", 15),
+            ("| `cargobay-core` | — |", "| `cargobay-core` |", 15),
             (
-                "| `tidepool-codec` | `core` |",
-                "| `tidepool-codec` | `core`; `x` |",
+                "| `cargobay-codec` | `core` |",
+                "| `cargobay-codec` | `core`; `x` |",
                 16,
             ),
             (
-                "| `tidepool-codec` | `core` |",
-                "| `tidepool-codec` | `core`, |",
+                "| `cargobay-codec` | `core` |",
+                "| `cargobay-codec` | `core`, |",
                 16,
             ),
             (
-                "| `tidepool-codec` | `core` |",
-                "| `tidepool-codec` | `core` (only in tests) |",
+                "| `cargobay-codec` | `core` |",
+                "| `cargobay-codec` | `core` (only in tests) |",
                 16,
             ),
             (
-                "| `tidepool-codec` | `core` |",
-                "| `tidepool-core` | `core` |",
+                "| `cargobay-codec` | `core` |",
+                "| `cargobay-core` | `core` |",
                 16,
             ),
             (
-                "| :- | :- |\n| `tidepool-core`",
-                "| x | y |\n| `tidepool-core`",
+                "| :- | :- |\n| `cargobay-core`",
+                "| x | y |\n| `cargobay-core`",
                 14,
             ),
         ] {
@@ -907,7 +907,7 @@ mod tests {
     #[test]
     fn a_table_nobody_sees_cannot_replace_the_matrix() {
         let permissive = "| Crate | Allowed workspace dependencies |\n| :- | :- |\n\
-                          | `tidepool-core` | any workspace crate |\n";
+                          | `cargobay-core` | any workspace crate |\n";
         // In an HTML comment above the real table.
         let hidden = SMALL.replace(
             "Some words.\n",
@@ -968,8 +968,8 @@ mod tests {
         // A comment that touches a row ends the table there, and what
         // follows is a second table: an error, never a silent change.
         let split = SMALL.replace(
-            "| `tidepool-codec` | `core` |",
-            "| `tidepool-codec` | `core` | <!-- -->",
+            "| `cargobay-codec` | `core` |",
+            "| `cargobay-codec` | `core` | <!-- -->",
         );
         assert_eq!(
             detail(&split),
@@ -1046,8 +1046,8 @@ mod tests {
         // pipes; the parser would read a permissive copy in a processing
         // instruction, which renders as nothing.
         let permissive = small_table().replace(
-            "| `tidepool-core` | — |",
-            "| `tidepool-core` | any workspace crate |",
+            "| `cargobay-core` | — |",
+            "| `cargobay-core` | any workspace crate |",
         );
         let shown = without_outer_pipes(small_table());
         let pm = SMALL.replace(small_table(), &format!("{shown}\n<?hidden\n{permissive}?>"));
@@ -1080,7 +1080,7 @@ mod tests {
         // And on its own, a pipeless table beside the real one.
         let beside = SMALL.replace(
             "\nAfter the table.\n",
-            "\nAfter.\n\n`tidepool-sys` | any workspace crate\n",
+            "\nAfter.\n\n`cargobay-sys` | any workspace crate\n",
         );
         assert_eq!(
             detail(&beside),
@@ -1144,8 +1144,8 @@ mod tests {
             ("After the table.", "After </div> the table.", 22),
             ("# Doc", "# Doc <?x ?>", 1),
             (
-                "| `tidepool-core` | — |",
-                "| `tidepool-core` | — <b>x</b> |",
+                "| `cargobay-core` | — |",
+                "| `cargobay-core` | — <b>x</b> |",
                 15,
             ),
             // An even run of backslashes escapes nothing; `<!`, `<![CDATA[`
@@ -1216,26 +1216,26 @@ mod tests {
                 .row(name)
                 .unwrap_or_else(|| panic!("no row for {name}"))
         };
-        assert_eq!(row("tidepool-core").allowed, names(&[]));
-        assert_eq!(row("tidepool-sys").allowed, names(&[]));
+        assert_eq!(row("cargobay-core").allowed, names(&[]));
+        assert_eq!(row("cargobay-sys").allowed, names(&[]));
         assert_eq!(
             row("xtask").allowed,
-            names(&["tidepool-core", "tidepool-codec"])
+            names(&["cargobay-core", "cargobay-codec"])
         );
-        assert_eq!(row("tidepool-bench").allowed, Allowed::AnyWorkspaceCrate);
-        assert!(row("tidepool-testkit").dev_only);
+        assert_eq!(row("cargobay-bench").allowed, Allowed::AnyWorkspaceCrate);
+        assert!(row("cargobay-testkit").dev_only);
         assert_eq!(
             matrix.rows.iter().filter(|row| row.dev_only).count(),
             1,
             "only testkit is dev-only"
         );
-        // `tidepool` (app) may use every crate in the rows above it: the 22
+        // `cargobay` (app) may use every crate in the rows above it: the 22
         // library crates, not xtask, bench or testkit.
-        let Allowed::Only(app) = &row("tidepool").allowed else {
+        let Allowed::Only(app) = &row("cargobay").allowed else {
             panic!("the app row is a list");
         };
         assert_eq!(app.len(), 22);
-        assert!(app.contains("tidepool-tui") && app.contains("tidepool-sys"));
-        assert!(!app.contains("tidepool-testkit") && !app.contains("xtask"));
+        assert!(app.contains("cargobay-tui") && app.contains("cargobay-sys"));
+        assert!(!app.contains("cargobay-testkit") && !app.contains("xtask"));
     }
 }

@@ -16,19 +16,19 @@
 //! the title strip, the activity bar's buttons, and plain lines of text.
 //! Every other part of the shell is one of `ui`'s controls.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_ui::a11y::{Role, Semantics};
-use tidepool_ui::draw::{Corners, DrawList, PaintContext};
-use tidepool_ui::input::{ActionKind, EventContext, Handled};
-use tidepool_ui::layout::Style;
-use tidepool_ui::metrics::{Family, TextMetrics, TextStyle, Weight};
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{Control, DISABLED_OPACITY, FOCUS_WIDTH};
-use tidepool_ui::{Tree, Widget};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_ui::a11y::{Role, Semantics};
+use cargobay_ui::draw::{Corners, DrawList, PaintContext};
+use cargobay_ui::input::{ActionKind, EventContext, Handled};
+use cargobay_ui::layout::Style;
+use cargobay_ui::metrics::{Family, TextMetrics, TextStyle, Weight};
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{Control, DISABLED_OPACITY, FOCUS_WIDTH};
+use cargobay_ui::{Tree, Widget};
 
 use super::commands::View;
 
@@ -148,7 +148,7 @@ fn hairlines(list: &mut DrawList, b: Rect, edges: Edges, color: Color) {
 }
 
 /// The title strip (`.site-header`): `panel`, with the brand mark in
-/// `teal`, `TIDEPOOL` in [`BRAND`] and the workspace's line in
+/// `teal`, `CARGOBAY` in [`BRAND`] and the workspace's line in
 /// [`BRAND_SUBLINE`], and along its bottom a `line` hairline with a `teal`
 /// glow in its middle at [`GLOW_OPACITY`], fading to nothing at its ends:
 /// the header's gradient, drawn as [`GLOW_STEPS`] pieces, since no draw
@@ -189,14 +189,14 @@ impl Widget for TitleStrip {
         list.cut_corner_rect(mark, BRAND_MARK_CUT, Corners::ALL, theme.color(Token::Teal));
         let brand_x = mark.x + BRAND_MARK + BRAND_INSET / 2.0;
         list.text(
-            tidepool_core::geom::Point::new(brand_x, baseline(b, metrics, &BRAND)),
-            "TIDEPOOL",
+            cargobay_core::geom::Point::new(brand_x, baseline(b, metrics, &BRAND)),
+            "CARGOBAY",
             BRAND,
             theme.color(Token::Text),
         );
-        let sub_x = brand_x + metrics.width("TIDEPOOL", &BRAND) + BRAND_GAP;
+        let sub_x = brand_x + metrics.width("CARGOBAY", &BRAND) + BRAND_GAP;
         list.text(
-            tidepool_core::geom::Point::new(sub_x, baseline(b, metrics, &BRAND_SUBLINE)),
+            cargobay_core::geom::Point::new(sub_x, baseline(b, metrics, &BRAND_SUBLINE)),
             self.workspace.clone(),
             BRAND_SUBLINE,
             theme.color(Token::Text3),
@@ -486,7 +486,7 @@ impl Widget for Label {
         let y = baseline(b, cx.metrics(), &self.style);
         list.push_clip(b);
         list.text(
-            tidepool_core::geom::Point::new(b.x, y),
+            cargobay_core::geom::Point::new(b.x, y),
             self.text.clone(),
             self.style,
             cx.theme().color(self.token),
@@ -498,7 +498,7 @@ impl Widget for Label {
 /// Changes the [`Label`] at `id` to say `text`; does nothing if `id` holds
 /// none, or it says `text` already, so that an unchanged label is not
 /// repainted ([`Tree::widget_mut`] marks its node).
-pub fn set_label(tree: &mut Tree, id: tidepool_ui::NodeId, text: &str) {
+pub fn set_label(tree: &mut Tree, id: cargobay_ui::NodeId, text: &str) {
     if tree
         .widget::<Label>(id)
         .is_some_and(|label| label.text() != text)

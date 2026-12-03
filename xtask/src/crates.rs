@@ -16,7 +16,7 @@
 //! manifest, the `README.md` and the copies of `LICENSE` and `NOTICE` that
 //! ADR-0023 and ADR-0028 ask for.
 //!
-//! Written for Tidepool. The rule for the license copies is Nadir's, whose
+//! Written for Cargobay. The rule for the license copies is Nadir's, whose
 //! own `crates` check fails a missing or differing copy (ADR-0028's
 //! Context). The members are the root workspace's, as `cargo metadata
 //! --offline --no-deps` lists them, and each is found in the directory of
@@ -72,7 +72,7 @@
 //!   then not compared, only read;
 //! - a README, a copy or the root's `LICENSE` or `NOTICE` cannot be read, or
 //!   a manifest that cargo loaded cannot be read or parsed here (a link, over
-//!   1 MiB, past this check's own [`LIMITS`] for [`tidepool_codec::toml`]):
+//!   1 MiB, past this check's own [`LIMITS`] for [`cargobay_codec::toml`]):
 //!   one violation naming it, and the check goes on with the other members.
 //!   The root manifest is read once, also when the root is a member. A
 //!   member whose manifest is not under the root fails too, unchecked.
@@ -127,8 +127,8 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{self, Table, Value};
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{self, Table, Value};
 
 use crate::check::Report;
 use crate::error::Error;
@@ -154,7 +154,7 @@ const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 /// The largest README read, in bytes.
 const MAX_README_BYTES: u64 = 1024 * 1024;
 
-/// What a manifest may hold for `tidepool_codec::toml` to read it: a whole
+/// What a manifest may hold for `cargobay_codec::toml` to read it: a whole
 /// file of [`MAX_MANIFEST_BYTES`], nested far deeper than any manifest
 /// (`target.'cfg(…)'.dependencies.name.features` is 5 deep).
 const LIMITS: Limits = Limits {

@@ -338,7 +338,7 @@ impl MouseButton {
 /// [`ALT`].
 ///
 /// ```
-/// use tidepool_core::input::Modifiers;
+/// use cargobay_core::input::Modifiers;
 ///
 /// let held = Modifiers::CTRL | Modifiers::SHIFT;
 /// assert!(held.contains(Modifiers::CTRL));
@@ -679,7 +679,7 @@ impl fmt::Debug for InputEvent {
 /// A text the user typed or pasted, which shows in `Debug` as its length
 /// in bytes, `<7 bytes>`, never as the text: logging an event with `{:?}`
 /// must not log a password (`AGENTS.md` rule 7). Other crates that hold
-/// such text, such as `tidepool-platform`'s pasted text, use it too.
+/// such text, such as `cargobay-platform`'s pasted text, use it too.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TextLength<'a>(pub &'a str);
 

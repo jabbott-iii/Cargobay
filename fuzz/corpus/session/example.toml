@@ -1,10 +1,10 @@
-# The editors a folder had open (ADR-0068). Tidepool writes this file.
+# The editors a folder had open (ADR-0068). Cargobay writes this file.
 version = 1
-folder = "/home/me/src/tidepool"
+folder = "/home/me/src/cargobay"
 active_group = 1
 layout = { split = "row", panes = [
     { weight = 1.0, layout = { active = 0, editors = [
-        { path = "/home/me/src/tidepool/README.md", primary = 0,
+        { path = "/home/me/src/cargobay/README.md", primary = 0,
           cursors = [[0, 0]], scroll = { line = 0, row = 0, y = 0.0, x = 0.0 } },
     ] } },
     { weight = 1.0, layout = { active = 0, editors = [] } },

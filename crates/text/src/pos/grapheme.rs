@@ -21,8 +21,8 @@
 //! `usize` and never panics. On a rope, chunk seams make no difference.
 //!
 //! ```
-//! use tidepool_text::Rope;
-//! use tidepool_text::pos::grapheme;
+//! use cargobay_text::Rope;
+//! use cargobay_text::pos::grapheme;
 //!
 //! let text = "e\u{301}🇺🇸!";
 //! let clusters: Vec<&str> = grapheme::graphemes(text).collect();
@@ -34,7 +34,7 @@
 //! let rope = Rope::from(text);
 //! let spans: Vec<_> = rope.graphemes_in(0..rope.len())?.collect();
 //! assert_eq!(spans, [0..3, 3..11, 11..12]);
-//! # Ok::<(), tidepool_text::TextError>(())
+//! # Ok::<(), cargobay_text::TextError>(())
 //! ```
 //!
 //! # How it works

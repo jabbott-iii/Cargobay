@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-testkit"
+name = "cargobay-testkit"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

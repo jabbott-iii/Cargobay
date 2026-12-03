@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The folders where Tidepool keeps what it writes for the user: its
+//! The folders where Cargobay keeps what it writes for the user: its
 //! settings, data, cache and logs ([`user_dirs`]).
 //!
 //! Ported in part from nadir-platform's `paths`: the folders as a struct of
-//! paths, found without making any. Adapted for Tidepool: the name is
-//! Tidepool's own, not a caller's; there is a cache folder; and the logs are
+//! paths, found without making any. Adapted for Cargobay: the name is
+//! Cargobay's own, not a caller's; there is a cache folder; and the logs are
 //! a folder of their own in the data folder on Linux (ADR-0042). The
 //! standard folders of outside tools are in [`dirs`](crate::dirs).
 
@@ -25,7 +25,7 @@ use std::path::PathBuf;
 
 use crate::{Error, backend};
 
-/// Tidepool's folders for one user.
+/// Cargobay's folders for one user.
 ///
 /// They are paths only: [`user_dirs`] makes none of them. Make a folder
 /// before writing into it.
@@ -33,7 +33,7 @@ use crate::{Error, backend};
 pub struct UserDirs {
     /// Settings, keymaps and themes the user writes.
     pub config: PathBuf,
-    /// What Tidepool keeps between runs: the session, trust, the state of
+    /// What Cargobay keeps between runs: the session, trust, the state of
     /// the managed tools.
     pub data: PathBuf,
     /// What can be made again, and may be deleted at any time.
@@ -42,11 +42,11 @@ pub struct UserDirs {
     pub logs: PathBuf,
 }
 
-/// Finds Tidepool's folders for the user who runs it.
+/// Finds Cargobay's folders for the user who runs it.
 ///
 /// | System | Config | Data | Cache | Logs |
 /// | :- | :- | :- | :- | :- |
-/// | Linux | `$XDG_CONFIG_HOME/tidepool` | `$XDG_DATA_HOME/tidepool` | `$XDG_CACHE_HOME/tidepool` | `$XDG_DATA_HOME/tidepool/logs` |
+/// | Linux | `$XDG_CONFIG_HOME/cargobay` | `$XDG_DATA_HOME/cargobay` | `$XDG_CACHE_HOME/cargobay` | `$XDG_DATA_HOME/cargobay/logs` |
 ///
 /// On Linux an `XDG_` variable that is unset, empty or not an absolute path
 /// counts as unset (XDG Base Directory 0.8), and its default applies:
@@ -70,15 +70,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn found_folders_are_absolute_and_tidepools() {
+    fn found_folders_are_absolute_and_cargobays() {
         // Whatever this machine's environment is, a folder found is
-        // absolute and Tidepool's own.
+        // absolute and Cargobay's own.
         if let Ok(dirs) = user_dirs() {
             for path in [&dirs.config, &dirs.data, &dirs.cache, &dirs.logs] {
                 assert!(path.is_absolute(), "{}", path.display());
             }
             for path in [&dirs.config, &dirs.data, &dirs.cache] {
-                assert!(path.ends_with("tidepool"), "{}", path.display());
+                assert!(path.ends_with("cargobay"), "{}", path.display());
             }
         }
     }

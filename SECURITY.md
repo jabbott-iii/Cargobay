@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Tidepool is in development, at version 0.1, and has no releases yet. There
+Cargobay is in development, at version 0.1, and has no releases yet. There
 are no maintenance branches: security fixes land on `main`.
 
 | Version | Supported |
@@ -20,7 +20,7 @@ reporting:
 
 1. On the repository's **Security and quality** tab, select **Report a
    vulnerability**, or go straight to
-   <https://github.com/jabbott-iii/Tidepool/security/advisories/new>.
+   <https://github.com/jabbott-iii/Cargobay/security/advisories/new>.
 2. Fill in the form. Only you, the maintainer, and the collaborators the
    maintainer adds to the report can see it.
 
@@ -48,7 +48,7 @@ log or output you attach.
 
 ## What to expect
 
-Tidepool has a single maintainer, so responses are best effort. A report
+Cargobay has a single maintainer, so responses are best effort. A report
 goes through these steps:
 
 1. **Acknowledgement.** The maintainer replies in the private report.
@@ -67,23 +67,23 @@ advisory is published, or until you and the maintainer agree on a date.
 
 ## Scope
 
-Tidepool opens files and projects it did not write, starts other programs,
+Cargobay opens files and projects it did not write, starts other programs,
 installs tools and talks to language servers and agents. It treats every
 byte it reads from them as possibly malformed or hostile. In scope, as each
 part lands on the roadmap:
 
-- **Parsers and protocols:** the formats in `tidepool-codec` (JSON and
+- **Parsers and protocols:** the formats in `cargobay-codec` (JSON and
   JSONC, TOML and QOI today; XML, plist, YAML, CSV, INI, DEFLATE, ZIP and
   PNG later), fonts, Markdown, the terminal's VT parser, git's output, and the
-  LSP, DAP and TAP messages. For example:
+  LSP, DAP and CAP messages. For example:
   - a panic, a hang or a stack overflow on any input;
   - memory use past the limits a parser is given (`Limits`);
   - an archive entry that is written outside its destination.
 - **Text positions and edits from outside:** a position or edit from a
   language server or an agent that crashes the editor or corrupts a buffer
   (ADR-0019, ADR-0020).
-- **`unsafe` code and OS bindings** in `tidepool-sys` and
-  `tidepool-platform`: undefined behavior that safe code can reach, such as
+- **`unsafe` code and OS bindings** in `cargobay-sys` and
+  `cargobay-platform`: undefined behavior that safe code can reach, such as
   a binding whose layout does not match the OS's, or a safe wrapper that is
   not sound.
 - **Child processes and managed tools:** a command line built from file
@@ -98,14 +98,14 @@ part lands on the roadmap:
 - **AI context:** a file on the deny-list, or outside the user's grants,
   that reaches an agent; an agent's output that is executed or applied
   without the user accepting it (ADR-0009).
-- **Network:** the Tidepool binary opening a socket of its own. Its one
+- **Network:** the Cargobay binary opening a socket of its own. Its one
   exception is Xlib's connection to the local X server over a Unix socket
   (ADR-0039); reaching an X server over TCP is in scope.
 - **Build automation and CI:** `xtask`, which must never reach the network
   or read secrets; the Claude Code hook in `.claude/hooks/`; and the
   workflows in `.github/workflows/`, such as script injection, an unpinned
   action, or a token with more permissions than its job needs; and the
-  demo page they publish at https://jabbott.dev/Tidepool/, such as
+  demo page they publish at https://jabbott.dev/Cargobay/, such as
   repository text reaching it unescaped, or a write token reaching the
   repository's code.
 
@@ -115,16 +115,16 @@ Out of scope:
   build scripts and tasks run with your privileges.
 - **Bugs in the managed tools themselves** (rust-analyzer, git, the Android
   SDK, Xcode, curl, an agent you installed), in the OS, or in the Rust
-  toolchain. Report those to their maintainers, and tell us if Tidepool
+  toolchain. Report those to their maintainers, and tell us if Cargobay
   needs to work around one.
 - **What a language agent does with the context you granted it,** and the
   services it talks to.
 - **The cost of a large input within the limits,** such as the time a valid
   file at the size limit takes to parse.
 - **Attacks that need control of your account,** such as replacing
-  Tidepool's executable or a managed tool.
+  Cargobay's executable or a managed tool.
 
-Tidepool has no third-party crates (see
+Cargobay has no third-party crates (see
 [`docs/02-dependency-policy.md`](docs/02-dependency-policy.md)), so there
 are no dependency advisories to track beyond Rust's standard library.
 
@@ -158,4 +158,4 @@ are no dependency advisories to track beyond Rust's standard library.
 Vulnerabilities that were reported are disclosed as GitHub security
 advisories once fixed (see [What to expect](#what-to-expect)). Published
 advisories are listed at
-<https://github.com/jabbott-iii/Tidepool/security/advisories>.
+<https://github.com/jabbott-iii/Cargobay/security/advisories>.

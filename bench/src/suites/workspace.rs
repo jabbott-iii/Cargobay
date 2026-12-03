@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The suites of `tidepool-workspace`: opening a 100 MB file, against the
+//! The suites of `cargobay-workspace`: opening a 100 MB file, against the
 //! budget of `docs/00-overview.md` (at most 1 s, in large-file mode above
 //! 16 MB; M4.11, ADR-0068).
 //!
@@ -39,7 +39,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tidepool_workspace::buffers::{Buffers, ReadOnly};
+use cargobay_workspace::buffers::{Buffers, ReadOnly};
 
 use crate::{BenchError, Bencher, Suite};
 
@@ -88,7 +88,7 @@ fn open_100mb(b: &mut Bencher) -> Result<(), BenchError> {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos());
     let dir = std::env::temp_dir().join(format!(
-        "tidepool-bench-open-{}-{since}",
+        "cargobay-bench-open-{}-{since}",
         std::process::id()
     ));
     fs::create_dir(&dir).map_err(|error| failed("make a fresh scratch folder", error))?;

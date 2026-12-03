@@ -23,8 +23,8 @@ use std::cell::Cell;
 use std::fmt::Debug;
 use std::ops::Range;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{check, check_sized};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{check, check_sized};
 
 use super::apply::{REBUILD_BYTES, REBUILD_MIN};
 use super::paths::{self, Force};

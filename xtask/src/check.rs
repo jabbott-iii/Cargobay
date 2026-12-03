@@ -15,7 +15,7 @@
 //! The checks behind `cargo xtask ci`, and the code that runs and reports
 //! them.
 //!
-//! Ported from nadir xtask `check.rs`. Adapted for Tidepool: `ci` runs
+//! Ported from nadir xtask `check.rs`. Adapted for Cargobay: `ci` runs
 //! `deps` first and keeps going after a failure, so one run reports every
 //! problem, except that it does not compile anything once `deps` has
 //! failed; the summary lists the checks that later roadmap tasks add as
@@ -155,7 +155,7 @@ pub(crate) const FEATURES: Check = Check {
 /// `cargo xtask unsafe-audit`.
 pub(crate) const UNSAFE_AUDIT: Check = Check {
     name: "unsafe-audit",
-    about: "`unsafe` only in tidepool-sys and tidepool-platform, each use documented",
+    about: "`unsafe` only in cargobay-sys and cargobay-platform, each use documented",
     step: Step::Own(unsafe_audit::run),
     role: Role::Independent,
 };
@@ -735,7 +735,7 @@ mod tests {
         Ok(Report {
             skips: Skips {
                 reasons: vec![
-                    "needs_git: TIDEPOOL_IT_GIT is not set".to_string(),
+                    "needs_git: CARGOBAY_IT_GIT is not set".to_string(),
                     "needs_ra: rust-analyzer not found".to_string(),
                 ],
                 count: 2,
@@ -750,7 +750,7 @@ mod tests {
         Ok(Report {
             violations: vec!["`cargo test` failed".to_string()],
             skips: Skips {
-                reasons: vec!["needs_git: TIDEPOOL_IT_GIT is not set".to_string()],
+                reasons: vec!["needs_git: CARGOBAY_IT_GIT is not set".to_string()],
                 count: 2,
             },
             ..Report::default()
@@ -1111,7 +1111,7 @@ mod tests {
             output_of_one(skipping),
             (
                 true,
-                "skipped: needs_git: TIDEPOOL_IT_GIT is not set\n\
+                "skipped: needs_git: CARGOBAY_IT_GIT is not set\n\
                  skipped: needs_ra: rust-analyzer not found\n\
                  demo: ok (2 SKIPPED)\n"
                     .to_string()
@@ -1122,7 +1122,7 @@ mod tests {
             (
                 false,
                 "violation: `cargo test` failed\n\
-                 skipped: needs_git: TIDEPOOL_IT_GIT is not set\n\
+                 skipped: needs_git: CARGOBAY_IT_GIT is not set\n\
                  skipped: and 1 more not listed\n\
                  demo: FAILED (1 violation; 2 SKIPPED)\n"
                     .to_string()
@@ -1149,7 +1149,7 @@ mod tests {
             output,
             "== deps: demo\ndeps: ok\n\
              == test: demo\n\
-             skipped: needs_git: TIDEPOOL_IT_GIT is not set\n\
+             skipped: needs_git: CARGOBAY_IT_GIT is not set\n\
              skipped: needs_ra: rust-analyzer not found\n\
              test: ok (2 SKIPPED)\n\
              == summary\n\
@@ -1199,7 +1199,7 @@ mod tests {
     fn counted(_: &Path) -> Result<Report, Error> {
         Ok(Report {
             skips: Skips {
-                reasons: vec!["needs_git: TIDEPOOL_IT_GIT is not set".to_string()],
+                reasons: vec!["needs_git: CARGOBAY_IT_GIT is not set".to_string()],
                 count: 1,
             },
             tests: TestCounts {

@@ -1,13 +1,13 @@
-# tidepool-rpc
+# cargobay-rpc
 
-JSON-RPC 2.0 over `Content-Length` framing, shared by LSP, DAP and TAP, with
+JSON-RPC 2.0 over `Content-Length` framing, shared by LSP, DAP and CAP, with
 request IDs, cancellation, timeouts and size limits, and the typed messages
 of each protocol.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
 `lang` talks to language servers and debug adapters through it, `agent` to
 language agents, and `testkit`'s fake LSP server answers with it; it reads
-and writes JSON with `tidepool-codec`.
+and writes JSON with `cargobay-codec`.
 
 Layer 2, services. It may use `core` and `codec`, as its row of the
 dependency matrix in
@@ -24,7 +24,7 @@ the crate is only its doc comment, which names its spec.
 Not yet, with the roadmap task that adds it:
 
 - the transport and the LSP client's messages — M6.1.
-- TAP messages — M9.3.
+- CAP messages — M9.3.
 - DAP — M13.1.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
@@ -39,8 +39,8 @@ M6.1.
 - Design: [`docs/subsystems/languages.md`](../../docs/subsystems/languages.md),
   [`docs/subsystems/agents.md`](../../docs/subsystems/agents.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0009
-  (agents speak TAP, Proposed).
-- API reference: `cargo doc -p tidepool-rpc --open`
+  (agents speak CAP, Proposed).
+- API reference: `cargo doc -p cargobay-rpc --open`
 
 ## Rules
 
@@ -55,7 +55,7 @@ M6.1.
 ## Checks
 
 ```bash
-cargo test -p tidepool-rpc
+cargo test -p cargobay-rpc
 ```
 
 `cargo xtask ci` runs the whole gate.

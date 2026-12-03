@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type for `tidepool-text`.
+//! The error type for `cargobay-text`.
 
 use std::{fmt, io};
 
 use crate::file::FileStep;
 use crate::pos::{LineCol, Unit};
 
-/// Errors produced by `tidepool-text`: a byte offset, range, offset in
+/// Errors produced by `cargobay-text`: a byte offset, range, offset in
 /// another unit, line or column that the text does not have; a change set
 /// that does not fit a text or another change set, or would make a text too
 /// long; a revision the history does not have, or a text it did not

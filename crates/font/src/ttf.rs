@@ -16,12 +16,12 @@
 //! then maps characters to glyphs, gives metrics, names and kerning, and
 //! reads each glyph's outline.
 //!
-//! New in Tidepool; not ported (Nadir draws text with OpenGL).
+//! New in Cargobay; not ported (Nadir draws text with OpenGL).
 //!
 //! ```
-//! # fn main() -> Result<(), tidepool_font::FontError> {
-//! use tidepool_font::Limits;
-//! use tidepool_font::ttf::{Font, NameId};
+//! # fn main() -> Result<(), cargobay_font::FontError> {
+//! use cargobay_font::Limits;
+//! use cargobay_font::ttf::{Font, NameId};
 //!
 //! let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/saira/Saira-Regular.ttf");
 //! let font = Font::parse(std::fs::read(path).expect("the bundled font"), Limits::DEFAULT)?;
@@ -772,7 +772,7 @@ impl Font {
     /// the file and be listed once). The language system is the
     /// default one of script `latn`, else of `DFLT`, else of the first
     /// script: the OpenType specification has `DFLT` used only for text in
-    /// a script the font has no table for, and Tidepool's text is taken to
+    /// a script the font has no table for, and Cargobay's text is taken to
     /// be Latin. The `kern` features are the ones it names (its required
     /// feature too, when that is one). Their lookups, each index once, add
     /// up; two lookup indices that lead to one lookup table apply it twice:

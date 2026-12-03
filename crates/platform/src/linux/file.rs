@@ -15,12 +15,12 @@
 //! A file's metadata and a new file's owner on Linux, for
 //! [`file`](crate::file) (M4.10, ADR-0068).
 //!
-//! New in Tidepool. `std` reads the metadata (`statx(2)`, or `stat(2)`
+//! New in Cargobay. `std` reads the metadata (`statx(2)`, or `stat(2)`
 //! where the kernel has no `statx`, following links) and gives the link
 //! count, owner, group, mode, device and inode number through
 //! `std::os::unix::fs::MetadataExt`, and the birth time through
 //! `Metadata::created`, which is an error where `statx` reported none;
-//! `tidepool-sys` gives the process's effective user and group, which
+//! `cargobay-sys` gives the process's effective user and group, which
 //! `std` does not. The rule for a new file's group is [`creator`], tested
 //! on its own.
 
@@ -29,7 +29,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use tidepool_sys::linux::libc::{ALLPERMS, S_ISGID, getegid, geteuid};
+use cargobay_sys::linux::libc::{ALLPERMS, S_ISGID, getegid, geteuid};
 
 use crate::Error;
 use crate::file::{FileId, Metadata, Owner};
@@ -148,7 +148,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("the clock is after 1970");
         let dir = std::env::temp_dir().join(format!(
-            "tidepool-platform-file-{test}-{}-{}",
+            "cargobay-platform-file-{test}-{}-{}",
             std::process::id(),
             since.as_nanos()
         ));

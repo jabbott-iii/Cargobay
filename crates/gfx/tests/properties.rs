@@ -30,18 +30,18 @@
 //! Each case's input is a seed, so a failure report stays short; the
 //! message holds the draw list.
 
-use tidepool_core::color::{Color, PremultipliedColor};
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{check, check_sized};
-use tidepool_gfx::backdrop::{Backdrop, BackdropStyle};
-use tidepool_gfx::blend;
-use tidepool_gfx::clip::{ClipStack, SPACE, intersect};
-use tidepool_gfx::damage::{self, Damage, MAX_RECTS};
-use tidepool_gfx::framebuffer::{Framebuffer, View};
-use tidepool_gfx::glyph::{self, Mask};
-use tidepool_gfx::image::{self, Filter};
-use tidepool_gfx::raster::{self, Corners, Orientation, Vertex};
+use cargobay_core::color::{Color, PremultipliedColor};
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{check, check_sized};
+use cargobay_gfx::backdrop::{Backdrop, BackdropStyle};
+use cargobay_gfx::blend;
+use cargobay_gfx::clip::{ClipStack, SPACE, intersect};
+use cargobay_gfx::damage::{self, Damage, MAX_RECTS};
+use cargobay_gfx::framebuffer::{Framebuffer, View};
+use cargobay_gfx::glyph::{self, Mask};
+use cargobay_gfx::image::{self, Filter};
+use cargobay_gfx::raster::{self, Corners, Orientation, Vertex};
 
 /// Image or mask bytes with their shape, and the region drawn from them.
 #[derive(Clone, Debug)]

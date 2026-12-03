@@ -15,8 +15,8 @@
 //! The log writer thread: the only place stderr and the log file are
 //! written.
 //!
-//! New in Tidepool; not ported. Nadir's logger wrote synchronously on the
-//! logging thread; Tidepool's main thread must never wait on I/O
+//! New in Cargobay; not ported. Nadir's logger wrote synchronously on the
+//! logging thread; Cargobay's main thread must never wait on I/O
 //! (`docs/01-architecture.md`), so lines go through a bounded queue to one
 //! background thread instead.
 //!
@@ -394,7 +394,7 @@ pub(super) fn take_captured() -> String {
 fn ensure_running(queue: &mut Queue) -> bool {
     if matches!(queue.thread, ThreadState::NotStarted) {
         let spawned = thread::Builder::new()
-            .name("tidepool-log".to_string())
+            .name("cargobay-log".to_string())
             .spawn(run);
         queue.thread = match spawned {
             Ok(handle) => ThreadState::Running(handle),

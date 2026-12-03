@@ -16,12 +16,12 @@
 //! (M4.6, ADR-0064). Specification: `docs/subsystems/editor.md` →
 //! "Commands and keymaps".
 //!
-//! New in Tidepool. The matcher that ranks titles for the palette came here
+//! New in Cargobay. The matcher that ranks titles for the palette came here
 //! from `shell::commands`, where M3.4 built it (ADR-0060), unchanged.
 //!
 //! # Ids
 //!
-//! Every action Tidepool can take has an id, such as `view.toggleSidePanel`
+//! Every action Cargobay can take has an id, such as `view.toggleSidePanel`
 //! or, from later tasks, `editor.action.copy`: one or more segments joined
 //! by `.`, each of ASCII letters and digits and starting with a lowercase
 //! letter, at most [`MAX_ID_BYTES`] bytes in all ([`is_valid_id`]). A
@@ -59,7 +59,7 @@
 //! of the title, which the palette draws bold (ADR-0052).
 //!
 //! ```
-//! use tidepool_editor::command::Registry;
+//! use cargobay_editor::command::Registry;
 //!
 //! let mut registry = Registry::new();
 //! registry.register("view.toggleSidePanel", "View: Toggle Side Panel")?;
@@ -72,7 +72,7 @@
 //! assert_eq!(ranked[0].entry.id(), "view.toggleSidePanel");
 //! // "View: Toggle Side Panel": the T, the S and the P.
 //! assert_eq!(ranked[0].matched, [6..7, 13..14, 18..19]);
-//! # Ok::<(), tidepool_editor::EditorError>(())
+//! # Ok::<(), cargobay_editor::EditorError>(())
 //! ```
 
 use std::collections::HashMap;
@@ -103,7 +103,7 @@ pub const MAX_QUERY_CHARS: usize = 64;
 /// most [`MAX_ID_BYTES`] bytes in all.
 ///
 /// ```
-/// use tidepool_editor::command::is_valid_id;
+/// use cargobay_editor::command::is_valid_id;
 ///
 /// assert!(is_valid_id("editor.action.copy"));
 /// assert!(is_valid_id("workspace.openFile"));
@@ -151,7 +151,7 @@ impl Entry {
     }
 }
 
-/// Every command Tidepool knows, by id, in the order they were registered
+/// Every command Cargobay knows, by id, in the order they were registered
 /// (the [module documentation](self)).
 #[derive(Clone, Debug, Default)]
 pub struct Registry {

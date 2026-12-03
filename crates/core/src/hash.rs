@@ -19,7 +19,7 @@
 //! Ported from nadir-core `hash.rs` (`fnv1a64`, `crc32` and the Fx-style
 //! hasher, renamed here to [`FastHasher`]). SHA-256 is new (ADR-0016).
 //!
-//! Only SHA-256 resists deliberate collisions, and Tidepool uses it for one
+//! Only SHA-256 resists deliberate collisions, and Cargobay uses it for one
 //! thing: comparing a downloaded file with a digest pinned in a tool
 //! descriptor. There is no HMAC, signing or key handling here (ADR-0007,
 //! ADR-0016). The other hashes must not be used where an attacker could
@@ -35,7 +35,7 @@ pub use self::sha256::{SHA256_LEN, Sha256, sha256};
 
 /// Hashes `bytes` with 64-bit FNV-1a.
 ///
-/// The result is stable across runs, platforms and Tidepool versions, so it
+/// The result is stable across runs, platforms and Cargobay versions, so it
 /// is safe to store on disk.
 pub const fn fnv1a64(bytes: &[u8]) -> u64 {
     const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
@@ -105,10 +105,10 @@ pub fn to_hex(bytes: &[u8]) -> String {
 ///
 /// **It is not HashDoS-resistant.** Someone who controls the keys can make
 /// them all collide and turn every lookup into a linear scan. Use the
-/// standard `HashMap` for keys that come from outside Tidepool in bulk
+/// standard `HashMap` for keys that come from outside Cargobay in bulk
 /// (network-sized inputs, untrusted files).
 ///
-/// The output is not stable across Tidepool versions. Do not store it on
+/// The output is not stable across Cargobay versions. Do not store it on
 /// disk; use [`fnv1a64`] for that.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FastHasher {

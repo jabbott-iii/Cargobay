@@ -18,7 +18,7 @@
       "Bash(cargo metadata *)",
       "Bash(cargo run *)",
       "Bash(cargo xtask *)",
-      "Bash(cargo tp *)",
+      "Bash(cargo cb *)",
       "Bash(sh scripts/check-deps.sh)",
       "Bash(git status *)",
       "Bash(git diff *)",

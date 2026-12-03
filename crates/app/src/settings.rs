@@ -17,7 +17,7 @@
 //!
 //! [`schema`] declares the shell's settings, and [`load`] reads the user's
 //! `settings.toml` in the user's config folder
-//! (`platform::paths::user_dirs`, on Linux `$XDG_CONFIG_HOME/tidepool`),
+//! (`platform::paths::user_dirs`, on Linux `$XDG_CONFIG_HOME/cargobay`),
 //! once, before the window opens, as `workspace::settings` reads it (at
 //! most 1 MiB, `version = 1` or none). Of it, two keys and a table:
 //!
@@ -50,12 +50,12 @@
 
 use std::path::Path;
 
-use tidepool_codec::toml::Table;
-use tidepool_core::log::{info, warn};
-use tidepool_editor::command::Registry;
-use tidepool_editor::keymap::{Keymap, ProblemKind};
-use tidepool_editor::shell::Panels;
-use tidepool_workspace::settings::{self as layered, Kind, Schema, SettingsFile};
+use cargobay_codec::toml::Table;
+use cargobay_core::log::{info, warn};
+use cargobay_editor::command::Registry;
+use cargobay_editor::keymap::{Keymap, ProblemKind};
+use cargobay_editor::shell::Panels;
+use cargobay_workspace::settings::{self as layered, Kind, Schema, SettingsFile};
 
 /// Whether the side panel shows at start.
 pub(crate) const SIDE_PANEL: &str = "ui.side_panel";
@@ -102,7 +102,7 @@ pub(crate) fn schema() -> Schema {
 /// Reads the settings from the user's config folder, logging what it
 /// could not use; the defaults if the folder is not known.
 pub(crate) fn load() -> Settings {
-    match tidepool_platform::paths::user_dirs() {
+    match cargobay_platform::paths::user_dirs() {
         Ok(dirs) => load_from(&dirs.config),
         Err(error) => {
             warn!("the settings were not read, as the config folder is not known: {error}");
@@ -168,8 +168,8 @@ pub(crate) fn keymap(registry: &Registry, settings: &Settings) -> Keymap {
 mod tests {
     use std::fs;
 
-    use tidepool_core::log;
-    use tidepool_workspace::settings::Scope;
+    use cargobay_core::log;
+    use cargobay_workspace::settings::Scope;
 
     use super::*;
 
@@ -232,7 +232,7 @@ mod tests {
     fn unknown_keys_are_ignored() {
         assert_eq!(
             settings(
-                "[ui]\ntheme = \"tidepool-dark\"\nbottom_panel = false\n[editor]\nkeymap = \"vim\"\n"
+                "[ui]\ntheme = \"cargobay-dark\"\nbottom_panel = false\n[editor]\nkeymap = \"vim\"\n"
             ),
             (panels(true, false), vec![])
         );
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn files_are_read_missing_too_large_and_logged() {
-        let dir = std::env::temp_dir().join(format!("tidepool-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cargobay-settings-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         log::set_stderr(false);
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn the_user_s_layer_goes_over_the_default_keymap_and_its_problems_are_logged() {
         log::set_stderr(false);
-        let registry = tidepool_editor::shell::commands::registry();
+        let registry = cargobay_editor::shell::commands::registry();
         let none = keymap(&registry, &Settings::default());
         assert_eq!(none.problems(), [], "the default alone");
         // The shell's 4, and the editing commands' 41 (M4.2).
@@ -381,7 +381,7 @@ mod tests {
     #[test]
     fn at_most_the_cap_of_keymap_problems_is_logged_then_how_many_were_not() {
         log::set_stderr(false);
-        let registry = tidepool_editor::shell::commands::registry();
+        let registry = cargobay_editor::shell::commands::registry();
         // 100 bindings of commands no registry has, each named so that its
         // line can be told from other tests' lines.
         let mut text = String::from("[keymap.insert]\n");

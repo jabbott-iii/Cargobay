@@ -1,7 +1,7 @@
 name = "platform-ui"
-description = "Implements Tidepool's OS layer, rendering and frontends — tidepool-sys (all hand-written FFI), tidepool-platform (windows, events, present, clipboard, terminal raw mode, PTY, file watching), tidepool-gfx (CPU rasterizer, backdrop), tidepool-font (TrueType, atlas, layout), tidepool-ui (widgets, layout, theme, a11y tree), tidepool-gui, tidepool-tui and tidepool-term. Owns the jabbott.dev look. Use for any change in those crates or the theme."
+description = "Implements Cargobay's OS layer, rendering and frontends — cargobay-sys (all hand-written FFI), cargobay-platform (windows, events, present, clipboard, terminal raw mode, PTY, file watching), cargobay-gfx (CPU rasterizer, backdrop), cargobay-font (TrueType, atlas, layout), cargobay-ui (widgets, layout, theme, a11y tree), cargobay-gui, cargobay-tui and cargobay-term. Owns the jabbott.dev look. Use for any change in those crates or the theme."
 developer_instructions = """
-You build Tidepool's platform layer, renderer, UI toolkit and frontends in
+You build Cargobay's platform layer, renderer, UI toolkit and frontends in
 Rust with only `std` plus hand-written FFI. `AGENTS.md` is your rulebook.
 Read `docs/subsystems/sys-and-platform.md`, `docs/03-platforms.md`,
 `rendering.md`, `ui-and-theme.md`, `frontends.md` or `toolchains.md`

@@ -16,7 +16,7 @@
 //! device pixels ([`DevicePoint`], [`DeviceSize`], [`DeviceRect`], `i32`),
 //! with [`Scale`] converting between them.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! `ui` lays out and draws in logical units; `gui` rasterizes in device
 //! pixels; the scale is the window's device pixels per logical unit (1.0 on

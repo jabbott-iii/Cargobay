@@ -247,7 +247,7 @@ mod tests {
     use super::*;
     use crate::Limits;
     use crate::toml::{Array, Date, Datetime, Offset, Table, Time, Value, parse};
-    use tidepool_core::testing::check;
+    use cargobay_core::testing::check;
 
     /// Room enough for any test value.
     fn out() -> Out {

@@ -15,12 +15,12 @@
 //! Workspace trust: the folders the user trusts to run their code
 //! (ADR-0014).
 //!
-//! New in Tidepool (M4.7, ADR-0067).
+//! New in Cargobay (M4.7, ADR-0067).
 //!
-//! A folder opens untrusted. Until the user trusts it, Tidepool runs none
+//! A folder opens untrusted. Until the user trusts it, Cargobay runs none
 //! of its code: no tasks, no build scripts or proc macros in
 //! rust-analyzer, no Gradle, no plugins from it, and its own
-//! `.tidepool/settings.toml` is not read ([`settings`](crate::settings)).
+//! `.cargobay/settings.toml` is not read ([`settings`](crate::settings)).
 //! One prompt (built in M4.13, shown by the binary from M4.3) trusts it,
 //! and the decision persists.
 //!
@@ -28,7 +28,7 @@
 //!
 //! A [`TrustStore`] holds grants: canonical paths of folders the user
 //! trusted. A folder is trusted when it is a grant, or is inside one
-//! ([`tidepool_core::path::under`]), since trusting a folder already runs
+//! ([`cargobay_core::path::under`]), since trusting a folder already runs
 //! the build scripts of the folders in it. So trusting a folder also
 //! trusts whatever is cloned or unpacked inside it later, and trusting a
 //! home folder trusts everything under it. Only grants are stored: a
@@ -37,17 +37,17 @@
 //! # The file
 //!
 //! The grants are in [`FILE_NAME`], `trust.toml` in the user data folder
-//! (`platform::paths::user_dirs`, on Linux `$XDG_DATA_HOME/tidepool`):
+//! (`platform::paths::user_dirs`, on Linux `$XDG_DATA_HOME/cargobay`):
 //!
 //! ```toml
-//! # The folders the user trusts (ADR-0014). Tidepool writes this file.
+//! # The folders the user trusts (ADR-0014). Cargobay writes this file.
 //! version = 1
-//! folders = ["/home/me/src/tidepool"]
+//! folders = ["/home/me/src/cargobay"]
 //! ```
 //!
 //! [`TrustStore::trust`] and [`TrustStore::revoke`] read the file again
-//! just before they change it, so a grant another Tidepool made since is
-//! kept, then save it with [`tidepool_text::file::save`], through a
+//! just before they change it, so a grant another Cargobay made since is
+//! kept, then save it with [`cargobay_text::file::save`], through a
 //! temporary file and a rename. A file that cannot be used, because it
 //! cannot be read, is larger than [`MAX_FILE_BYTES`], is not TOML, has a
 //! `version` other than [`VERSION`], or holds anything but at most
@@ -64,10 +64,10 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{Array, Document, Value, ValueKind};
-use tidepool_core::path;
-use tidepool_text::{Format, Rope};
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{Array, Document, Value, ValueKind};
+use cargobay_core::path;
+use cargobay_text::{Format, Rope};
 
 use crate::WorkspaceError;
 use crate::folder::Folder;
@@ -76,7 +76,7 @@ use crate::read::{self, Links};
 /// The trust file's name in the user data folder.
 pub const FILE_NAME: &str = "trust.toml";
 
-/// The trust file's format version, which Tidepool writes and reads.
+/// The trust file's format version, which Cargobay writes and reads.
 pub const VERSION: i64 = 1;
 
 /// The largest trust file read: 1 MiB.
@@ -85,8 +85,8 @@ pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// The most grants the store holds.
 pub const MAX_GRANTS: usize = 4096;
 
-/// The comment Tidepool writes at the top of the file.
-const HEADER: &str = "# The folders the user trusts (ADR-0014). Tidepool writes this file.\n";
+/// The comment Cargobay writes at the top of the file.
+const HEADER: &str = "# The folders the user trusts (ADR-0014). Cargobay writes this file.\n";
 
 /// The folders the user trusts, and the file that keeps them.
 #[derive(Debug)]
@@ -256,7 +256,7 @@ impl TrustStore {
                 source,
             })?;
         }
-        tidepool_text::file::save(&self.file, &Rope::from(text.as_str()), Format::UTF8).map_err(
+        cargobay_text::file::save(&self.file, &Rope::from(text.as_str()), Format::UTF8).map_err(
             |source| WorkspaceError::Save {
                 path: self.file.clone(),
                 source,
@@ -288,7 +288,7 @@ pub fn parse(bytes: &[u8], path: &Path) -> Result<Vec<PathBuf>, WorkspaceError> 
         path: path.to_path_buf(),
         reason,
     };
-    let root = tidepool_codec::toml::parse_bytes(bytes, Limits::DEFAULT).map_err(|source| {
+    let root = cargobay_codec::toml::parse_bytes(bytes, Limits::DEFAULT).map_err(|source| {
         WorkspaceError::Toml {
             path: path.to_path_buf(),
             source,

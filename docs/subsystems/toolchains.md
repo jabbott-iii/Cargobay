@@ -1,4 +1,4 @@
-# Subsystem: `tidepool-toolchain`, `tidepool-vcs` and `tidepool-term`
+# Subsystem: `cargobay-toolchain`, `cargobay-vcs` and `cargobay-term`
 
 `toolchain` is the only crate that finds, installs, updates, configures and
 launches outside programs (ADR-0002), except the dev-only `xtask`, which
@@ -6,7 +6,7 @@ runs `cargo` itself (ADR-0017). `vcs` builds git features on the
 managed `git`. `term` is the integrated terminal, which is also where
 installs that need admin rights run, in front of the user.
 
-## `tidepool-toolchain`
+## `cargobay-toolchain`
 
 ### Contents
 
@@ -44,13 +44,13 @@ at runtime. `cargo xtask tools` checks every descriptor.
   sources, sizes, licenses) and runs only when the user confirms.
 - **Licenses are accepted by the user.** `sdkmanager --licenses` and the
   Xcode license run in the integrated terminal for the user to read and
-  answer. Tidepool never pipes `yes` into a license prompt.
+  answer. Cargobay never pipes `yes` into a license prompt.
 - **No silent elevation.** Commands that need `sudo` or an admin prompt run
   in the integrated terminal, visibly, only when the user presses Run.
 - **Verify before use.** A download that fails its SHA-256 is deleted and
   reported; nothing from it runs.
 - **Standard locations.** Install where the tool's own installer would, so
-  other tools share the install. Never move or delete a tool Tidepool did
+  other tools share the install. Never move or delete a tool Cargobay did
   not install.
 - **Respect the workspace.** A `rust-toolchain.toml` or Gradle wrapper in
   the workspace decides the version used there.
@@ -66,7 +66,7 @@ at runtime. `cargo xtask tools` checks every descriptor.
 - A first-run checklist on the welcome screen: Rust, rust-analyzer, git,
   and, when the workspace looks like an Android or iOS project, the SDKs.
 
-## `tidepool-vcs`
+## `cargobay-vcs`
 
 - All git access runs through `toolchain::process` with `git` from the
   registry and `-c core.quotepath=off`, `--no-pager`, `-z` output where
@@ -81,7 +81,7 @@ at runtime. `cargo xtask tools` checks every descriptor.
   on stdin (`-F -`), so the user's hooks and signing config apply.
 - Parsers for porcelain v2, diff hunks and blame are fuzz targets.
 
-## `tidepool-term`
+## `cargobay-term`
 
 - VT parser (ECMA-48 + xterm subset): C0/C1 controls, CSI (cursor, erase,
   scroll regions, SGR incl. truecolor), OSC 0/2 (title), 8 (hyperlinks),
@@ -105,6 +105,6 @@ at runtime. `cargo xtask tools` checks every descriptor.
 - Download tests: checksum mismatch deletes the file and runs nothing.
 - Secret tests: no `SecretArg` value appears in any log line, `Debug`
   output or argv of a constructed `Command`.
-- Real-tool tests: `TIDEPOOL_IT_RA=1` (rust-analyzer), `TIDEPOOL_IT_GIT=1`,
-  `TIDEPOOL_IT_ANDROID=1`, `TIDEPOOL_IT_IOS=1`.
+- Real-tool tests: `CARGOBAY_IT_RA=1` (rust-analyzer), `CARGOBAY_IT_GIT=1`,
+  `CARGOBAY_IT_ANDROID=1`, `CARGOBAY_IT_IOS=1`.
 - VT parser conformance against recorded byte streams from real programs.

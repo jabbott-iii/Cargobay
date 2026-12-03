@@ -17,7 +17,7 @@
 //! ([`Modal`](crate::widgets::Modal)), the command palette, a tooltip,
 //! and a toast are overlays.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! # Layers
 //!
@@ -192,7 +192,7 @@
 
 use std::iter;
 
-use tidepool_core::geom::Rect;
+use cargobay_core::geom::Rect;
 
 use crate::error::UiError;
 use crate::input::PressGuard;
@@ -871,8 +871,8 @@ impl Tree {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::rng::Pcg32;
-    use tidepool_core::testing::check_sized;
+    use cargobay_core::rng::Pcg32;
+    use cargobay_core::testing::check_sized;
 
     use super::*;
     use crate::a11y::{Role, Semantics};

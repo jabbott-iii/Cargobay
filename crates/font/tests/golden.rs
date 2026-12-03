@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The golden scenes of `tidepool-font` (ADR-0044, `docs/04-quality.md` →
+//! The golden scenes of `cargobay-font` (ADR-0044, `docs/04-quality.md` →
 //! "Golden frames"): one test per scene, named after it. Glyph runs in
 //! both bundled faces at 11, 12, 13, 14, 16 and 24 px; the uppercase,
 //! letter-spaced labels of `docs/subsystems/ui-and-theme.md` →
@@ -22,7 +22,7 @@
 //! Text is laid out with `layout`, its glyphs taken from an `Atlas`, and
 //! their coverage blended here over an opaque background in the text's
 //! color, `background × (255 − c) + color × c`, rounded: this crate may
-//! use only `tidepool-core`, so the scenes write their own coverage rather
+//! use only `cargobay-core`, so the scenes write their own coverage rather
 //! than draw it with `gfx` (ADR-0044). Each scene checks that no ink falls
 //! outside its image.
 //!
@@ -37,13 +37,13 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use tidepool_font::atlas::{Atlas, GlyphKey, Subpixel};
-use tidepool_font::bundled::{self, Face};
-use tidepool_font::fallback::Faces;
-use tidepool_font::layout::{self, Line, PxSize, Style};
+use cargobay_font::atlas::{Atlas, GlyphKey, Subpixel};
+use cargobay_font::bundled::{self, Face};
+use cargobay_font::fallback::Faces;
+use cargobay_font::layout::{self, Line, PxSize, Style};
 
 /// Names the directory the scenes write to.
-const DIR_VAR: &str = "TIDEPOOL_GOLDEN_DIR";
+const DIR_VAR: &str = "CARGOBAY_GOLDEN_DIR";
 
 /// An opaque color: red, green and blue.
 type Rgb = [u8; 3];
@@ -182,7 +182,7 @@ fn saira(scale: i32) -> Scene {
     for size in SIZES {
         baseline += (size * 1.5) as i32;
         let style = scene.style(Face::SairaRegular, size, 0.0);
-        let text = format!("{size} px · Tidepool: quick brown fox, AVA Wave To 0123456789");
+        let text = format!("{size} px · Cargobay: quick brown fox, AVA Wave To 0123456789");
         scene.text(&text, &style, 8.0, baseline, TEXT);
     }
     scene
@@ -238,7 +238,7 @@ fn font_mono_scale_2() {
 fn labels(scale: i32) -> Scene {
     let mut scene = Scene::new(360, 300, scale);
     let rows: [(Face, f32, f32, &str, Rgb); 10] = [
-        (Face::SairaSemiBold, 15.0, 0.28, "TIDEPOOL", TEXT),
+        (Face::SairaSemiBold, 15.0, 0.28, "CARGOBAY", TEXT),
         (Face::SairaMedium, 10.0, 0.42, "WORKSPACE", TEXT_3),
         (Face::SairaMedium, 13.0, 0.04, "SECTION TITLE", TEXT),
         (Face::SairaSemiBold, 11.0, 0.28, "EXPLORER", TEXT_3),
@@ -274,10 +274,10 @@ fn labels(scale: i32) -> Scene {
         scene.text(text, &style, 8.0, baseline, color);
     }
     let weights = [
-        (Face::SairaRegular, "Regular 400 — Tidepool"),
-        (Face::SairaMedium, "Medium 500 — Tidepool"),
-        (Face::SairaSemiBold, "SemiBold 600 — Tidepool"),
-        (Face::SairaBold, "Bold 700 — Tidepool"),
+        (Face::SairaRegular, "Regular 400 — Cargobay"),
+        (Face::SairaMedium, "Medium 500 — Cargobay"),
+        (Face::SairaSemiBold, "SemiBold 600 — Cargobay"),
+        (Face::SairaBold, "Bold 700 — Cargobay"),
     ];
     for (face, text) in weights {
         baseline += 22;

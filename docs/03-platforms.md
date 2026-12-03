@@ -1,6 +1,6 @@
 # 03 — Platforms
 
-Per-OS details for `tidepool-sys` and `tidepool-platform`, and for the
+Per-OS details for `cargobay-sys` and `cargobay-platform`, and for the
 managed tools that differ by OS. The API every other crate sees is in
 `docs/subsystems/sys-and-platform.md`.
 
@@ -46,12 +46,12 @@ task that needs another OS leaves its box unchecked with a
   transport (`tcp/…`), a socket path, a number that is not decimal or an
   unset `DISPLAY`, with an error that says why and names the value,
   escaped, before it opens any socket. It never passes `XOpenDisplay`
-  null. Xlib reads the Xauthority file itself; Tidepool never does.
+  null. Xlib reads the Xauthority file itself; Cargobay never does.
 - Every window of the process lives on one thread: the first window to
   open makes its thread the Xlib thread, for as long as any window is
   open, and `Window::open` on another thread meanwhile fails. Once all are
   closed, any thread may open the next. `Window` is `!Send` and `!Sync`.
-- Tidepool does not call `XInitThreads`; only that thread calls Xlib, any
+- Cargobay does not call `XInitThreads`; only that thread calls Xlib, any
   Xlib function, so that
   use is sound whether or not Xlib locks. From 1.8 on, libX11 as
   normally built calls `XInitThreads` itself when the library is loaded;
@@ -80,8 +80,8 @@ task that needs another OS leaves its box unchecked with a
   `WM_DELETE_WINDOW`; the title in `_NET_WM_NAME` (UTF-8) and `WM_NAME`
   (`STRING` when it is ASCII, else `UTF8_STRING`); `_NET_WM_PID` with
   `WM_CLIENT_MACHINE`, from `/proc/sys/kernel/hostname` (neither if it
-  cannot be read); and `WM_CLASS` with the instance `tidepool` and the
-  class `Tidepool`. There is no `_NET_WM_ICON`: Tidepool has no icon yet
+  cannot be read); and `WM_CLASS` with the instance `cargobay` and the
+  class `Cargobay`. There is no `_NET_WM_ICON`: Cargobay has no icon yet
   (`assets/icons` does not exist), so the window manager shows its own.
   The window is at least 1 by 1 and at most 32,767 by 32,767 device
   pixels.
@@ -99,13 +99,13 @@ task that needs another OS leaves its box unchecked with a
   (`XShmPutImage`) is a later optimization behind a measured need.
 - HiDPI: the scale is `Xft.dpi` in the resource database over 96, read
   once when the window opens (1 when it is not set, or not a density
-  from 24 to 1536). A change while Tidepool runs is not seen. A setting
+  from 24 to 1536). A change while Cargobay runs is not seen. A setting
   to override it has no roadmap task yet.
 
 ### Input
 
 - Keys: the event's key code minus 8 is the kernel's evdev code, which a
-  table maps to Tidepool's `Key`, a physical key on any layout
+  table maps to Cargobay's `Key`, a physical key on any layout
   (ADR-0039). That holds with the `evdev` and `libinput` drivers, under
   XWayland and in Xvfb. Every `Key` can be reported; a code with no `Key`
   (Japanese and Korean keys, media keys) is dropped. Modifiers come from
@@ -137,7 +137,7 @@ task that needs another OS leaves its box unchecked with a
   reads no file. Where `libXcursor.so.1` is installed,
   libX11 itself loads it with `dlopen` on the first `XCreateFontCursor`,
   with `libXrender.so.1` and `libXfixes.so.3`, and the shapes come from
-  the user's cursor theme. Tidepool neither loads nor configures it.
+  the user's cursor theme. Cargobay neither loads nor configures it.
   libXcursor reads its settings with `XGetDefault`, which runs Xlib's
   resource parser over the display's `RESOURCE_MANAGER` property (or
   `~/.Xdefaults` when it is not set), merged with `$XENVIRONMENT` or
@@ -167,7 +167,7 @@ sees a wake and its deadline, so a flood of events another client causes
 cannot hold it for longer.
 
 - **Copy:** `set_selection` keeps a copy of the text, writes nothing to
-  the window's `TIDEPOOL_TIMESTAMP` property (a replace, which no type
+  the window's `CARGOBAY_TIMESTAMP` property (a replace, which no type
   another client gave the property can refuse) and waits for the server
   (`XSync`); the `PropertyNotify` of that write, told from another
   client's earlier one by its request number (`XNextRequest`), carries
@@ -200,7 +200,7 @@ cannot hold it for longer.
   protocol (`SAVE_TARGETS`) keeps it after that.
 - **Paste:** `request_selection` asks for `UTF8_STRING` at `CurrentTime`
   into the next of the window's four properties for the selection
-  (`TIDEPOOL_CLIPBOARD_0` to `_3`, `TIDEPOOL_PRIMARY_0` to `_3`; one whose
+  (`CARGOBAY_CLIPBOARD_0` to `_3`, `CARGOBAY_PRIMARY_0` to `_3`; one whose
   paste ended without its answer rests for a minute), and takes only the
   answer named there; a later `wait_events` reports `Event::Pasted`: the text, whole or by
   `INCR`, with U+FFFD for bytes that are not UTF-8, at most 64 MiB once
@@ -220,7 +220,7 @@ cannot hold it for longer.
 
 - PTY: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r`, then the child
   through `std::process::Command`, whose `pre_exec` closure calls `setsid`
-  and `ioctl(TIOCSCTTY)`: no `fork` or `execve` of Tidepool's own
+  and `ioctl(TIOCSCTTY)`: no `fork` or `execve` of Cargobay's own
   (ADR-0074, `unsafe` only where nothing safe does the job).
 - Processes: `std::process::Command`, each child in a process group of
   its own (`process_group(0)`); `kill` of the group for the kill-tree,
@@ -239,10 +239,10 @@ cannot hold it for longer.
 
 | Kind | Path |
 | :- | :- |
-| Config | `$XDG_CONFIG_HOME/tidepool` (default `~/.config/tidepool`) |
-| Data (session, trust, toolchain state) | `$XDG_DATA_HOME/tidepool` (default `~/.local/share/tidepool`) |
-| Cache | `$XDG_CACHE_HOME/tidepool` (default `~/.cache/tidepool`) |
-| Logs | `$XDG_DATA_HOME/tidepool/logs` (ADR-0042) |
+| Config | `$XDG_CONFIG_HOME/cargobay` (default `~/.config/cargobay`) |
+| Data (session, trust, toolchain state) | `$XDG_DATA_HOME/cargobay` (default `~/.local/share/cargobay`) |
+| Cache | `$XDG_CACHE_HOME/cargobay` (default `~/.cache/cargobay`) |
+| Logs | `$XDG_DATA_HOME/cargobay/logs` (ADR-0042) |
 | Android SDK (managed) | `$ANDROID_HOME` if set, else `~/Android/Sdk` (Android Studio's default) |
 | rustup | `$RUSTUP_HOME` if set, else `~/.rustup` |
 
@@ -259,7 +259,7 @@ A save renames a new file over the old one (ADR-0025). `platform::file`
 
 - the file's link count, owner, group and permission bits, from
   `stat(2)` through `std`, following links;
-- the owner and group of a file Tidepool would make in its folder: the
+- the owner and group of a file Cargobay would make in its folder: the
   effective user (`geteuid`), and the folder's group if the folder has
   the setgid bit, else the effective group (`getegid`), as open(2) says.
   A file system mounted with `bsdgroups` (`grpid`, ext4(5)) gives every
@@ -288,7 +288,7 @@ knowing, and the save asks.
 - rustup: the official `rustup-init` for the host triple, downloaded with
   `curl` and checked against its published SHA-256, run without `sudo`.
 - git: the distro package manager (`apt`, `dnf`, `pacman`, `zypper`).
-  It needs admin, so Tidepool shows the exact command and runs it in the
+  It needs admin, so Cargobay shows the exact command and runs it in the
   integrated terminal only when the user presses Run.
 
 ## macOS
@@ -319,12 +319,12 @@ knowing, and the save asks.
 ### Terminal, file watching, paths
 
 - PTY as on Linux (`posix_openpt`). FSEvents for watching.
-- Config and data: `~/Library/Application Support/Tidepool`; logs:
-  `~/Library/Logs/Tidepool`; caches: `~/Library/Caches/Tidepool`.
+- Config and data: `~/Library/Application Support/Cargobay`; logs:
+  `~/Library/Logs/Cargobay`; caches: `~/Library/Caches/Cargobay`.
 
 ### Managed tools on macOS
 
-- Xcode cannot be installed silently. Tidepool detects it
+- Xcode cannot be installed silently. Cargobay detects it
   (`xcode-select -p`, `xcodebuild -version`), opens the App Store page for
   the user, offers `xcode-select --install` for the Command Line Tools
   (which also provides git), and shows the license status. Accepting the
@@ -348,7 +348,7 @@ knowing, and the save asks.
 - Clipboard: `CF_UNICODETEXT`.
 - Terminal: ConPTY (`CreatePseudoConsole`) on Windows 10 1809+.
 - File watching: `ReadDirectoryChangesW` with overlapped I/O.
-- Paths: `%APPDATA%\Tidepool` (config), `%LOCALAPPDATA%\Tidepool` (data,
+- Paths: `%APPDATA%\Cargobay` (config), `%LOCALAPPDATA%\Cargobay` (data,
   logs, cache).
 
 ### Managed tools on Windows
@@ -370,6 +370,6 @@ knowing, and the save asks.
   `\\server\share\…` on Windows, keeping `\\?\` only where Win32 would
   read the plain form differently, so forms can alternate down a tree
   (ADR-0033).
-- Child processes never outlive Tidepool; shutdown kills stragglers.
+- Child processes never outlive Cargobay; shutdown kills stragglers.
 - Every managed install asks first, shows its source, and verifies what it
   downloaded.

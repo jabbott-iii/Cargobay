@@ -14,14 +14,14 @@
 
 //! The one thread that may call Xlib, and the handler of X errors.
 //!
-//! New in Tidepool. Nadir lets one connection at a time keep Xlib's input
-//! method state; Tidepool keeps all of Xlib to one thread.
+//! New in Cargobay. Nadir lets one connection at a time keep Xlib's input
+//! method state; Cargobay keeps all of Xlib to one thread.
 //!
 //! # The Xlib thread
 //!
-//! Xlib's calls in the process must never overlap (`tidepool_sys`'s
+//! Xlib's calls in the process must never overlap (`cargobay_sys`'s
 //! `linux::x11`, "Calling Xlib"): Xlib keeps state for the whole process,
-//! such as the error handlers and the locale, and Tidepool never calls
+//! such as the error handlers and the locale, and Cargobay never calls
 //! `XInitThreads`. A [`Claim`] makes sure of it. The first window to open
 //! takes the claim for its thread; each later window on that thread takes
 //! it too; and a window on any other thread fails to open with
@@ -49,7 +49,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 
-use tidepool_sys::linux::x11::{Display, XErrorEvent, Xlib};
+use cargobay_sys::linux::x11::{Display, XErrorEvent, Xlib};
 
 use crate::Error;
 

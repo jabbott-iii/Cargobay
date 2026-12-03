@@ -13,28 +13,28 @@
 // limitations under the License.
 
 //! The seed variable, end to end. A failing property prints
-//! `to reproduce: TIDEPOOL_SEED=0x… cargo test …`; this test runs its own
-//! test binary again with `TIDEPOOL_SEED` set to the printed value, and
+//! `to reproduce: CARGOBAY_SEED=0x… cargo test …`; this test runs its own
+//! test binary again with `CARGOBAY_SEED` set to the printed value, and
 //! checks that `check` and `check_sized` read the variable and fail with
 //! the same report.
 //!
 //! The child process is this test binary itself, started with an argument
 //! vector and no shell. It is not an outside program (AGENTS.md rule 2 has
-//! those go through `tidepool-toolchain`); it is the only way to give
+//! those go through `cargobay-toolchain`); it is the only way to give
 //! `check` a seed through the real environment, because changing this
 //! process's environment needs `unsafe`, which this crate denies.
 
 use std::panic::{self, AssertUnwindSafe};
 use std::process::Command;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::{
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::{
     __check_sized_with_seed, __check_with_seed, DEFAULT_SEED, SEED_VAR, check, check_sized,
 };
 
 /// Set in the child to the entry point it must run: `check` or
 /// `check_sized`.
-const CHILD_VAR: &str = "TIDEPOOL_CORE_SEED_TEST_CHILD";
+const CHILD_VAR: &str = "CARGOBAY_CORE_SEED_TEST_CHILD";
 
 /// The test the child runs.
 const CHILD_TEST: &str = "a_failing_property_for_the_child";
@@ -69,7 +69,7 @@ fn shorter_than_5() -> impl Fn(&Vec<u32>) -> Result<(), String> {
 }
 
 /// Runs a failing property through the public entry point named by
-/// [`CHILD_VAR`], which reads the seed from `TIDEPOOL_SEED`. In an ordinary
+/// [`CHILD_VAR`], which reads the seed from `CARGOBAY_SEED`. In an ordinary
 /// test run the variable is not set and this does nothing.
 #[test]
 fn a_failing_property_for_the_child() {

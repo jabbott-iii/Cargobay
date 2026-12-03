@@ -19,9 +19,9 @@ use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::ops::Range;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, TextLength};
-use tidepool_text::pos::grapheme;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, TextLength};
+use cargobay_text::pos::grapheme;
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -71,7 +71,7 @@ struct Stops {
 ///
 /// The text is a `String` of at most [`MAX_INPUT_BYTES`], edited at a
 /// caret and a selection whose ends are always on extended grapheme
-/// cluster boundaries (`tidepool_text::pos::grapheme`), so no edit splits a
+/// cluster boundaries (`cargobay_text::pos::grapheme`), so no edit splits a
 /// cluster such as an emoji with a skin tone.
 ///
 /// While it has focus:
@@ -116,8 +116,8 @@ struct Stops {
 /// field's, shows the text's length only (ADR-0043).
 ///
 /// ```
-/// use tidepool_ui::a11y::Role;
-/// use tidepool_ui::widgets::{Control, TextInput};
+/// use cargobay_ui::a11y::Role;
+/// use cargobay_ui::widgets::{Control, TextInput};
 ///
 /// let mut find = TextInput::search("Find in files").placeholder("Search");
 /// find.set_text("tide\u{1f30a}");

@@ -16,7 +16,7 @@
 //! [`Tree::accessibility`], which takes a [`Snapshot`] of the nodes a
 //! screen reader would see.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! The snapshot holds every visible node whose role is not [`Role::None`],
 //! in pre-order. A node with [`Role::None`] is not exposed; its children
@@ -54,8 +54,8 @@
 
 use std::fmt;
 
-use tidepool_core::geom::Rect;
-use tidepool_core::input::TextLength;
+use cargobay_core::geom::Rect;
+use cargobay_core::input::TextLength;
 
 use crate::overlay::OverlayKind;
 use crate::tree::{NodeId, Tree};
@@ -371,7 +371,7 @@ impl fmt::Debug for AccessNode {
 /// one line:
 ///
 /// ```text
-/// window "Tidepool"
+/// window "Cargobay"
 ///   button "Save" focusable focused
 /// ```
 #[derive(Clone, Debug, Default, PartialEq)]

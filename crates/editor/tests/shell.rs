@@ -22,19 +22,19 @@
 
 use std::time::{Duration, Instant};
 
-use tidepool_codec::toml;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_editor::keymap::{Keymap, Resolution};
-use tidepool_editor::shell::parts::Label;
-use tidepool_editor::shell::{
+use cargobay_codec::toml;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_editor::keymap::{Keymap, Resolution};
+use cargobay_editor::shell::parts::Label;
+use cargobay_editor::shell::{
     ACTIVITY_WIDTH, Area, BOTTOM_MIN_HEIGHT, Command, EDITOR_MIN_HEIGHT, Flow, MAIN_MIN_WIDTH,
     PanelTab, Panels, SIDE_MIN_WIDTH, STATUS_HEIGHT, Shell, TITLE_HEIGHT, TOOLTIP_DELAY, View,
 };
-use tidepool_ui::a11y::Role;
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::widgets::{Collection, Palette, SectionTitle};
-use tidepool_ui::{NodeId, Tree};
+use cargobay_ui::a11y::Role;
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::widgets::{Collection, Palette, SectionTitle};
+use cargobay_ui::{NodeId, Tree};
 
 const SIZES: [Size; 3] = [
     Size::new(800.0, 600.0),
@@ -487,7 +487,7 @@ fn the_accessibility_tree_names_the_shell_s_parts() {
             .iter()
             .any(|node| node.role == role && node.name == name)
     };
-    assert!(has(Role::Heading, "Tidepool"));
+    assert!(has(Role::Heading, "Cargobay"));
     assert!(has(Role::TabList, "Views"));
     for view in View::ALL {
         assert!(has(Role::Tab, view.name()), "{view:?}");
@@ -589,7 +589,7 @@ fn a_keymap_from_the_owner_replaces_the_default_one() {
 "alt+t" = "panel.showTerminal"
 "alt+w" = "window.close"
 "#,
-        tidepool_codec::Limits::DEFAULT,
+        cargobay_codec::Limits::DEFAULT,
     )
     .expect("TOML");
     let user = settings
@@ -632,7 +632,7 @@ fn keys_a_widget_handled_or_a_modal_blocked_never_reach_the_keymap() {
     let now = Instant::now();
     let settings = toml::parse(
         "[keymap.insert]\n\"ctrl+k ctrl+b\" = \"view.toggleSidePanel\"\n\"ctrl+k enter\" = \"window.close\"\n",
-        tidepool_codec::Limits::DEFAULT,
+        cargobay_codec::Limits::DEFAULT,
     )
     .expect("TOML");
     let user = settings.get("keymap").and_then(|keymap| keymap.as_table());

@@ -31,8 +31,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check;
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check;
 
 use super::class::{
     CONTROL, CR, EXT_PICT, EXTEND, GCB_MASK, INCB_CONSONANT, INCB_EXTEND, INCB_LINKER, INCB_MASK,

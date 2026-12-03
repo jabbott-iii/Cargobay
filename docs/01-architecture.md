@@ -34,7 +34,7 @@ crates its row in the dependency matrix allows.
 | Layer | Crates |
 | :- | :- |
 | 6 — tools | `xtask`, `bench`, `testkit` (dev-only) |
-| 5 — application | `app` (package `tidepool`, the binary) |
+| 5 — application | `app` (package `cargobay`, the binary) |
 | 4 — views and frontends | `editor`, `gui`, `tui` |
 | 3 — language and tool features | `lang`, `vcs`, `agent`, `mobile` |
 | 2 — services | `rpc`, `toolchain`, `syntax`, `term`, `workspace`, `ui` |
@@ -42,7 +42,7 @@ crates its row in the dependency matrix allows.
 | 0 — foundations | `core`, `sys` |
 
 Reference agents live in `agents/`, a separate Cargo workspace that follows
-the same dependency policy and is never linked into Tidepool.
+the same dependency policy and is never linked into Cargobay.
 
 `diagrams/c4-architecture.md` and `diagrams/component-diagrams.md` draw
 these layers and the matrix's edges, what is built solid and what is
@@ -57,32 +57,32 @@ policy approves it.
 
 | Crate | Allowed workspace dependencies |
 | :- | :- |
-| `tidepool-core` | — |
-| `tidepool-sys` | — |
-| `tidepool-platform` | `core`, `sys` |
-| `tidepool-codec` | `core` |
-| `tidepool-text` | `core` |
-| `tidepool-regex` | `core` |
-| `tidepool-gfx` | `core` |
-| `tidepool-font` | `core` |
-| `tidepool-markdown` | `core` |
-| `tidepool-rpc` | `core`, `codec` |
-| `tidepool-toolchain` | `core`, `platform`, `codec` |
-| `tidepool-syntax` | `core`, `codec`, `text`, `regex` |
-| `tidepool-term` | `core`, `platform` |
-| `tidepool-workspace` | `core`, `platform`, `codec`, `text`, `regex` |
-| `tidepool-ui` | `core`, `codec`, `text` |
-| `tidepool-lang` | `core`, `codec`, `text`, `markdown`, `rpc`, `toolchain`, `syntax`, `workspace` |
-| `tidepool-vcs` | `core`, `text`, `toolchain` |
-| `tidepool-agent` | `core`, `codec`, `text`, `rpc`, `toolchain`, `workspace` |
-| `tidepool-mobile` | `core`, `codec`, `toolchain` |
-| `tidepool-editor` | `core`, `codec`, `text`, `regex`, `markdown`, `syntax`, `term`, `workspace`, `ui`, `lang`, `vcs`, `agent`, `mobile` |
-| `tidepool-gui` | `core`, `platform`, `codec`, `gfx`, `font`, `ui` |
-| `tidepool-tui` | `core`, `platform`, `ui` |
-| `tidepool` (app) | all crates above |
+| `cargobay-core` | — |
+| `cargobay-sys` | — |
+| `cargobay-platform` | `core`, `sys` |
+| `cargobay-codec` | `core` |
+| `cargobay-text` | `core` |
+| `cargobay-regex` | `core` |
+| `cargobay-gfx` | `core` |
+| `cargobay-font` | `core` |
+| `cargobay-markdown` | `core` |
+| `cargobay-rpc` | `core`, `codec` |
+| `cargobay-toolchain` | `core`, `platform`, `codec` |
+| `cargobay-syntax` | `core`, `codec`, `text`, `regex` |
+| `cargobay-term` | `core`, `platform` |
+| `cargobay-workspace` | `core`, `platform`, `codec`, `text`, `regex` |
+| `cargobay-ui` | `core`, `codec`, `text` |
+| `cargobay-lang` | `core`, `codec`, `text`, `markdown`, `rpc`, `toolchain`, `syntax`, `workspace` |
+| `cargobay-vcs` | `core`, `text`, `toolchain` |
+| `cargobay-agent` | `core`, `codec`, `text`, `rpc`, `toolchain`, `workspace` |
+| `cargobay-mobile` | `core`, `codec`, `toolchain` |
+| `cargobay-editor` | `core`, `codec`, `text`, `regex`, `markdown`, `syntax`, `term`, `workspace`, `ui`, `lang`, `vcs`, `agent`, `mobile` |
+| `cargobay-gui` | `core`, `platform`, `codec`, `gfx`, `font`, `ui` |
+| `cargobay-tui` | `core`, `platform`, `ui` |
+| `cargobay` (app) | all crates above |
 | `xtask` | `core`, `codec` |
-| `tidepool-bench` | any workspace crate |
-| `tidepool-testkit` | `core`, `codec`, `rpc` (used only as a dev-dependency) |
+| `cargobay-bench` | any workspace crate |
+| `cargobay-testkit` | `core`, `codec`, `rpc` (used only as a dev-dependency) |
 
 `editor` never depends on `gui` or `tui`, and the frontends never depend on
 `editor`. `app` connects them.
@@ -94,20 +94,20 @@ policy approves it.
 ├── Cargo.toml                # [workspace], [workspace.lints], [workspace.package], profiles
 ├── rust-toolchain.toml       # pinned stable toolchain + rustfmt, clippy
 ├── clippy.toml               # allow-unwrap-in-tests = true, allow-expect-in-tests = true
-├── .cargo/config.toml        # aliases: xtask, tp
+├── .cargo/config.toml        # aliases: xtask, cb
 ├── crates/{core,sys,platform,codec,text,regex,gfx,font,markdown,rpc,toolchain,
 │           syntax,term,workspace,ui,lang,vcs,agent,mobile,editor,gui,tui,app,testkit}/
 │                             # each with a README.md, LICENSE and NOTICE (ADR-0023, ADR-0028)
 ├── crates/text/ucd/18.0.0/   # the official Unicode data files `cargo xtask ucd` reads (ADR-0018)
 ├── xtask/
 ├── bench/
-├── agents/                   # separate workspace: tp-agent-mock, tp-agent-local, tp-agent-claude
+├── agents/                   # separate workspace: cb-agent-mock, cb-agent-local, cb-agent-claude
 ├── assets/brand/             # banner.svg, the README's banner, its lettering Saira outlined
 ├── assets/fonts/             # Saira and JetBrains Mono (SIL OFL 1.1) with their license files
-├── assets/icons/             # Tidepool's own icon set (hand-made, SVG-like path data)
+├── assets/icons/             # Cargobay's own icon set (hand-made, SVG-like path data)
 ├── languages/                # built-in language packs (TOML)
 ├── toolchains/               # managed-tool descriptors (TOML): versions, URLs, SHA-256
-├── themes/                   # tidepool-dark.toml (jabbott.dev tokens)
+├── themes/                   # cargobay-dark.toml (jabbott.dev tokens)
 ├── tests/golden/             # golden frames (.qoi) and TUI cell snapshots (.txt)
 ├── fuzz/corpus/              # seed inputs per parser
 ├── diagrams/                 # C4, UML class, component and sequence, data-flow and state diagrams (Mermaid, ADR-0029)
@@ -125,7 +125,7 @@ policy approves it.
 ```toml
 [alias]
 xtask = "run --profile xtask --package xtask --"
-tp    = "run --package tidepool"
+cb    = "run --package cargobay"
 ```
 
 Workspace lints (`Cargo.toml`); every member uses `[lints] workspace = true`:
@@ -223,7 +223,7 @@ OS input ─► platform::Event ─► ui (focus, routing) ─► editor (keymap
                                                            │
              ┌──────────────── snapshot (cheap rope clone) ┴──────────────────┐
              ▼                          ▼                         ▼             ▼
-   syntax (highlight, worker)   lang ─► rpc ─► LSP server   agent ─► TAP agent   vcs ─► git
+   syntax (highlight, worker)   lang ─► rpc ─► LSP server   agent ─► CAP agent   vcs ─► git
              │                          │                         │             │
              └──────── Msg (versioned) ─┴───────── mpsc ──────────┴─────────────┘
                                                            ▼
@@ -238,7 +238,7 @@ OS input ─► platform::Event ─► ui (focus, routing) ─► editor (keymap
 | :- | :- | :- |
 | Main | Frontend, UI tree, buffers, editor state, settings | `mpsc` channels in; job queues out |
 | Workers (N = clamp(cores − 1, 1, 4)) | File reads, search, indexing, highlighting of large buffers, hashing | Jobs in, versioned results out |
-| One reader per child pipe | Framing and parsing for LSP, DAP, TAP, git, tool output | Parsed messages to main |
+| One reader per child pipe | Framing and parsing for LSP, DAP, CAP, git, tool output | Parsed messages to main |
 | PTY readers (one per terminal) | VT parsing into the terminal grid | Damage notifications to main |
 | File watcher (one) | inotify / FSEvents / ReadDirectoryChangesW | Changed paths to main, debounced |
 | Backdrop builders (`gui`, at most 2 at once, one per build; M3.8, ADR-0059) | One build of jabbott.dev's backdrop at a window's size and scale | The built backdrop to main over a channel, with a wake |
@@ -250,7 +250,7 @@ OS input ─► platform::Event ─► ui (focus, routing) ─► editor (keymap
 
 ## Frontends
 
-| | `gui` (default) | `tui` (`tidepool --tui`) |
+| | `gui` (default) | `tui` (`cargobay --tui`) |
 | :- | :- | :- |
 | Output | CPU raster into a framebuffer, damage rectangles, platform blit | Cell grid diff, truecolor escape sequences (256-color fallback) |
 | Type | Bundled Saira (UI chrome) and JetBrains Mono (code) | The terminal's font |
@@ -261,21 +261,21 @@ OS input ─► platform::Event ─► ui (focus, routing) ─► editor (keymap
 ## Configuration and user data
 
 - Settings live in `settings.toml` in the user config directory, with
-  overrides in `<workspace>/.tidepool/settings.toml` (paths per OS are in
+  overrides in `<workspace>/.cargobay/settings.toml` (paths per OS are in
   `docs/03-platforms.md`). Keymaps (including vim mode), theme, fonts,
   editor behavior, toolchain locations and agent consent live here.
 - The file is versioned. Unknown keys are preserved on save; invalid values
   fall back to defaults with a logged warning, never a crash.
-- **Secrets are never stored** by Tidepool in v1: no keystore passwords, API
-  keys or signing identities in any file Tidepool writes.
+- **Secrets are never stored** by Cargobay in v1: no keystore passwords, API
+  keys or signing identities in any file Cargobay writes.
 - Workspace trust decisions and session state (open files, layout) live in
   the user data directory.
-- Logs: `tidepool.log` plus 3 rotated copies in the `logs` folder of the
-  user data directory (on Linux `$XDG_DATA_HOME/tidepool/logs`, ADR-0042;
-  on macOS, `~/Library/Logs/Tidepool`; paths per OS are in
+- Logs: `cargobay.log` plus 3 rotated copies in the `logs` folder of the
+  user data directory (on Linux `$XDG_DATA_HOME/cargobay/logs`, ADR-0042;
+  on macOS, `~/Library/Logs/Cargobay`; paths per OS are in
   `docs/03-platforms.md` → Paths). Command lines are logged with secret
   arguments redacted.
 - Managed tools install to each tool's standard location (rustup's own
   directories, the Android SDK where Android Studio would put it), so other
-  tools and IDEs share them. Tidepool records only what it found or
+  tools and IDEs share them. Cargobay records only what it found or
   installed, in `toolchains.toml` in user data.

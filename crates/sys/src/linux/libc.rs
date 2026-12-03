@@ -20,7 +20,7 @@
 //! owner and group a new file gets, which a save checks (M4.10, ADR-0068).
 //!
 //! Ported in part from nadir-sys `linux/libc.rs`: the loader, its flags and
-//! its tests, with Tidepool's names and reworded comments (the header
+//! its tests, with Cargobay's names and reworded comments (the header
 //! quotes gain `extern`), and one more assertion in the test of a missing
 //! library: reading `dlerror`'s message clears it; and, in M2.2,
 //! `setlocale`, `LC_CTYPE` and the test that the locale has a name, with
@@ -45,7 +45,7 @@
 //! and `bits/stat.h` are its own, and the values here were read from them;
 //! aarch64's were not at hand (verify on aarch64).
 //!
-//! Only what `tidepool-platform` calls is declared, and nothing `std`
+//! Only what `cargobay-platform` calls is declared, and nothing `std`
 //! already gives: an `errno` is read with
 //! `std::io::Error::last_os_error`, the two descriptors from `pipe2` are
 //! each wrapped in `std::os::fd::OwnedFd`, which closes it, and `read` and
@@ -56,12 +56,12 @@
 //! waker's self-pipe needs `pipe2`: `std::io::pipe` makes close-on-exec
 //! ends, but cannot make them non-blocking without `fcntl`, which is
 //! variadic, and the waker's write end must never block. A socket pair
-//! would do the same, but it would be a socket of Tidepool's own, against
+//! would do the same, but it would be a socket of Cargobay's own, against
 //! `AGENTS.md` rule 8. The declarations for
 //! processes, the PTY, the terminal, signals and file watching are added by
 //! the tasks that call them (M5.7, M5.9, M7.1, M4.5).
 //!
-//! A library that Tidepool loads is to stay loaded until the process
+//! A library that Cargobay loads is to stay loaded until the process
 //! exits, so `dlclose` is not declared: the function pointers of a table
 //! loaded from one can never dangle.
 
@@ -309,7 +309,7 @@ unsafe extern "C" {
     /// The effective user of this process: whose permissions its file
     /// operations use, and the owner of a file it makes. (Linux checks
     /// files against the file-system user, which is the effective user
-    /// unless `setfsuid` changed it; Tidepool never calls `setfsuid`.)
+    /// unless `setfsuid` changed it; Cargobay never calls `setfsuid`.)
     /// `unistd.h`: `extern __uid_t geteuid (void)`.
     ///
     /// It takes nothing, reads only the process's own credentials, and
@@ -321,7 +321,7 @@ unsafe extern "C" {
     /// The effective group of this process: the group of a file it makes
     /// in a folder without the [`S_ISGID`] bit. (As for [`geteuid`], the
     /// file-system group is the effective group unless `setfsgid` changed
-    /// it; Tidepool never calls `setfsgid`.)
+    /// it; Cargobay never calls `setfsgid`.)
     /// `unistd.h`: `extern __gid_t getegid (void)`.
     ///
     /// It takes nothing, reads only the process's own credentials, and
@@ -387,13 +387,13 @@ mod tests {
         assert!(!found.is_null());
 
         // SAFETY: as above.
-        let absent = unsafe { dlsym(program, c"tidepool_sys_has_no_such_symbol".as_ptr()) };
+        let absent = unsafe { dlsym(program, c"cargobay_sys_has_no_such_symbol".as_ptr()) };
         assert!(absent.is_null());
     }
 
     #[test]
     fn a_library_that_does_not_exist_fails_with_a_message() {
-        let name = c"libtidepool-sys-has-no-such-library.so.0";
+        let name = c"libcargobay-sys-has-no-such-library.so.0";
         // SAFETY: the name is a C string. No such library exists, so
         // nothing is loaded.
         let handle = unsafe { dlopen(name.as_ptr(), RTLD_NOW | RTLD_LOCAL) };
@@ -406,7 +406,7 @@ mod tests {
         // does not do while `message` is in use.
         let message = unsafe { CStr::from_ptr(message) }.to_string_lossy();
         assert!(
-            message.contains("libtidepool-sys-has-no-such-library.so.0"),
+            message.contains("libcargobay-sys-has-no-such-library.so.0"),
             "{message}"
         );
 
@@ -686,7 +686,7 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("the clock is after 1970");
         let dir = std::env::temp_dir().join(format!(
-            "tidepool-sys-libc-owner-{}-{}",
+            "cargobay-sys-libc-owner-{}-{}",
             std::process::id(),
             since.as_nanos()
         ));

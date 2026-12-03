@@ -15,7 +15,7 @@
 //! SHA-256 (FIPS 180-4), for checking downloads against pinned digests
 //! (ADR-0016).
 //!
-//! New in Tidepool; not ported. The round constants were derived from their
+//! New in Cargobay; not ported. The round constants were derived from their
 //! definition (the first 32 bits of the fractional parts of the cube roots
 //! of the first 64 primes, and of the square roots of the first 8 primes for
 //! the initial state) and match FIPS 180-4 §4.2.2 and §5.3.3.
@@ -118,7 +118,7 @@ const INITIAL_STATE: [u32; 8] = [
 /// split.
 ///
 /// ```
-/// use tidepool_core::hash::{Sha256, sha256, to_hex};
+/// use cargobay_core::hash::{Sha256, sha256, to_hex};
 ///
 /// let mut hasher = Sha256::new();
 /// hasher.update(b"a");

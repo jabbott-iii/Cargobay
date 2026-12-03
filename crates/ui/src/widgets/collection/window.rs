@@ -29,8 +29,8 @@ use std::any::Any;
 use std::fmt;
 use std::ops::Range;
 
-use tidepool_core::geom::{Point, Rect};
-use tidepool_core::input::{InputEvent, TextLength};
+use cargobay_core::geom::{Point, Rect};
+use cargobay_core::input::{InputEvent, TextLength};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -830,7 +830,7 @@ impl RowView {
 /// ones, sorted, and those that meet joined; at most
 /// [`MAX_MATCHES`](super::super::MAX_MATCHES).
 fn matched_ranges(label: &str, ranges: &[Range<usize>]) -> Vec<Range<usize>> {
-    use tidepool_text::pos::grapheme;
+    use cargobay_text::pos::grapheme;
     let len = label.len();
     let mut kept: Vec<Range<usize>> = ranges
         .iter()
@@ -1007,7 +1007,7 @@ impl Widget for HeaderCell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tidepool_text::pos::grapheme;
+    use cargobay_text::pos::grapheme;
 
     #[test]
     fn text_is_capped_at_a_cluster_boundary_of_the_whole_text() {

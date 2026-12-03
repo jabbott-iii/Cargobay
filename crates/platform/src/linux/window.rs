@@ -19,7 +19,7 @@
 //! opening, the atoms, the title in `_NET_WM_NAME` and `WM_NAME` (and
 //! [`legacy_title_type`]), the drain of events through the input method,
 //! and the tests of the title's type and the event mask. Adapted for
-//! Tidepool: one connection and one claim of the Xlib thread for each
+//! Cargobay: one connection and one claim of the Xlib thread for each
 //! window; the window draws by `XPutImage` from a [`Pixels`] view, not
 //! OpenGL; it says its class, process and machine (`WM_CLASS`,
 //! `_NET_WM_PID`, `WM_CLIENT_MACHINE`) and its pointer shape; its events
@@ -30,10 +30,10 @@
 //! What this backend does not do yet, because nothing needs it:
 //!
 //! - It reads the scale once, when the window opens, from the `Xft.dpi`
-//!   resource. A change of the desktop's scale while Tidepool runs goes
+//!   resource. A change of the desktop's scale while Cargobay runs goes
 //!   unnoticed. Under XWayland the compositor decides what it tells X
 //!   clients, so the value can differ from the compositor's own scale.
-//! - It shows no icon (`_NET_WM_ICON`): Tidepool has none yet.
+//! - It shows no icon (`_NET_WM_ICON`): Cargobay has none yet.
 //! - It shows nothing of a text being composed (an input method's
 //!   preedit); dead keys and Compose sequences type when they are done.
 
@@ -44,10 +44,10 @@ use std::os::fd::AsRawFd as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tidepool_core::geom::{DeviceRect, DeviceSize, Scale, Size};
-use tidepool_core::log::{debug, warn};
-use tidepool_sys::linux::libc::{POLLERR, POLLHUP, POLLIN, POLLNVAL, nfds_t, poll, pollfd};
-use tidepool_sys::linux::x11::{
+use cargobay_core::geom::{DeviceRect, DeviceSize, Scale, Size};
+use cargobay_core::log::{debug, warn};
+use cargobay_sys::linux::libc::{POLLERR, POLLHUP, POLLIN, POLLNVAL, nfds_t, poll, pollfd};
+use cargobay_sys::linux::x11::{
     self as xlib, Atom, ButtonPressMask, ButtonReleaseMask, Colormap, Cursor, ExposureMask,
     FocusChangeMask, KeyPressMask, KeyReleaseMask, PointerMotionMask, PropertyChangeMask,
     StructureNotifyMask, XA_CARDINAL, XA_STRING, XA_WM_CLASS, XA_WM_CLIENT_MACHINE, XA_WM_NAME,
@@ -90,7 +90,7 @@ const MAX_DIMENSION: i32 = 32767;
 /// The window's `WM_CLASS`: its instance name and its class name, each
 /// ending with a NUL, as ICCCM 4.1.2.5 has them. Window managers and
 /// desktop files match windows by them.
-const CLASS: &[u8] = b"tidepool\0Tidepool\0";
+const CLASS: &[u8] = b"cargobay\0Cargobay\0";
 
 /// Where Linux keeps the machine's host name, which `WM_CLIENT_MACHINE`
 /// holds: the name `gethostname` returns.
@@ -700,7 +700,7 @@ mod tests {
     #[test]
     fn only_an_ascii_title_is_a_latin_1_string() {
         const UTF8_STRING: Atom = 400;
-        assert_eq!(legacy_title_type("Tidepool", UTF8_STRING), XA_STRING);
+        assert_eq!(legacy_title_type("Cargobay", UTF8_STRING), XA_STRING);
         assert_eq!(legacy_title_type("", UTF8_STRING), XA_STRING);
         // Latin-1 could hold the first of these, but not as these bytes.
         assert_eq!(legacy_title_type("Café", UTF8_STRING), UTF8_STRING);
@@ -725,7 +725,7 @@ mod tests {
     #[test]
     fn the_class_names_the_instance_and_the_class() {
         let names: Vec<&[u8]> = CLASS.split(|&byte| byte == 0).collect();
-        assert_eq!(names, [&b"tidepool"[..], b"Tidepool", b""]);
+        assert_eq!(names, [&b"cargobay"[..], b"Cargobay", b""]);
     }
 
     #[test]
@@ -737,15 +737,15 @@ mod tests {
 
     // -- with a server --------------------------------------------------------
 
-    /// Says whether the window tests may run, as `TIDEPOOL_IT_X11=1`
+    /// Says whether the window tests may run, as `CARGOBAY_IT_X11=1`
     /// allows, and if so holds the lock that runs them one at a time. If
     /// not, it says on standard error, as the gate counts it, that `test`
     /// skipped (`docs/04-quality.md`).
     fn x11(test: &str) -> Option<MutexGuard<'static, ()>> {
-        let reason = match std::env::var_os("TIDEPOOL_IT_X11") {
+        let reason = match std::env::var_os("CARGOBAY_IT_X11") {
             Some(value) if value == "1" => return Some(claim::serial()),
-            Some(value) => format!("TIDEPOOL_IT_X11 is {value:?}, not 1"),
-            None => "TIDEPOOL_IT_X11 is not set".to_string(),
+            Some(value) => format!("CARGOBAY_IT_X11 is {value:?}, not 1"),
+            None => "CARGOBAY_IT_X11 is not set".to_string(),
         };
         // One write, so that the line reaches the stream whole.
         let _ = io::stderr().write_all(format!("SKIPPED: {test}: {reason}\n").as_bytes());
@@ -894,7 +894,7 @@ mod tests {
             for x in 0..width {
                 let damaged = clipped
                     .iter()
-                    .any(|rect| rect.contains(tidepool_core::geom::DevicePoint::new(x, y)));
+                    .any(|rect| rect.contains(cargobay_core::geom::DevicePoint::new(x, y)));
                 let expected = if damaged {
                     let [blue, green, red, _] = pattern(x, y);
                     [red, green, blue]
@@ -1090,7 +1090,7 @@ mod tests {
         };
         let mut window = open_shown(test);
         assert!(window.connection.has_text_input(), "no input method opened");
-        window.set_title("Tidepool — ünïcödé ✓");
+        window.set_title("Cargobay — ünïcödé ✓");
         for shape in CursorShape::ALL {
             window.set_cursor(shape);
         }
@@ -1136,7 +1136,7 @@ mod tests {
             None,
             "the wait did not take the error"
         );
-        let logged = tidepool_core::log::tail(50);
+        let logged = cargobay_core::log::tail(50);
         assert!(
             logged
                 .iter()
@@ -1205,7 +1205,7 @@ mod tests {
         let mut text = String::with_capacity(len + 16);
         let mut line = 0_u32;
         while text.len() < len {
-            text.push_str(&format!("{line:06} tidepool é ✓ 🌊\n"));
+            text.push_str(&format!("{line:06} cargobay é ✓ 🌊\n"));
             line += 1;
         }
         text
@@ -1219,7 +1219,7 @@ mod tests {
         };
         let mut copier = open_shown("copier");
         let mut paster = open_shown("paster");
-        copier.set_selection(Selection::Clipboard, "Tidepool — ünïcödé ✓ 🌊\r\n\ttabs");
+        copier.set_selection(Selection::Clipboard, "Cargobay — ünïcödé ✓ 🌊\r\n\ttabs");
         copier.set_selection(Selection::Primary, "the primary selection");
         until_owned(&mut copier, Selection::Clipboard, true);
         assert!(copier.clipboard.owns(Selection::Primary));
@@ -1230,7 +1230,7 @@ mod tests {
             pasted,
             [(
                 Selection::Clipboard,
-                Some("Tidepool — ünïcödé ✓ 🌊\r\n\ttabs".to_string())
+                Some("Cargobay — ünïcödé ✓ 🌊\r\n\ttabs".to_string())
             )]
         );
         paster.request_selection(Selection::Primary);
@@ -1434,7 +1434,7 @@ mod tests {
         until_owned(&mut owner, Selection::Clipboard, true);
 
         let atom = |name: &core::ffi::CStr| asker.connection.intern(name);
-        let (clipboard, property) = (atom(c"CLIPBOARD"), atom(c"TIDEPOOL_TEST"));
+        let (clipboard, property) = (atom(c"CLIPBOARD"), atom(c"CARGOBAY_TEST"));
         // Asks for `target` with the asker's connection itself, and returns
         // the property the owner answered in (0 if refused) and its value.
         let mut ask = |target: Atom, into: Atom, sent_property: Atom| {
@@ -1524,7 +1524,7 @@ mod tests {
         let (clipboard, utf8_string, stamp) = (
             atom(c"CLIPBOARD"),
             atom(c"UTF8_STRING"),
-            atom(c"TIDEPOOL_TIMESTAMP"),
+            atom(c"CARGOBAY_TIMESTAMP"),
         );
         // Asked to answer into its own time stamp property, the owner
         // refuses, and the property keeps the type the owner gave it.
@@ -1704,7 +1704,7 @@ mod tests {
         let (clipboard, utf8_string, property) = (
             atom(c"CLIPBOARD"),
             atom(c"UTF8_STRING"),
-            atom(c"TIDEPOOL_TEST"),
+            atom(c"CARGOBAY_TEST"),
         );
         let ask = || {
             asker.connection.convert_selection(
@@ -1843,7 +1843,7 @@ mod tests {
         let (clipboard, utf8_string, property) = (
             atom(c"CLIPBOARD"),
             atom(c"UTF8_STRING"),
-            atom(c"TIDEPOOL_TEST"),
+            atom(c"CARGOBAY_TEST"),
         );
         const REQUESTS: usize = 2_000;
         for _ in 0..REQUESTS {
@@ -1907,7 +1907,7 @@ mod tests {
         owner.set_selection(Selection::Clipboard, "first");
         let clipboard = meddler.connection.intern(c"CLIPBOARD");
         // A server time of the meddler's own.
-        let stamp = meddler.connection.intern(c"TIDEPOOL_TEST_TIME");
+        let stamp = meddler.connection.intern(c"CARGOBAY_TEST_TIME");
         meddler
             .connection
             .touch_property(meddler.window, stamp, xlib::XA_INTEGER);
@@ -2008,7 +2008,7 @@ mod tests {
         let meddler = open_shown("meddler");
         // Hundreds of thousands of changes of a property of the window,
         // each an event it must take, though none is reported.
-        let noise = meddler.connection.intern(c"TIDEPOOL_TEST_NOISE");
+        let noise = meddler.connection.intern(c"CARGOBAY_TEST_NOISE");
         for _ in 0..300_000 {
             meddler
                 .connection
@@ -2055,7 +2055,7 @@ mod tests {
         let mut owner = open_shown("owner");
         let meddler = open_shown("meddler");
         let mut paster = open_shown("paster");
-        let noise = meddler.connection.intern(c"TIDEPOOL_TEST_NOISE");
+        let noise = meddler.connection.intern(c"CARGOBAY_TEST_NOISE");
         for _ in 0..300_000 {
             meddler
                 .connection
@@ -2135,12 +2135,12 @@ mod tests {
             asker.connection.convert_selection(
                 clipboard,
                 utf8_string,
-                atom(&format!("TIDEPOOL_TEST_{index}")),
+                atom(&format!("CARGOBAY_TEST_{index}")),
                 asker.window,
                 xlib::CurrentTime,
             );
         }
-        let primary_into = atom("TIDEPOOL_TEST_PRIMARY");
+        let primary_into = atom("CARGOBAY_TEST_PRIMARY");
         asker.connection.convert_selection(
             xlib::XA_PRIMARY,
             utf8_string,

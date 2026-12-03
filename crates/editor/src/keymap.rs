@@ -17,7 +17,7 @@
 //! keys as they go down (M4.6, ADR-0064, ADR-0006). Specification:
 //! `docs/subsystems/editor.md` → "Commands and keymaps".
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Modes
 //!
@@ -26,7 +26,7 @@
 //! another in the next. A mode's name is ASCII letters and digits starting
 //! with a lowercase letter, at most [`MAX_MODE_BYTES`] bytes
 //! ([`is_mode_name`]), such as `insert`, `normal` or `visualLine`.
-//! Tidepool's default keymap has one mode, `insert`; vim mode adds the
+//! Cargobay's default keymap has one mode, `insert`; vim mode adds the
 //! others from M7.2 (`docs/subsystems/vim-mode.md`).
 //!
 //! # The notation
@@ -142,9 +142,9 @@
 //! [`MAX_MODE_DEPTH`] modes.
 //!
 //! ```
-//! use tidepool_core::input::{InputEvent, Key, Modifiers};
-//! use tidepool_editor::command::Registry;
-//! use tidepool_editor::keymap::{Engine, Keymap, Limits, Resolution};
+//! use cargobay_core::input::{InputEvent, Key, Modifiers};
+//! use cargobay_editor::command::Registry;
+//! use cargobay_editor::keymap::{Engine, Keymap, Limits, Resolution};
 //!
 //! let mut registry = Registry::new();
 //! registry.register("editor.save", "File: Save")?;
@@ -174,7 +174,7 @@
 //! assert_eq!(engine.handle(&key(Key::K, Modifiers::CTRL)), Resolution::Unbound);
 //! engine.handle(&key(Key::Escape, Modifiers::NONE));
 //! assert_eq!(engine.mode(), "normal");
-//! # Ok::<(), tidepool_editor::EditorError>(())
+//! # Ok::<(), cargobay_editor::EditorError>(())
 //! ```
 
 mod engine;
@@ -184,7 +184,7 @@ mod read;
 use std::error::Error;
 use std::fmt;
 
-use tidepool_codec::toml::Table;
+use cargobay_codec::toml::Table;
 
 use crate::command::{Registry, is_segment};
 use crate::error::{EditorError, Shown};
@@ -202,7 +202,7 @@ pub const MAX_MODE_BYTES: usize = 32;
 /// nothing.
 pub const MAX_MODE_DEPTH: usize = 32;
 
-/// The text of `keymaps/default.toml`, Tidepool's default keymap, compiled
+/// The text of `keymaps/default.toml`, Cargobay's default keymap, compiled
 /// in.
 pub const DEFAULT_TOML: &str = include_str!("../../../keymaps/default.toml");
 
@@ -210,13 +210,13 @@ pub const DEFAULT_TOML: &str = include_str!("../../../keymaps/default.toml");
 /// settings file (M3.4), 8 levels, strings of 4 KiB, numbers of 64 bytes,
 /// and 4,096 entries a table, as many as a layer's bindings. A keymap is 2
 /// levels deep at `keymap.<mode>.<keys>`.
-const TOML_LIMITS: tidepool_codec::Limits = tidepool_codec::Limits {
+const TOML_LIMITS: cargobay_codec::Limits = cargobay_codec::Limits {
     max_input_bytes: 1024 * 1024,
     max_depth: 8,
     max_string_bytes: 4096,
     max_number_bytes: 64,
     max_entries: 4096,
-    ..tidepool_codec::Limits::DEFAULT
+    ..cargobay_codec::Limits::DEFAULT
 };
 
 /// The bounds reading a keymap keeps to, so that a hostile or broken file
@@ -232,7 +232,7 @@ pub struct Limits {
     /// What the TOML parser keeps to, for a keymap file's text
     /// ([`Keymap::read`]). A layer given as a table was parsed by its
     /// owner, with its own.
-    pub toml: tidepool_codec::Limits,
+    pub toml: cargobay_codec::Limits,
     /// The most entries one layer reads as bindings, over all its modes,
     /// counting those left out for an error; the entries past it are not
     /// looked at.
@@ -267,7 +267,7 @@ impl Default for Limits {
 /// a lowercase letter, at most [`MAX_MODE_BYTES`] bytes.
 ///
 /// ```
-/// use tidepool_editor::keymap::is_mode_name;
+/// use cargobay_editor::keymap::is_mode_name;
 ///
 /// assert!(is_mode_name("insert") && is_mode_name("visualLine"));
 /// assert!(!is_mode_name("Insert") && !is_mode_name("visual.line"));
@@ -385,7 +385,7 @@ impl Keymap {
         limits: Limits,
     ) -> Result<Self, EditorError> {
         let root =
-            tidepool_codec::toml::parse(text, limits.toml).map_err(EditorError::KeymapSyntax)?;
+            cargobay_codec::toml::parse(text, limits.toml).map_err(EditorError::KeymapSyntax)?;
         read::keymap(&root, user, registry, limits).map_err(EditorError::Keymap)
     }
 
@@ -712,7 +712,7 @@ impl fmt::Display for FileError {
             ),
             Self::UnsupportedVersion(version) => write!(
                 f,
-                "the keymap's `version` is {version}, which is not supported: this Tidepool \
+                "the keymap's `version` is {version}, which is not supported: this Cargobay \
                  reads version {VERSION}"
             ),
             Self::BadStart => f.write_str(

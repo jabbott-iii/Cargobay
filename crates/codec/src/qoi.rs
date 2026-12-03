@@ -13,12 +13,12 @@
 // limitations under the License.
 
 //! QOI, the "Quite OK Image" format (specification 1.0, qoiformat.org):
-//! lossless images, which Tidepool's golden tests keep their reference
+//! lossless images, which Cargobay's golden tests keep their reference
 //! frames in (`cargo xtask golden`, `docs/04-quality.md`).
 //!
-//! Ported from nadir-codec `qoi.rs`. Adapted for Tidepool: the bound on a
+//! Ported from nadir-codec `qoi.rs`. Adapted for Cargobay: the bound on a
 //! side is [`Limits::max_image_dimension`] (Nadir's `max_texture_dimension`),
-//! and the defaults are those of the largest framebuffer `tidepool-gfx`
+//! and the defaults are those of the largest framebuffer `cargobay-gfx`
 //! makes, 16,384 pixels a side and 1 GiB of pixels, not those of a game's
 //! textures; the hand-made vectors are public-API tests in `tests/qoi.rs`,
 //! beside the property tests, and only the tests of private helpers stay
@@ -28,8 +28,8 @@
 //! byte for byte as the reference encoder (`qoi.h`) does.
 //!
 //! ```
-//! use tidepool_codec::Limits;
-//! use tidepool_codec::qoi::{self, Channels, ColorSpace, Header};
+//! use cargobay_codec::Limits;
+//! use cargobay_codec::qoi::{self, Channels, ColorSpace, Header};
 //!
 //! let header = Header {
 //!     width: 2,
@@ -42,7 +42,7 @@
 //! let image = qoi::decode(&file, Limits::DEFAULT)?;
 //! assert_eq!(image.header, header);
 //! assert_eq!(image.pixels, pixels);
-//! # Ok::<(), tidepool_codec::CodecError>(())
+//! # Ok::<(), cargobay_codec::CodecError>(())
 //! ```
 //!
 //! Pixels are always RGBA8, 4 bytes each, rows from the top. The header's

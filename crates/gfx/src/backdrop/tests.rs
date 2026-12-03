@@ -17,8 +17,8 @@
 //! a narrow window, the cache's rebuilds, and the box blur. The drawings'
 //! own geometry and coverage are tested in `drawing/tests.rs`.
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DevicePoint, DeviceRect};
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DevicePoint, DeviceRect};
 
 use super::*;
 use crate::blend::to_bgra as bytes_of;

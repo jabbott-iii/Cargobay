@@ -21,13 +21,13 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use tidepool_core::log;
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::folder::Folder;
-use tidepool_workspace::settings::{
+use cargobay_core::log;
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::folder::Folder;
+use cargobay_workspace::settings::{
     self, Kind, Schema, Scope, Settings, SettingsFile, Source, Value,
 };
-use tidepool_workspace::trust::TrustStore;
+use cargobay_workspace::trust::TrustStore;
 
 /// A fresh scratch folder for one test, removed when it is dropped:
 /// `config/` for the user's settings, `data/` for trust and `work/` for a
@@ -37,7 +37,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let dir =
-            std::env::temp_dir().join(format!("tidepool-settings-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("cargobay-settings-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("config")).expect("make the config folder");
         fs::create_dir_all(dir.join("work")).expect("make the work folder");
@@ -62,7 +62,7 @@ impl Scratch {
 
     fn write_workspace(&self, text: &str) {
         let file = self.folder().settings_file();
-        fs::create_dir_all(file.parent().expect("a file in a folder")).expect("make `.tidepool`");
+        fs::create_dir_all(file.parent().expect("a file in a folder")).expect("make `.cargobay`");
         fs::write(file, text).expect("write the workspace's settings");
     }
 
@@ -321,7 +321,7 @@ fn a_trusted_workspace_s_values_lie_over_the_user_s() {
             .ends_with("`editor.tab_size` is outside its range, 1 to 16; using the user's setting"),
         "{lines:?}"
     );
-    assert!(lines[1].contains(".tidepool/settings.toml"), "{lines:?}");
+    assert!(lines[1].contains(".cargobay/settings.toml"), "{lines:?}");
     // Tables: the workspace's wins, and each layer's is there to merge.
     let keymap = settings.table("keymap").unwrap();
     assert!(keymap.get("insert").unwrap().get("ctrl+q").is_some());
@@ -502,7 +502,7 @@ fn a_workspace_s_linked_settings_file_is_neither_read_nor_written() {
     let test = "a_workspace_s_linked_settings_file_is_neither_read_nor_written";
     let scratch = Scratch::new("linkfile");
     let folder = scratch.folder();
-    fs::create_dir_all(folder.config_dir()).expect("make `.tidepool`");
+    fs::create_dir_all(folder.config_dir()).expect("make `.cargobay`");
     let trusted = scratch.trust(true);
     // A link out of the folder, and one to a file of the project itself.
     let elsewhere = scratch.0.join("elsewhere.toml");
@@ -531,8 +531,8 @@ fn a_workspace_s_linked_settings_file_is_neither_read_nor_written() {
 }
 
 #[test]
-fn a_linked_tidepool_folder_is_neither_read_nor_written() {
-    let test = "a_linked_tidepool_folder_is_neither_read_nor_written";
+fn a_linked_cargobay_folder_is_neither_read_nor_written() {
+    let test = "a_linked_cargobay_folder_is_neither_read_nor_written";
     let scratch = Scratch::new("linkdir");
     let folder = scratch.folder();
     let elsewhere = scratch.0.join("elsewhere");
@@ -559,7 +559,7 @@ fn a_linked_tidepool_folder_is_neither_read_nor_written() {
         fs::read_to_string(elsewhere.join("settings.toml")).unwrap(),
         "[ui]\nside_panel = false\n"
     );
-    // A `.tidepool` that is a file, not a folder, is refused the same way.
+    // A `.cargobay` that is a file, not a folder, is refused the same way.
     fs::remove_file(folder.config_dir()).expect("remove the link");
     fs::write(folder.config_dir(), "").unwrap();
     let file = SettingsFile::workspace(&folder, &trusted).expect("trusted");
@@ -573,14 +573,14 @@ fn a_linked_tidepool_folder_is_neither_read_nor_written() {
 fn a_workspace_s_file_not_from_a_trusted_folder_is_not_used() {
     let text = b"[ui]\nside_panel = false\n";
     let untrusted =
-        SettingsFile::from_bytes(Scope::Workspace, "/w/.tidepool/settings.toml", Some(text));
+        SettingsFile::from_bytes(Scope::Workspace, "/w/.cargobay/settings.toml", Some(text));
     assert!(!untrusted.is_trusted());
     let settings = Settings::resolve(&schema(), None, Some(&untrusted));
     assert_eq!(settings.bool("ui.side_panel"), Some(true));
     assert_eq!(
         lines(&settings),
         [
-            "`/w/.tidepool/settings.toml` is not used, as no trusted folder gave it; none of its settings are used"
+            "`/w/.cargobay/settings.toml` is not used, as no trusted folder gave it; none of its settings are used"
         ]
     );
     let mut untrusted = untrusted;

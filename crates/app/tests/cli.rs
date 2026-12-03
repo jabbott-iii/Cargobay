@@ -22,7 +22,7 @@ use std::process::Command;
 /// Runs the binary with `args`: its exit code, standard output and
 /// standard error.
 fn run(args: &[&str]) -> (Option<i32>, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_tidepool"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cargobay"))
         .args(args)
         .output()
         .expect("the binary under test runs");
@@ -40,15 +40,15 @@ fn an_argument_it_does_not_take_exits_2_with_the_usage() {
     assert_eq!(out, "");
     assert_eq!(
         err,
-        "tidepool: unexpected argument `--tui` (argument 1)\n\
-         usage: tidepool [--print-startup-time]\n"
+        "cargobay: unexpected argument `--tui` (argument 1)\n\
+         usage: cargobay [--print-startup-time]\n"
     );
 
     let (code, out, err) = run(&["--print-startup-time", "notes.md"]);
     assert_eq!(code, Some(2), "{err}");
     assert_eq!(out, "", "nothing is timed when no window opens");
     assert!(
-        err.contains("`notes.md`: Tidepool opens no files yet"),
+        err.contains("`notes.md`: Cargobay opens no files yet"),
         "{err}"
     );
 }

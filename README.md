@@ -1,6 +1,6 @@
-![Tidepool, a zero-dependency IDE: written in Rust, from the OS bindings to the pixels, with no third-party crates and its own UI toolkit, under Apache-2.0](assets/brand/banner.svg)
+![Cargobay, a zero-dependency IDE: written in Rust, from the OS bindings to the pixels, with no third-party crates and its own UI toolkit, under Apache-2.0](assets/brand/banner.svg)
 
-# Tidepool
+# Cargobay
 
 A zero-dependency IDE for software developers, written in Rust. It is to
 have a native GUI in the style of [jabbott.dev](https://jabbott.dev), a
@@ -39,7 +39,7 @@ screen, named commands run by keys through a modal keymap engine,
 from a default keymap and your bindings in `settings.toml`, and the
 editing commands, which move, type, delete, indent, undo, copy and paste
 at many cursors at once, and workspace folders, whose `.gitignore` and
-`.tidepoolignore` files are read as Git reads them, workspace trust,
+`.cargobayignore` files are read as Git reads them, workspace trust,
 untrusted until you trust a folder, layered settings, checked and
 written back with their comments kept, open buffers, loaded and saved on
 worker threads, which ask before a save would split a hard link or change
@@ -47,7 +47,7 @@ a file's owner or group, and take an answer only for the file and the
 question it was given for, the file tree, read a folder at a time, and each
 folder's session in the user data folder, are built;
 and
-`cargo tp` opens a Linux window and runs the event-driven main loop,
+`cargo cb` opens a Linux window and runs the event-driven main loop,
 which waits until something happens and draws only what changed: it shows
 the empty shell over jabbott.dev's backdrop, built off the main thread,
 with its activity bar, side and bottom panels, status bar and command
@@ -61,12 +61,12 @@ what is built and what is planned.
 
 You need [rustup](https://rustup.rs): `rust-toolchain.toml` pins the
 toolchain and its components, and rustup installs them the first time you
-run `cargo` here. Tidepool has no third-party crates, so nothing else is
+run `cargo` here. Cargobay has no third-party crates, so nothing else is
 downloaded.
 
 ```bash
 cargo xtask ci        # the full gate: deps, fmt, clippy, tests, golden, layers, crates, features, unsafe-audit, headers, workflows, ucd, theme
-cargo test -p tidepool-text
+cargo test -p cargobay-text
 ```
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) has the rest: the workflow, every
@@ -93,7 +93,7 @@ command, and what to run for each kind of change.
 | `docs/02-dependency-policy.md` | The build-it-ourselves rule, managed tools, assets, the exception process, the build-vs-buy register |
 | `docs/03-platforms.md` | Linux, macOS and Windows specifics |
 | `docs/04-quality.md` | Testing strategy, own harnesses, `xtask` checks, CI, FFI review checklist |
-| `docs/05-release.md` | Profiles, packaging, signing Tidepool's releases, crash reports |
+| `docs/05-release.md` | Profiles, packaging, signing Cargobay's releases, crash reports |
 | `docs/subsystems/` | One spec per subsystem, including the jabbott.dev theme, vim mode, managed toolchains, mobile and agents |
 | `docs/roadmap.md` | Milestones M0–M15 plus backlog, with checkbox tasks, acceptance criteria and verification commands |
 | `docs/decisions.md` | Architecture decision records (ADRs) |
@@ -110,7 +110,7 @@ command, and what to run for each kind of change.
    font renderer, the UI toolkit, parsers, protocols and the terminal
    emulator are all ours.
 2. **Outside tools are managed, not bundled** (ADR-0002). rust-analyzer,
-   git, the Android SDK and Xcode are installed and driven by Tidepool
+   git, the Android SDK and Xcode are installed and driven by Cargobay
    through their official channels.
 3. **GUI first, then the terminal UI with vim mode** (ADR-0003, ADR-0006).
 4. **One look:** jabbott.dev's design language (ADR-0004).

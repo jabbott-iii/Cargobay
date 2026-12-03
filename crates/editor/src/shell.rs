@@ -16,13 +16,13 @@
 //! (M3.4, ADR-0060). Specification: `docs/subsystems/editor.md` → "Shell
 //! layout".
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! [`Shell::new`] builds it in a `ui` [`Tree`], from the top of the window
 //! down:
 //!
 //! ```text
-//! ┌─ ▣ TIDEPOOL  NO FOLDER ─────────────────────────── title strip ─┐
+//! ┌─ ▣ CARGOBAY  NO FOLDER ─────────────────────────── title strip ─┐
 //! │ ▣ │ EXPLORER       ║                                            │
 //! │ ⌕ │ No folder is   ║           editor area (the backdrop)       │
 //! │ ⑂ │ open.          ║                                            │
@@ -87,17 +87,17 @@ pub mod parts;
 
 use std::time::{Duration, Instant};
 
-use tidepool_core::geom::Size;
-use tidepool_core::input::InputEvent;
-use tidepool_ui::a11y::{Role, Semantics};
-use tidepool_ui::input::{Action, ActionKind};
-use tidepool_ui::layout::{Align, Axis, Insets, Length, Style};
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::{
+use cargobay_core::geom::Size;
+use cargobay_core::input::InputEvent;
+use cargobay_ui::a11y::{Role, Semantics};
+use cargobay_ui::input::{Action, ActionKind};
+use cargobay_ui::layout::{Align, Axis, Insets, Length, Style};
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::{
     self, CARD_TITLE, Control, Kicker, PATH, Palette, ROW_TEXT, Row, SectionTitle, Splitter,
     Status, StatusDot, Tab, TabKind, TabStrip, Tooltip, TooltipCause, TooltipTarget,
 };
-use tidepool_ui::{Node, NodeId, Tree, UiError};
+use cargobay_ui::{Node, NodeId, Tree, UiError};
 
 use crate::command::Registry;
 use crate::keymap::{Engine, Keymap, Resolution};
@@ -188,7 +188,7 @@ impl Default for Panels {
 pub enum Flow {
     /// Go on.
     Continue,
-    /// The user asked to close the window: end Tidepool.
+    /// The user asked to close the window: end Cargobay.
     Quit,
 }
 
@@ -256,7 +256,7 @@ impl Shell {
                     .width(Length::Fill(1.0))
                     .height(Length::Fixed(TITLE_HEIGHT)),
             )
-            .with_semantics(Semantics::new(Role::Heading, "Tidepool"))
+            .with_semantics(Semantics::new(Role::Heading, "Cargobay"))
             .with_widget(TitleStrip::new(NO_FOLDER)),
         )?;
         let middle = tree.insert(root, Node::new(Style::row().fill()))?;
@@ -337,7 +337,7 @@ impl Shell {
         tree.insert(
             editor,
             Node::new(Style::default()).with_widget(Label::new(
-                "Tidepool",
+                "Cargobay",
                 CARD_TITLE,
                 Token::Text,
             )),

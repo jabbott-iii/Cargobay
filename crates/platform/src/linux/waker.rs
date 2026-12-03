@@ -15,10 +15,10 @@
 //! The self-pipe that wakes a window's wait: [`Waker`] writes a byte to it,
 //! and the wait polls its read end with the X connection.
 //!
-//! New in Tidepool; not ported (Nadir's loop does not wait).
+//! New in Cargobay; not ported (Nadir's loop does not wait).
 //!
 //! The pipe comes from `pipe2` with `O_CLOEXEC | O_NONBLOCK`
-//! (`tidepool_sys::linux::libc` says why not `std::io::pipe` or a socket
+//! (`cargobay_sys::linux::libc` says why not `std::io::pipe` or a socket
 //! pair). Both ends live in one [`SelfPipe`], which the window and every
 //! waker share, so the read end is open as long as anything can write: a
 //! write never meets `EPIPE`, and never raises `SIGPIPE`. A wake is one
@@ -31,7 +31,7 @@ use std::io::{self, ErrorKind, Read as _};
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 use std::sync::Arc;
 
-use tidepool_sys::linux::libc::{O_CLOEXEC, O_NONBLOCK, pipe2, write};
+use cargobay_sys::linux::libc::{O_CLOEXEC, O_NONBLOCK, pipe2, write};
 
 use crate::Error;
 

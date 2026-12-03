@@ -15,7 +15,7 @@
 //! Tests of the fuzzer, through [`Target`] and on planted bugs.
 //!
 //! Ported in part from the tests of Nadir's `xtask/src/fuzz/engine.rs`.
-//! Adapted for Tidepool: the targets have seed and crash directories on
+//! Adapted for Cargobay: the targets have seed and crash directories on
 //! disk, and the planted bugs are reached by mutation, since only mutated
 //! inputs are saved.
 //!
@@ -176,7 +176,7 @@ fn a_plain_run_says_reserved_memory_was_not_checked() {
     assert_eq!(skip.code, "not-asked");
     assert!(
         skip.reason.starts_with(
-            "reserved memory is checked only when TIDEPOOL_FUZZ_SECS is set, even to 0"
+            "reserved memory is checked only when CARGOBAY_FUZZ_SECS is set, even to 0"
         ),
         "{}",
         skip.reason
@@ -1493,15 +1493,15 @@ fn the_configuration_comes_from_the_environment() {
     for (pairs, message) in [
         (
             &[(SECS_VAR, "1.5")][..],
-            "TIDEPOOL_FUZZ_SECS must be a whole number of seconds, but it is \"1.5\"",
+            "CARGOBAY_FUZZ_SECS must be a whole number of seconds, but it is \"1.5\"",
         ),
         (
             &[(SEED_VAR, "seed")],
-            "TIDEPOOL_FUZZ_SEED must be a u64, in decimal or as 0x-prefixed hex, but it is \"seed\"",
+            "CARGOBAY_FUZZ_SEED must be a u64, in decimal or as 0x-prefixed hex, but it is \"seed\"",
         ),
         (
             &[(REPLAY_VAR, "yes")],
-            "TIDEPOOL_FUZZ_REPLAY must be `1` or `0`, but it is \"yes\"",
+            "CARGOBAY_FUZZ_REPLAY must be `1` or `0`, but it is \"yes\"",
         ),
     ] {
         let pairs: &'static [(&'static str, &'static str)] = pairs;
@@ -1512,9 +1512,9 @@ fn the_configuration_comes_from_the_environment() {
     assert_eq!(
         (SECS_VAR, SEED_VAR, REPLAY_VAR),
         (
-            "TIDEPOOL_FUZZ_SECS",
-            "TIDEPOOL_FUZZ_SEED",
-            "TIDEPOOL_FUZZ_REPLAY"
+            "CARGOBAY_FUZZ_SECS",
+            "CARGOBAY_FUZZ_SEED",
+            "CARGOBAY_FUZZ_REPLAY"
         )
     );
 }

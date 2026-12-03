@@ -15,8 +15,8 @@
 //! Breadcrumbs (`.breadcrumbs`): a row of path segments as written, with
 //! `teal` separators, the last one the current page.
 
-use tidepool_core::geom::{Point, Size};
-use tidepool_core::input::InputEvent;
+use cargobay_core::geom::{Point, Size};
+use cargobay_core::input::InputEvent;
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{DrawList, PaintContext};
@@ -44,8 +44,8 @@ const SLASH: &str = "/";
 /// is the current page, a label. Separators are not exposed.
 ///
 /// ```
-/// use tidepool_ui::Tree;
-/// use tidepool_ui::widgets::Breadcrumbs;
+/// use cargobay_ui::Tree;
+/// use cargobay_ui::widgets::Breadcrumbs;
 ///
 /// let mut tree = Tree::new();
 /// let crumbs = Breadcrumbs::new("Breadcrumbs", ["crates", "ui", "widgets.rs"]);
@@ -57,7 +57,7 @@ const SLASH: &str = "/";
 ///      label \"widgets.rs\"\n"
 /// );
 /// assert_eq!(tree.children(nav).map(<[_]>::len), Some(5));
-/// # Ok::<(), tidepool_ui::UiError>(())
+/// # Ok::<(), cargobay_ui::UiError>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Breadcrumbs {

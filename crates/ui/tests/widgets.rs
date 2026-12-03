@@ -22,22 +22,22 @@
 
 use std::sync::Arc;
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_text::pos::grapheme;
-use tidepool_ui::draw::{Command, Corners, DrawList, PaintContext};
-use tidepool_ui::input::{Action, ActionKind, Response};
-use tidepool_ui::layout::{Axis, Insets, Length, Style};
-use tidepool_ui::metrics::FixedMetrics;
-use tidepool_ui::theme::{LIMITS, TIDEPOOL_DARK_TOML, Theme, Token};
-use tidepool_ui::widgets::{
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_text::pos::grapheme;
+use cargobay_ui::draw::{Command, Corners, DrawList, PaintContext};
+use cargobay_ui::input::{Action, ActionKind, Response};
+use cargobay_ui::layout::{Axis, Insets, Length, Style};
+use cargobay_ui::metrics::FixedMetrics;
+use cargobay_ui::theme::{CARGOBAY_DARK_TOML, LIMITS, Theme, Token};
+use cargobay_ui::widgets::{
     self, Breadcrumbs, Button, ButtonKind, ButtonSize, Chip, Control, Crumb, DISABLED_OPACITY,
     Eyebrow, Kicker, MAX_INPUT_BYTES, ScrollBar, SectionTitle, Status, StatusDot, TextInput,
 };
-use tidepool_ui::{Node, NodeId, Tree, UiError, Widget};
+use cargobay_ui::{Node, NodeId, Tree, UiError, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const WINDOW: Size = Size::new(400.0, 300.0);
@@ -767,9 +767,9 @@ fn a_haze_of_another_alpha_still_glows_at_about_the_site_s_16_percent() {
     // A `teal-haze` of about 5% (13/255): three coats, 14.5%, where the
     // bundled theme's nine would make 37.6%.
     let from = "teal-haze = { value = \"rgba(92,203,203,0.02)\" }";
-    assert!(TIDEPOOL_DARK_TOML.contains(from));
+    assert!(CARGOBAY_DARK_TOML.contains(from));
     let text =
-        TIDEPOOL_DARK_TOML.replacen(from, "teal-haze = { value = \"rgba(92,203,203,0.05)\" }", 1);
+        CARGOBAY_DARK_TOML.replacen(from, "teal-haze = { value = \"rgba(92,203,203,0.05)\" }", 1);
     let theme = Theme::parse(&text, LIMITS).expect("a theme");
     let coat = theme.color(Token::TealHaze);
     assert_eq!(coat.a, 13);
@@ -1536,7 +1536,7 @@ fn breadcrumbs_link_their_segments_and_rebuild() {
     assert_eq!(
         Breadcrumbs::set_segments(&mut tree, nav, &["docs", "", "x"]),
         Err(UiError::Unnamed {
-            role: tidepool_ui::Role::Link
+            role: cargobay_ui::Role::Link
         })
     );
     assert_eq!(tree.accessibility().to_string(), before);
@@ -1566,7 +1566,7 @@ fn update_changes_a_control_and_its_semantics() {
     assert_eq!(
         unnamed,
         Err(UiError::Unnamed {
-            role: tidepool_ui::Role::Button
+            role: cargobay_ui::Role::Button
         })
     );
     assert_eq!(
@@ -1765,7 +1765,7 @@ fn a_control_made_focusable_without_a_name_keeps_its_node_as_it_was() {
     assert_eq!(
         changed,
         Err(UiError::Unnamed {
-            role: tidepool_ui::Role::Link
+            role: cargobay_ui::Role::Link
         })
     );
     assert_eq!(tree.semantics(crumb).map(|s| s.name.as_str()), Some("src"));
@@ -1777,7 +1777,7 @@ fn breadcrumbs_too_deep_for_the_tree_leave_it_as_it_was() {
     // A row at the deepest level the tree allows has no room for crumbs.
     let mut tree = Tree::new();
     let mut parent = tree.root();
-    for _ in 0..tidepool_ui::tree::MAX_DEPTH - 1 {
+    for _ in 0..cargobay_ui::tree::MAX_DEPTH - 1 {
         parent = tree.insert(parent, Node::default()).expect("a level");
     }
     let count = tree.node_count();
@@ -1798,7 +1798,7 @@ fn breadcrumbs_with_a_blank_link_leave_the_tree_as_it_was() {
     assert_eq!(
         crumbs.insert(&mut tree, root),
         Err(UiError::Unnamed {
-            role: tidepool_ui::Role::Link
+            role: cargobay_ui::Role::Link
         })
     );
     assert_eq!(tree.children(root).map(<[_]>::len), Some(0));
@@ -1827,9 +1827,9 @@ fn the_tree_holds_the_theme_its_widgets_paint_with() {
         .expect("a node");
     tree.frame(WINDOW, &METRICS).expect("the first frame");
     // An equal theme changes nothing; another repaints the whole window.
-    tree.set_theme(Arc::new(Theme::tidepool_dark()));
+    tree.set_theme(Arc::new(Theme::cargobay_dark()));
     assert_eq!(tree.frame(WINDOW, &METRICS), None);
-    let pink = TIDEPOOL_DARK_TOML.replacen(
+    let pink = CARGOBAY_DARK_TOML.replacen(
         "teal = { value = \"#5ccbcb\", ansi = 80 }",
         "teal = { value = \"#ff00ff\", ansi = 201 }",
         1,

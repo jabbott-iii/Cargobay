@@ -15,9 +15,9 @@
 //! The layout pass: natural sizes, then arranging each node's children,
 //! as the [`layout`](super) module's documentation describes.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 
-use tidepool_core::geom::{Point, Rect, Size};
+use cargobay_core::geom::{Point, Rect, Size};
 
 use super::{Align, Axis, Insets, Layout, Length, MAX_EXTENT, Style, length, sane_size};
 use crate::metrics::TextMetrics;
@@ -1039,8 +1039,8 @@ pub(crate) fn intersect(a: Rect, b: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tidepool_core::rng::Pcg32;
-    use tidepool_core::testing::check;
+    use cargobay_core::rng::Pcg32;
+    use cargobay_core::testing::check;
 
     fn inside(rect: Rect, area: Rect) -> bool {
         area.x <= rect.x

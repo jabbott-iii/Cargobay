@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The suites of `tidepool-text`: what roadmap M1.1 and M1.2 measured by
+//! The suites of `cargobay-text`: what roadmap M1.1 and M1.2 measured by
 //! hand (their notes in `docs/roadmap.md`), on inputs built the same way on
 //! every run.
 //!
@@ -43,8 +43,8 @@ use std::fmt::Write as _;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use tidepool_core::Pcg32;
-use tidepool_text::{
+use cargobay_core::Pcg32;
+use cargobay_text::{
     Cursor, Group, History, LineCol, Place, Rope, RopeBuilder, Selection, Step, TextError,
     Transaction, Unit,
 };
@@ -128,7 +128,7 @@ pub const SUITES: &[Suite] = &[
 ];
 
 /// The seed of every draw; each suite has its own stream.
-const SEED: u64 = 0x7469_6465_706f_6f6c; // "tidepool"
+const SEED: u64 = 0x6361_7267_6f62_6179; // "cargobay"
 
 /// The lines of the 400 KB text.
 const LINES: usize = 10_000;

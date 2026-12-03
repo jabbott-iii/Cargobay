@@ -25,16 +25,16 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, ScrollDelta};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_ui::layout::{Axis, Layout, Length, Style};
-use tidepool_ui::metrics::{FixedMetrics, TextMetrics};
-use tidepool_ui::widgets::{
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, ScrollDelta};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_ui::layout::{Axis, Layout, Length, Style};
+use cargobay_ui::metrics::{FixedMetrics, TextMetrics};
+use cargobay_ui::widgets::{
     self, Collection, Control, Row, SPLITTER_THICKNESS, Splitter, Tab, TabKind, TabStrip,
 };
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 
@@ -396,7 +396,7 @@ struct Asked {
 
 fn apply(scene: &mut Scene, size: &mut Size, op: &Op, asked: &mut Asked) -> Result<(), String> {
     let tree = &mut scene.tree;
-    let error = |error: tidepool_ui::UiError| error.to_string();
+    let error = |error: cargobay_ui::UiError| error.to_string();
     match *op {
         Op::Resize(width, height) => *size = Size::new(width, height),
         Op::ListKey(which, pressed) => {

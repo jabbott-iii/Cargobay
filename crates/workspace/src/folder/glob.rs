@@ -15,7 +15,7 @@
 //! A glob of an ignore file's pattern, compiled to a few instructions and
 //! matched by stepping a set of states through the text.
 //!
-//! New in Tidepool (M4.7, ADR-0067). It reads globs as Git's `wildmatch`
+//! New in Cargobay (M4.7, ADR-0067). It reads globs as Git's `wildmatch`
 //! does with `WM_PATHNAME` (Git's `wildmatch.c`), byte by byte, with case
 //! kept:
 //!

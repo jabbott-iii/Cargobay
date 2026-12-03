@@ -16,7 +16,7 @@
 //! "while doing X" context to any error.
 //!
 //! Ported from nadir-core `error.rs` (the command-line variants). Adapted for
-//! Tidepool: color errors carry the byte offset where parsing failed and what
+//! Cargobay: color errors carry the byte offset where parsing failed and what
 //! was expected there, command-line errors carry the argument's position, the
 //! command-line limits have their own variants, and [`ErrorContext`] and
 //! [`WithContext`] are new.
@@ -25,7 +25,7 @@ use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
 
-/// Errors produced by `tidepool-core`.
+/// Errors produced by `cargobay-core`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CoreError {
     /// A color string (see [`Color::parse`](crate::color::Color::parse)) is
@@ -123,7 +123,7 @@ impl Error for CoreError {}
 ///
 /// ```
 /// use std::io;
-/// use tidepool_core::error::ErrorContext;
+/// use cargobay_core::error::ErrorContext;
 ///
 /// let failed: Result<(), io::Error> = Err(io::Error::other("disk full"));
 /// let error = failed.context("saving settings.toml").unwrap_err();

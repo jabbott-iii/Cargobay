@@ -14,7 +14,7 @@
 
 //! [`Number`]: a JSON number, kept as an integer or a finite float.
 //!
-//! New in Tidepool: Nadir's `Value` had `Int(i64)` and `Float(f64)`
+//! New in Cargobay: Nadir's `Value` had `Int(i64)` and `Float(f64)`
 //! variants. The float formatting is ported from nadir-codec
 //! `json/write.rs` (`write_float`).
 

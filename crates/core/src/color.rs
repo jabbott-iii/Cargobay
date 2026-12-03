@@ -16,12 +16,12 @@
 //! and source-over blending, and the color syntax theme files use.
 //!
 //! Ported in part from nadir-core `color.rs` (the `Color` type, constants
-//! and hex digits). Adapted for Tidepool: the parser accepts `rgba(…)` as
+//! and hex digits). Adapted for Cargobay: the parser accepts `rgba(…)` as
 //! well as hex, is length-bounded and reports byte offsets, and blending is
 //! integer source-over on premultiplied colors, as
 //! `docs/subsystems/rendering.md` specifies for `gfx`. Nadir's
 //! linear-light `LinearColor` and its sRGB transfer functions are not
-//! ported: nothing in Tidepool's design calls for them yet.
+//! ported: nothing in Cargobay's design calls for them yet.
 //!
 //! # Syntax
 //!
@@ -83,7 +83,7 @@ impl Color {
     /// `rgba(16, 19, 21, 0.78)`.
     ///
     /// ```
-    /// use tidepool_core::color::Color;
+    /// use cargobay_core::color::Color;
     ///
     /// assert_eq!(Color::parse("#5ccbcb"), Ok(Color::rgb(0x5c, 0xcb, 0xcb)));
     /// assert_eq!(Color::parse("rgba(16,19,21,0.78)"), Ok(Color::rgba(16, 19, 21, 199)));

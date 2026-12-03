@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `cargo xtask ucd [--check]`: the grapheme tables of `tidepool-text` are
+//! `cargo xtask ucd [--check]`: the grapheme tables of `cargobay-text` are
 //! what the Unicode data kept in the repository generates (ADR-0018).
 //!
-//! New in Tidepool; nothing here is ported from Nadir.
+//! New in Cargobay; nothing here is ported from Nadir.
 //!
 //! The inputs are the official Unicode 18.0.0 files in [`DIR`], each pinned
 //! by its SHA-256 in [`PINS`]. Before any of them is read, each directory
@@ -52,7 +52,7 @@ use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 
-use tidepool_core::hash::{sha256, to_hex};
+use cargobay_core::hash::{sha256, to_hex};
 
 use crate::check::Report;
 use crate::error::Error;
@@ -84,7 +84,7 @@ const EMOJI_FILE: &str = "emoji-data.txt";
 const DERIVED_FILE: &str = "DerivedCoreProperties.txt";
 
 /// Each file in [`DIR`] and the SHA-256 of the official file, computed once
-/// from the downloaded bytes with `tidepool_core::hash::sha256` and checked
+/// from the downloaded bytes with `cargobay_core::hash::sha256` and checked
 /// with `sha256sum` (2026-11-24). The three property files come first, in
 /// the order the generated file lists them; the conformance test (read only
 /// by tests) and the license are pinned too, so that they cannot change

@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The suites of `tidepool-editor`: the editor view's scrolling budget,
+//! The suites of `cargobay-editor`: the editor view's scrolling budget,
 //! 60 fps through a 10,000-line Rust file at 1080p (`docs/00-overview.md`),
 //! on which roadmap M4.1 (the editor view) is accepted, and what ADR-0063
 //! (the view lays out only the lines it shows) asks the suite to measure.
@@ -28,14 +28,14 @@
 //!   says there is more to draw.
 //! - `editor/scroll/10k_lines_1080p_wrap`: the same with soft wrap on,
 //!   over `wrapping_source`'s 10,000 lines, about a fifth of which wrap.
-//!   They are `source`'s, but for 1,930 (19.3%) made 250 to 600 bytes of
-//!   prose: 322 doc comments, 467 line comments, and 1,141 `let`s of a
-//!   string literal, 426 bytes on average (532 of 250 to 349 bytes, 544
-//!   of 350 to 449, 605 of 450 to 549, and 249 of 550 to 600). A row at
+//!   They are `source`'s, but for 1,965 (19.65%) made 250 to 600 bytes of
+//!   prose: 312 doc comments, 497 line comments, and 1,156 `let`s of a
+//!   string literal, 428 bytes on average (499 of 250 to 349 bytes, 603
+//!   of 350 to 449, 602 of 450 to 549, and 261 of 550 to 600). A row at
 //!   1080p holds 219 columns, so, counting each character as JetBrains
-//!   Mono's 8.4-unit advance, 1,005 of them wrap to two rows and 925 to
-//!   three. The file is 1,168,501 bytes; a line is 116.9 bytes on
-//!   average, its median 54 and its 90th percentile 422.
+//!   Mono's 8.4-unit advance, 1,018 of them wrap to two rows and 947 to
+//!   three. The file is 1,183,671 bytes; a line is 118.4 bytes on
+//!   average, its median 54 and its 90th percentile 428.
 //! - `editor/layout/long_line_10kb`: the notch that brings a line of
 //!   exactly [`MAX_LINE_BYTES`] (10,000 bytes, so not cut) on screen, the
 //!   first time it is laid out: the same steps as a scroll, from a new
@@ -74,20 +74,20 @@
 
 use std::cell::{Cell, RefCell};
 
-use tidepool_core::Pcg32;
-use tidepool_core::geom::{DeviceSize, Point, Rect, Scale, Size};
-use tidepool_core::input::{InputEvent, Modifiers, ScrollDelta};
-use tidepool_editor::view::{EDITOR_TEXT, EditorView, MAX_LINE_BYTES, WHEEL_ROWS};
-use tidepool_font::bundled;
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::{FontMetrics, Painter};
-use tidepool_text::Rope;
-use tidepool_ui::Tree;
-use tidepool_ui::draw::Command;
-use tidepool_ui::layout::Axis;
-use tidepool_ui::metrics::TextMetrics;
-use tidepool_ui::theme::Token;
-use tidepool_ui::widgets::ScrollBar;
+use cargobay_core::Pcg32;
+use cargobay_core::geom::{DeviceSize, Point, Rect, Scale, Size};
+use cargobay_core::input::{InputEvent, Modifiers, ScrollDelta};
+use cargobay_editor::view::{EDITOR_TEXT, EditorView, MAX_LINE_BYTES, WHEEL_ROWS};
+use cargobay_font::bundled;
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::{FontMetrics, Painter};
+use cargobay_text::Rope;
+use cargobay_ui::Tree;
+use cargobay_ui::draw::Command;
+use cargobay_ui::layout::Axis;
+use cargobay_ui::metrics::TextMetrics;
+use cargobay_ui::theme::Token;
+use cargobay_ui::widgets::ScrollBar;
 
 use crate::{BenchError, Bencher, Suite};
 
@@ -199,8 +199,8 @@ pub const SUITES: &[Suite] = &[
     },
 ];
 
-/// The seed of the generated file, as the text suites' ("tidepool").
-const SEED: u64 = 0x7469_6465_706f_6f6c;
+/// The seed of the generated file, as the text suites' ("cargobay").
+const SEED: u64 = 0x6361_7267_6f62_6179;
 
 /// The lines of the generated file.
 const LINES: usize = 10_000;
@@ -310,12 +310,12 @@ fn statement(rng: &mut Pcg32, indent: usize, target: usize) -> String {
 /// - `    Some(scale)` and the closing brace.
 ///
 /// The last function is cut where the file reaches its length. For
-/// 10,000 lines that is 457,754 bytes in 655 functions: 655 blank lines,
-/// 982 lines of doc comment, 1,540 line comments, 3,854 `let`s, 502
-/// `if`s and 1,157 closing braces, 1,590 lines indented 8 spaces. A line
-/// is 44.8 bytes on average, its median 44, its 90th percentile 81, and
-/// the longest 99; 1,812 lines are under 10 bytes (blank, or a brace),
-/// and 2,659 are 70 or more. The module's tests pin the count, size,
+/// 10,000 lines that is 456,794 bytes in 653 functions: 652 blank lines,
+/// 984 lines of doc comment, 1,528 line comments, 3,806 `let`s, 537
+/// `if`s and 1,188 closing braces, 1,628 lines indented 8 spaces. A line
+/// is 44.7 bytes on average, its median 44, its 90th percentile 81, and
+/// the longest 99; 1,840 lines are under 10 bytes (blank, or a brace),
+/// and 2,660 are 70 or more. The module's tests pin the count, size,
 /// blank lines, and longest.
 fn source(lines: usize) -> String {
     generate(lines, None)
@@ -955,7 +955,7 @@ mod tests {
         // baseline measure another file, fails here.
         assert_eq!(
             describe(&text),
-            "10000 lines, 457754 bytes, 655 blank, longest 99"
+            "10000 lines, 456794 bytes, 652 blank, longest 99"
         );
         // Indented code: most lines start with spaces.
         let indented = text
@@ -980,9 +980,9 @@ mod tests {
         // Pinned, as the other file is.
         assert_eq!(
             describe(&text),
-            "10000 lines, 1168501 bytes, 655 blank, longest 600"
+            "10000 lines, 1183671 bytes, 652 blank, longest 599"
         );
-        assert_eq!(long, 1_930, "about one line in five made long");
+        assert_eq!(long, 1_965, "about one line in five made long");
     }
 
     #[test]

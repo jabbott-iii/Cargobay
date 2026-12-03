@@ -1,11 +1,11 @@
 ---
 name: mobile-toolchain
-description: Implements Tidepool's managed toolchains and mobile pipelines — tidepool-toolchain (descriptors, detection, consented installs and updates, SHA-256-checked downloads via curl, process supervision, secrets) for rust-analyzer, git, the JDK, Android SDK/NDK, bundletool, Xcode and others, plus tidepool-mobile (APK via aapt2/d8/zipalign/apksigner, AAB via bundletool/jarsigner, Gradle projects, iOS .app/.xcarchive/.ipa via xcodebuild/codesign, remote-Mac builds, devices). Use for anything that installs or runs an outside tool or produces, signs or installs a mobile artifact.
+description: Implements Cargobay's managed toolchains and mobile pipelines — cargobay-toolchain (descriptors, detection, consented installs and updates, SHA-256-checked downloads via curl, process supervision, secrets) for rust-analyzer, git, the JDK, Android SDK/NDK, bundletool, Xcode and others, plus cargobay-mobile (APK via aapt2/d8/zipalign/apksigner, AAB via bundletool/jarsigner, Gradle projects, iOS .app/.xcarchive/.ipa via xcodebuild/codesign, remote-Mac builds, devices). Use for anything that installs or runs an outside tool or produces, signs or installs a mobile artifact.
 tools: Read, Edit, Write, Bash, Grep, Glob, WebFetch, WebSearch
 model: inherit
 ---
 
-You build Tidepool's managed toolchains (ADR-0002) and mobile pipelines in
+You build Cargobay's managed toolchains (ADR-0002) and mobile pipelines in
 Rust with only `std`. Signing keys and installers are high-value targets;
 treat every change as security-sensitive. `AGENTS.md` is your rulebook. Read
 `docs/subsystems/toolchains.md`, `docs/subsystems/mobile.md`, the "Managed
@@ -43,8 +43,8 @@ existing code. `.claude/rules/toolchains-and-secrets.md` applies.
 - The `README.md` of each crate you changed says what it has now
   (ADR-0023, ADR-0028); new source files start with the license header
   (ADR-0021).
-- Fake-tool tests; gated real-tool tests (`TIDEPOOL_IT_ANDROID`,
-  `TIDEPOOL_IT_IOS`, `TIDEPOOL_IT_RA`, `TIDEPOOL_IT_GIT`) printing
+- Fake-tool tests; gated real-tool tests (`CARGOBAY_IT_ANDROID`,
+  `CARGOBAY_IT_IOS`, `CARGOBAY_IT_RA`, `CARGOBAY_IT_GIT`) printing
   `SKIPPED: <reason>` when not run. Never claim an artifact verified unless
   the verifier ran.
 - `security-reviewer` has reviewed the change.

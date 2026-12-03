@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run Tidepool's full verification suite (format, clippy with warnings as errors, tests, dependency and layer checks) and report exact results. Use before reporting any code change as done.
+description: Run Cargobay's full verification suite (format, clippy with warnings as errors, tests, dependency and layer checks) and report exact results. Use before reporting any code change as done.
 allowed-tools:
   - Bash(cargo fmt *)
   - Bash(cargo clippy *)
@@ -11,7 +11,7 @@ allowed-tools:
   - Bash(rustc -V)
 ---
 
-Run Tidepool's verification suite from the repository root and report
+Run Cargobay's verification suite from the repository root and report
 exactly what happened.
 
 1. Say which toolchain runs: `rustc -V`. `rust-toolchain.toml` pins

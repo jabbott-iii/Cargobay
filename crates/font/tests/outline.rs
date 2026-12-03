@@ -16,8 +16,8 @@
 //! area in each pixel is known, a disc against its area, the subpixel
 //! shift, and every error.
 
-use tidepool_font::outline::{self, Bitmap, ErrorKind, Outline, OutlinePoint};
-use tidepool_font::{FontError, Limits};
+use cargobay_font::outline::{self, Bitmap, ErrorKind, Outline, OutlinePoint};
+use cargobay_font::{FontError, Limits};
 
 fn on(x: f32, y: f32) -> OutlinePoint {
     OutlinePoint {

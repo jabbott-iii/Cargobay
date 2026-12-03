@@ -31,25 +31,25 @@
 //!   property test of random ranges), the pointer, the empty line, caps,
 //!   and over a modal dialog.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_ui::a11y::Role;
-use tidepool_ui::draw::Command;
-use tidepool_ui::input::{Action, ActionKind, Response};
-use tidepool_ui::layout::{Align, Style};
-use tidepool_ui::metrics::{FixedMetrics, TextMetrics};
-use tidepool_ui::overlay::{Anchor, OverlayKind, Side};
-use tidepool_ui::theme::{Theme, Token};
-use tidepool_ui::widgets::{
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_ui::a11y::Role;
+use cargobay_ui::draw::Command;
+use cargobay_ui::input::{Action, ActionKind, Response};
+use cargobay_ui::layout::{Align, Style};
+use cargobay_ui::metrics::{FixedMetrics, TextMetrics};
+use cargobay_ui::overlay::{Anchor, OverlayKind, Side};
+use cargobay_ui::theme::{Theme, Token};
+use cargobay_ui::widgets::{
     self, Button, ButtonKind, Control, MAX_CELL_BYTES, MAX_MATCHES, MAX_TOAST_LINES, MAX_TOASTS,
     MAX_TOOLTIP_LINES, Modal, PALETTE_ROWS, PALETTE_WIDTH, Palette, ROW_HEIGHT, Row, TOAST_GAP,
     TOAST_MARGIN, TOAST_WIDTH, TOOLTIP_GAP, TOOLTIP_MAX_WIDTH, TextInput, Toast, ToastKind,
     Tooltip, TooltipCause, TooltipTarget,
 };
-use tidepool_ui::{Node, NodeId, Tree, UiError};
+use cargobay_ui::{Node, NodeId, Tree, UiError};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const WINDOW: Size = Size::new(800.0, 600.0);
@@ -1548,16 +1548,16 @@ impl Bolder {
 }
 
 impl TextMetrics for Bolder {
-    fn line(&self, style: &tidepool_ui::metrics::TextStyle) -> tidepool_ui::metrics::LineMetrics {
+    fn line(&self, style: &cargobay_ui::metrics::TextStyle) -> cargobay_ui::metrics::LineMetrics {
         METRICS.line(style)
     }
 
-    fn width(&self, text: &str, style: &tidepool_ui::metrics::TextStyle) -> f32 {
+    fn width(&self, text: &str, style: &cargobay_ui::metrics::TextStyle) -> f32 {
         if text.contains('ж') {
             self.calls.set(self.calls.get() + 1);
             self.bytes.set(self.bytes.get() + text.len());
         }
-        let advance = if style.weight == tidepool_ui::metrics::Weight::Bold {
+        let advance = if style.weight == cargobay_ui::metrics::Weight::Bold {
             10.0
         } else {
             7.0
@@ -1578,7 +1578,7 @@ fn matched_characters_are_saira_bold_and_the_text_runs_at_their_widths() {
     )
     .expect("items");
     let frame = tree.frame(WINDOW, &metrics).expect("a frame");
-    let runs: Vec<(String, f32, tidepool_ui::metrics::Weight)> = frame
+    let runs: Vec<(String, f32, cargobay_ui::metrics::Weight)> = frame
         .list
         .commands()
         .iter()
@@ -1596,11 +1596,11 @@ fn matched_characters_are_saira_bold_and_the_text_runs_at_their_widths() {
         .collect();
     let names: Vec<&str> = runs.iter().map(|run| run.0.as_str()).collect();
     assert_eq!(names, ["src/", "main", ".rs"]);
-    assert_eq!(runs[1].2, tidepool_ui::metrics::Weight::Bold);
-    assert_eq!(runs[0].2, tidepool_ui::metrics::Weight::Regular);
+    assert_eq!(runs[1].2, cargobay_ui::metrics::Weight::Bold);
+    assert_eq!(runs[0].2, cargobay_ui::metrics::Weight::Regular);
     assert_eq!(
         widgets::MATCH_TEXT,
-        widgets::ROW_TEXT.weight(tidepool_ui::metrics::Weight::Bold)
+        widgets::ROW_TEXT.weight(cargobay_ui::metrics::Weight::Bold)
     );
     // `src/` at 7 a character, `main` at the bold 10.
     assert_eq!(runs[1].1 - runs[0].1, 4.0 * 7.0);
@@ -2160,11 +2160,11 @@ fn a_toast_with_a_4_kib_action_label_paints_nothing_outside_it() {
 /// Paints an `amber` rect far wider than its bounds.
 struct Spill;
 
-impl tidepool_ui::Widget for Spill {
+impl cargobay_ui::Widget for Spill {
     fn paint(
         &self,
-        cx: &tidepool_ui::draw::PaintContext<'_>,
-        list: &mut tidepool_ui::draw::DrawList,
+        cx: &cargobay_ui::draw::PaintContext<'_>,
+        list: &mut cargobay_ui::draw::DrawList,
     ) {
         let bounds = cx.bounds();
         list.rect(
@@ -2299,7 +2299,7 @@ fn a_tooltip_lets_the_pointer_through_only_where_its_node_shows() {
         .insert(
             scroller,
             Node::new(Style::default().fixed(150.0, 500.0))
-                .with_semantics(tidepool_ui::a11y::Semantics::new(Role::Button, "Outline"))
+                .with_semantics(cargobay_ui::a11y::Semantics::new(Role::Button, "Outline"))
                 .focusable(),
         )
         .expect("a node");

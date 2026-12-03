@@ -15,7 +15,7 @@
 //! JSON (RFC 8259) and, as an option, JSONC: JSON with `//` and `/* */`
 //! comments and a trailing comma after the last entry of an array or object.
 //!
-//! Ported from nadir-codec `json.rs`. Adapted for Tidepool: strict RFC 8259
+//! Ported from nadir-codec `json.rs`. Adapted for Cargobay: strict RFC 8259
 //! is the default and JSONC is a [`Dialect`] the caller picks (Nadir always
 //! accepted JSONC); numbers are a [`Number`] that keeps `u64`, `i64` and
 //! `f64` apart and can never be NaN or infinite; repeated keys are kept
@@ -27,23 +27,23 @@
 //! back as strict JSON.
 //!
 //! ```
-//! use tidepool_codec::Limits;
-//! use tidepool_codec::json::{self, Dialect, Value};
+//! use cargobay_codec::Limits;
+//! use cargobay_codec::json::{self, Dialect, Value};
 //!
 //! let text = r#"{
 //!     // Editor settings.
-//!     "theme": "tidepool-dark",
+//!     "theme": "cargobay-dark",
 //!     "rulers": [80, 100,],
 //! }"#;
 //! let value = json::parse(text, Dialect::Jsonc, Limits::DEFAULT)?;
-//! assert_eq!(value.get("theme").and_then(Value::as_str), Some("tidepool-dark"));
+//! assert_eq!(value.get("theme").and_then(Value::as_str), Some("cargobay-dark"));
 //! assert_eq!(
 //!     json::to_string_compact(&value),
-//!     r#"{"theme":"tidepool-dark","rulers":[80,100]}"#
+//!     r#"{"theme":"cargobay-dark","rulers":[80,100]}"#
 //! );
 //! // The same text is not strict JSON.
 //! assert!(json::parse(text, Dialect::Json, Limits::DEFAULT).is_err());
-//! # Ok::<(), tidepool_codec::CodecError>(())
+//! # Ok::<(), cargobay_codec::CodecError>(())
 //! ```
 //!
 //! # What is accepted
@@ -248,7 +248,7 @@ impl Value {
     ///
     /// If the object has the key more than once, the last member wins, as
     /// in JavaScript's `JSON.parse` and most JSON libraries, so that
-    /// Tidepool reads the same value from a document as other programs do.
+    /// Cargobay reads the same value from a document as other programs do.
     /// Use [`Value::as_object`] to see every member. Keys are compared
     /// exactly (case-sensitive, no Unicode normalization). The search is
     /// linear.
@@ -445,7 +445,7 @@ mod tests {
 
     fn sample() -> Value {
         Value::Object(vec![
-            ("name".to_string(), Value::from("tidepool-codec")),
+            ("name".to_string(), Value::from("cargobay-codec")),
             ("crates".to_string(), Value::from(26i64)),
             (
                 "ratio".to_string(),
@@ -465,7 +465,7 @@ mod tests {
         let value = sample();
         assert_eq!(
             value.get("name").and_then(Value::as_str),
-            Some("tidepool-codec")
+            Some("cargobay-codec")
         );
         assert_eq!(value.get("crates").and_then(Value::as_i64), Some(26));
         assert_eq!(value.get("crates").and_then(Value::as_u64), Some(26));

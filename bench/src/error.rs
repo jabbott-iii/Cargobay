@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The error type of `tidepool-bench`.
+//! The error type of `cargobay-bench`.
 
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-use tidepool_font::FontError;
-use tidepool_text::TextError;
+use cargobay_font::FontError;
+use cargobay_text::TextError;
 
 /// Why a run, or one suite, could not do its job. Every one of them ends a
 /// run with exit status 1 (ADR-0035); a suite that got slower is not an

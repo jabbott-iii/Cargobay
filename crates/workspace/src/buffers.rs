@@ -15,14 +15,14 @@
 //! Open buffers: the text of each open file, its undo history, and its
 //! loads and saves, which run on workers (M4.11, ADR-0068, ADR-0069).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Buffers
 //!
 //! A [`Buffer`] is one open file: its text, a [`Rope`], and the [`History`]
 //! every edit goes through (ADR-0020). [`Buffers`] holds them, each under
 //! a [`BufferId`] that is never used again, and finds one by its file's
-//! canonical path ([`tidepool_core::path::canonicalize`]), so that a file
+//! canonical path ([`cargobay_core::path::canonicalize`]), so that a file
 //! opened through two spellings, or through a symbolic link and its
 //! target, is one buffer.
 //!
@@ -72,7 +72,7 @@
 //! group than the old one has. So a save in [`SaveMode::Check`], the
 //! default, looks before it renames (ADR-0069):
 //!
-//! 1. [`tidepool_text::file::prepare`] writes and syncs the temporary file.
+//! 1. [`cargobay_text::file::prepare`] writes and syncs the temporary file.
 //! 2. `platform::file::metadata` reads the file the save replaces (after
 //!    its symbolic links) and the temporary file: the file's link count,
 //!    owner and group, and the owner and group the file system really gave
@@ -110,7 +110,7 @@
 //!   given to another buffer's save is
 //!   [`WorkspaceError::AnswerToAnotherBuffer`].
 //! - **"Write in place" writes only into the file asked about.**
-//!   [`tidepool_text::file::write_in_place_if`] gives the file it opened to
+//!   [`cargobay_text::file::write_in_place_if`] gives the file it opened to
 //!   a check, which compares its identity (`platform::file::FileId`: device,
 //!   inode number and birth time) with the question's before a byte is
 //!   written. If the path now reaches another file, or none, the save runs
@@ -147,15 +147,15 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use tidepool_core::path;
-use tidepool_platform::file::{self as platform_file, FileId, Metadata};
-use tidepool_text::file::{self as text_file, InPlace, LineEndings, Loaded};
-use tidepool_text::{Checkpoint, FileStep, Format, History, LineBreak, Rope, TextError};
+use cargobay_core::path;
+use cargobay_platform::file::{self as platform_file, FileId, Metadata};
+use cargobay_text::file::{self as text_file, InPlace, LineEndings, Loaded};
+use cargobay_text::{Checkpoint, FileStep, Format, History, LineBreak, Rope, TextError};
 
 use crate::WorkspaceError;
 
-pub use tidepool_platform::file::Owner;
-pub use tidepool_text::file::LARGE_FILE_BYTES;
+pub use cargobay_platform::file::Owner;
+pub use cargobay_text::file::LARGE_FILE_BYTES;
 
 /// The id that stands for an unknown one: what Linux shows inside a user
 /// namespace for a user or group it does not map (the default of
@@ -229,9 +229,9 @@ pub enum SaveMode {
     NewFile(Answer),
     /// The answer "write in place" ([`SaveQuestion::write_in_place`]):
     /// writing over the file without a rename
-    /// ([`tidepool_text::file::write_in_place_if`]), which keeps the file's
+    /// ([`cargobay_text::file::write_in_place_if`]), which keeps the file's
     /// links, owner, group, permissions, access list and extended
-    /// attributes, but leaves it part-written if Tidepool or the machine
+    /// attributes, but leaves it part-written if Cargobay or the machine
     /// stops during the write. It writes only into the file the question
     /// asked about; if the path reaches another file, or none, the save
     /// runs as [`SaveMode::Check`] instead.
@@ -272,10 +272,10 @@ enum Look {
 
 impl Look {
     /// What `platform` answered.
-    fn of(found: Result<Metadata, tidepool_platform::Error>) -> Self {
+    fn of(found: Result<Metadata, cargobay_platform::Error>) -> Self {
         match found {
             Ok(metadata) => Self::Read(metadata),
-            Err(tidepool_platform::Error::Unsupported { .. }) => Self::Unsupported,
+            Err(cargobay_platform::Error::Unsupported { .. }) => Self::Unsupported,
             Err(_) => Self::Failed,
         }
     }
@@ -746,7 +746,7 @@ impl LoadJob {
     }
 
     /// Canonicalizes the path and loads the file
-    /// ([`tidepool_text::file::load`]). It blocks on the file system, so
+    /// ([`cargobay_text::file::load`]). It blocks on the file system, so
     /// run it on a worker, never on the main thread.
     pub fn run(self) -> LoadDone {
         let result = path::canonicalize(&self.path)
@@ -1377,9 +1377,9 @@ mod tests {
             .id;
         let buffer = buffers.get_mut(id).expect("open");
         let (text, history) = buffer.edit().expect("editable");
-        let selection = tidepool_text::Selection::caret(text.len());
-        let transaction = tidepool_text::Transaction::change_each(text, &selection, |cursor| {
-            Some((cursor.head..cursor.head, "!", tidepool_text::Place::End))
+        let selection = cargobay_text::Selection::caret(text.len());
+        let transaction = cargobay_text::Transaction::change_each(text, &selection, |cursor| {
+            Some((cursor.head..cursor.head, "!", cargobay_text::Place::End))
         })
         .expect("a transaction");
         history
@@ -1388,7 +1388,7 @@ mod tests {
                 transaction,
                 &selection,
                 std::time::Instant::now(),
-                tidepool_text::Group::New,
+                cargobay_text::Group::New,
             )
             .expect("commit");
         id
@@ -1610,7 +1610,7 @@ mod tests {
                 .duration_since(std::time::UNIX_EPOCH)
                 .expect("the clock is after 1970");
             let dir = std::env::temp_dir().join(format!(
-                "tidepool-buffers-{name}-{}-{}",
+                "cargobay-buffers-{name}-{}-{}",
                 std::process::id(),
                 since.as_nanos()
             ));

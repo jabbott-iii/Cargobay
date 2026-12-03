@@ -35,7 +35,7 @@ so they can fill them in.
   supported
 - **Check commands:** `cargo xtask ci`, the gate, which runs `deps`, `cargo fmt --check`, clippy
   with `-D warnings`, `cargo test`, `golden`, `layers`, `crates`, `features`, `unsafe-audit`,
-  `headers`, `workflows`, `ucd --check`, and `theme`; on Linux, `TIDEPOOL_IT_X11=1 xvfb-run -a cargo
+  `headers`, `workflows`, `ucd --check`, and `theme`; on Linux, `CARGOBAY_IT_X11=1 xvfb-run -a cargo
   xtask ci`, as CI runs it, so that the window tests run too (ADR-0041); and the `Verify` commands
   of the roadmap task
 - **Lint configuration:** `[workspace.lints.rust]` and `[workspace.lints.clippy]` in the root
@@ -43,8 +43,8 @@ so they can fill them in.
   checks it), and `clippy.toml`
 - **Dependency policy:** `dependencies.md` in this folder, with `docs/02-dependency-policy.md` and
   `AGENTS.md` rule 1
-- **Unsafe policy:** only in `tidepool-sys`, which holds every raw OS declaration, and
-  `tidepool-platform`, which wraps them in safe APIs (`AGENTS.md` rule 4, `unsafe-and-ffi.md` in
+- **Unsafe policy:** only in `cargobay-sys`, which holds every raw OS declaration, and
+  `cargobay-platform`, which wraps them in safe APIs (`AGENTS.md` rule 4, `unsafe-and-ffi.md` in
   this folder, `/add-ffi-binding`); every other crate denies `unsafe_code`, and its doc tests forbid
   it (ADR-0036); `cargo xtask unsafe-audit` checks, and the `security-reviewer` subagent reviews
   every change to the two crates
@@ -56,9 +56,9 @@ so they can fill them in.
 - **Errors:** one error enum per crate, implementing `Display` and `std::error::Error`; no
   `unwrap()` in library code, and `expect("why")` only for real invariants ("Conventions" in
   `AGENTS.md`)
-- **Logging:** the `tidepool_core::log` macros, with command lines logged through the redacting
+- **Logging:** the `cargobay_core::log` macros, with command lines logged through the redacting
   helper; `print!` and `eprint!` are denied in library crates (clippy's `print_stdout` and
-  `print_stderr`), so only the `tidepool` binary and `xtask` print, from their entry points; no
+  `print_stderr`), so only the `cargobay` binary and `xtask` print, from their entry points; no
   secret reaches a log (`AGENTS.md` rule 7)
 - **Languages:** English only
 - **Concurrency:** plain `std` threads, with no async runtime (ADR-0012): the main thread never
@@ -76,7 +76,7 @@ so they can fill them in.
   references in `tests/golden/` (`cargo xtask golden`); fuzz targets in each crate's
   `tests/fuzz.rs`, with seeds in `fuzz/corpus/<target>/`, saved crashes in `fuzz/crashes/<target>/`,
   and a row in `cargo xtask fuzz-smoke`'s table (ADR-0027); benchmarks in `bench/`; and tests of
-  real tools, gated by `TIDEPOOL_IT_*` variables, which print `SKIPPED: <reason>` without them
+  real tools, gated by `CARGOBAY_IT_*` variables, which print `SKIPPED: <reason>` without them
 
 ## Working as a pair
 

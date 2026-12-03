@@ -26,6 +26,10 @@ How to use this file:
 - The roadmap was re-planned on 2026-11-02 from the state of the code
   (ADR-0024): larger tasks were split, missing work was added as tasks, and
   questions that finished tasks left open became `Decide first` lines.
+- The project was renamed from Tidepool to Cargobay on 2026-12-02
+  (ADR-0075). Ticked tasks keep the names they were written with, such as
+  `tidepool-core`, `cargo tp` and TAP; ADR-0075's table maps each to its
+  new name.
 
 ---
 
@@ -587,13 +591,13 @@ enforced by tooling from day one.
       who may use `core`, `codec` and `tidepool-testkit`, the CLI errors'
       wording, and two docs rules, all fixed.
 
-- [ ] **M0.14 — site: the demo page at jabbott.dev/Tidepool/; `cargo xtask site` and `features`**
+- [ ] **M0.14 — site: the demo page at jabbott.dev/Cargobay/; `cargo xtask site` and `features`**
   - Depends: M0.4, M0.7, M0.8, M0.9, M0.11, M1.3, M1.4, M1.7
   - Decide first (ADR-0030):
     - what the page's main panel shows while nothing draws;
     - how the features are listed, and kept true as tasks are ticked;
     - when the page is published, and how, in place of the README that
-      Pages serves at `/Tidepool/` today;
+      Pages serves at `/Cargobay/` today;
     - how the page learns the commit's date and subject while `xtask`
       starts only `cargo`;
     - accept ADR-0030, which is `Proposed`.
@@ -605,12 +609,12 @@ enforced by tooling from day one.
       and ticking it adds it to that feature's `ticked` in the same change.
     - The examples `crates/codec/examples/formats.rs` and
       `crates/text/examples/editing.rs`, each on fixed inputs.
-    - `site/index.html`, `site/tidepool.css`, `site/tidepool.js` and
+    - `site/index.html`, `site/cargobay.css`, `site/cargobay.js` and
       `site/llms.txt`, in jabbott.dev's markup, loading that site's
       stylesheet and script.
     - `cargo xtask site [--out DIR]`, ported from Nadir's
       `xtask/src/site.rs` and `site/page.rs`, with the
-      `TIDEPOOL_SITE_*` variables and the reading of `.git` for a local
+      `CARGOBAY_SITE_*` variables and the reading of `.git` for a local
       build.
     - `cargo xtask headers` checks `.html`, `.css` and `.js` files.
     - `.github/workflows/pages.yml`, and its row in `WORKFLOWS`
@@ -619,15 +623,15 @@ enforced by tooling from day one.
     - The docs that name `xtask`'s commands, its children, the workflows
       and the header's file types: `AGENTS.md`, `CONTRIBUTING.md`,
       `README.md`, `SECURITY.md`, `.claude/rules/ci-workflows.md` and
-      `docs-and-roadmap.md`, the READMEs of `xtask`, `tidepool-codec` and
-      `tidepool-text`, and `diagrams/`.
+      `docs-and-roadmap.md`, the READMEs of `xtask`, `cargobay-codec` and
+      `cargobay-text`, and `diagrams/`.
   - Accept:
     - `cargo xtask site` builds the page into `target/site`, running no
       program but cargo and making no network calls. It fails, writing
       nothing, when the features, a gate step or an example fail, and it
       refuses an `--out` directory that is not new, empty or marked by an
       earlier run.
-    - With the three `TIDEPOOL_SITE_*` variables, the page names the
+    - With the three `CARGOBAY_SITE_*` variables, the page names the
       commit, its date and its subject; with none, it names HEAD's hash
       read from `.git` and says it is a local build; with one or two, or a
       value that is not valid, `site` fails naming the variable.
@@ -640,7 +644,7 @@ enforced by tooling from day one.
       runs its code.
     - The built page passes a look in a browser at desktop and phone
       widths, with jabbott.dev's stylesheet loaded (human).
-    - The page is published at <https://jabbott.dev/Tidepool/> once the
+    - The page is published at <https://jabbott.dev/Cargobay/> once the
       user has switched the Pages source (below).
   - Verify: `cargo xtask ci`; `cargo xtask site`
   - Note (2026-11-08): ADR-0030 answers the `Decide first` questions with
@@ -665,7 +669,7 @@ enforced by tooling from day one.
     375 × 812: no horizontal scroll at phone width, the tabs and the
     feature filters work, and the diagrams' text fits their boxes.
   - ⏳ needs the user: switch Settings → Pages → Source to GitHub Actions,
-    push, and see the page at <https://jabbott.dev/Tidepool/>.
+    push, and see the page at <https://jabbott.dev/Cargobay/>.
 
 - [x] **M0.15 — unsafe-audit: doc tests forbid `unsafe_code`**
   - Depends: M0.3, M0.13
@@ -728,7 +732,7 @@ enforced by tooling from day one.
 **Exit criteria (M0):** `cargo xtask ci` is green locally and on all three
 CI runners, with `headers`, `workflows`, `crates` and `features` among its
 steps. `Cargo.lock` contains zero third-party packages. CodeQL has run on
-`main` with pinned actions. The demo page at <https://jabbott.dev/Tidepool/>
+`main` with pinned actions. The demo page at <https://jabbott.dev/Cargobay/>
 is published from `main`.
 
 ---
@@ -1285,8 +1289,8 @@ our own rasterizer.
 - [ ] **M2.9 — ci: the window tests run under Xvfb on Linux**
   - Depends: M2.2, M0.4, M0.11
   - Decide first: whether `ci.yml`'s gate step runs `cargo xtask ci` under
-    `xvfb-run -a` with `TIDEPOOL_IT_X11=1` on Linux, or a separate
-    Linux-only step runs `cargo test -p tidepool-platform` that way after
+    `xvfb-run -a` with `CARGOBAY_IT_X11=1` on Linux, or a separate
+    Linux-only step runs `cargo test -p cargobay-platform` that way after
     the gate; and whether `pages.yml`'s build does the same, so that the
     demo page counts the window tests. M2.2 left CI unchanged (ADR-0039).
   - Do: the change in `.github/workflows/ci.yml`, and in `pages.yml` if
@@ -1307,12 +1311,12 @@ our own rasterizer.
     parse the changed workflows (state how)
   - Note (2026-11-16): ADR-0041 answers the `Decide first` line with the
     options the user chose that day, each the recommended one: the gate
-    step runs `TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci` on Linux and
+    step runs `CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci` on Linux and
     `cargo xtask ci` elsewhere; `pages.yml` is unchanged.
   - Note (2026-11-17): M2.6 adds `gui`'s window test,
     `crates/gui/tests/window.rs`, which every system builds: the Linux
     job runs it with `platform`'s, and the macOS and Windows jobs print
-    `SKIPPED:` for it, since nothing sets `TIDEPOOL_IT_X11` there.
+    `SKIPPED:` for it, since nothing sets `CARGOBAY_IT_X11` there.
   - Note (2026-11-20): every Linux run since then failed `gui`'s window
     test with `cannot connect to the X server at unix:99`, and `cargo
     test` stopped there before `platform`'s ran; the six runs before
@@ -1787,7 +1791,7 @@ our own rasterizer.
     `diagrams/` parse and render with Mermaid 11.4.1, which rejected a
     planted broken one.
 
-**Exit criteria (M2):** `cargo tp` opens a Linux window with crisp Saira and
+**Exit criteria (M2):** `cargo cb` opens a Linux window with crisp Saira and
 JetBrains Mono text over the jabbott.dev backdrop.
 
 ---
@@ -2465,14 +2469,14 @@ JetBrains Mono text over the jabbott.dev backdrop.
     so the loop lays the tree out with metrics whose `TextMetrics::scale`
     is the window's, as `gui::FontMetrics`'s is.
 
-**Exit criteria (M3):** the empty Tidepool shell, side by side with
+**Exit criteria (M3):** the empty Cargobay shell, side by side with
 jabbott.dev, reads as the same design (human review).
 
 ---
 
-## M4 — Editing Tidepool with Tidepool
+## M4 — Editing Cargobay with Cargobay
 
-**Goal:** dogfooding starts. Tidepool edits its own source on Linux.
+**Goal:** dogfooding starts. Cargobay edits its own source on Linux.
 
 - [x] **M4.1 — editor: editor view**
   - Depends: M3.4, M1.3, M1.9
@@ -2954,7 +2958,7 @@ jabbott.dev, reads as the same design (human review).
 - [ ] **M4.13 — editor: explorer, open editors, tabs, splits, the trust prompt and the save's question**
   - Depends: M4.11, M4.7, M4.2
   - Do: per ADR-0070, ADR-0068 and `docs/subsystems/editor.md`:
-    - in `tidepool-editor`, the explorer over `workspace::files`, every
+    - in `cargobay-editor`, the explorer over `workspace::files`, every
       entry shown and ignored ones dimmed, in every folder, folders
       collapsed until opened; the open editors list; editors over
       `workspace::buffers`, a large or non-text file's shown read-only;
@@ -2967,7 +2971,7 @@ jabbott.dev, reads as the same design (human review).
       it, refuses `/`, the home folder and a folder that contains it, and
       warns, then allows, as ADR-0070 says; and the save's question as a
       modal dialog with its three answers (ADR-0068);
-    - in `tidepool-workspace`, `trust`'s check of a folder from the
+    - in `cargobay-workspace`, `trust`'s check of a folder from the
       metadata of it and every folder above it, and the store refusing
       to grant `/`, the home folder or a folder that contains it, a grant
       of one in `trust.toml` trusting nothing, with a warning;
@@ -2984,7 +2988,7 @@ jabbott.dev, reads as the same design (human review).
     names, and says that subfolders are trusted too; each of the save
     question's answers is reported to the owner; the golden scenes
     compare.
-  - Verify: `cargo test -p tidepool-editor -p tidepool-workspace`;
+  - Verify: `cargo test -p cargobay-editor -p cargobay-workspace`;
     `cargo xtask golden`
 
 - [ ] **M4.3 — app: folders, trust, settings, the clipboard and sessions in the window**
@@ -2998,12 +3002,12 @@ jabbott.dev, reads as the same design (human review).
       review);
     - whether the explorer shows the files that ignore files hide, in
       every folder or only in an untrusted one, so that `build.rs`,
-      `.cargo/config.toml` and `.tidepool/settings.toml` cannot be
+      `.cargo/config.toml` and `.cargobay/settings.toml` cannot be
       hidden from a user deciding whether to trust it (M4.7's review);
     - what shape splits take (side by side only, or both ways) and how
       many editor groups there may be.
-  - Do: per ADR-0070: in `tidepool-gui`, the window's clipboard and a
-    waker that worker threads can call; in the binary, `tidepool
+  - Do: per ADR-0070: in `cargobay-gui`, the window's clipboard and a
+    waker that worker threads can call; in the binary, `cargobay
     [FOLDER]` opening one folder, with its `TrustStore` loaded from
     `trust.toml`, the trust prompt (M4.13) shown for an untrusted one,
     the editor's settings (soft wrap, ADR-0063; Tab's spaces, ADR-0065),
@@ -3016,8 +3020,8 @@ jabbott.dev, reads as the same design (human review).
     untrusted state is the default; session restores; a large file opens
     read-only; the save warning shows before a save that would split a
     hard link or change the owner or group.
-  - Verify: `cargo test -p tidepool-gui -p tidepool`;
-    `TIDEPOOL_IT_X11=1 xvfb-run -a cargo test -p tidepool-gui -p tidepool`;
+  - Verify: `cargo test -p cargobay-gui -p cargobay`;
+    `CARGOBAY_IT_X11=1 xvfb-run -a cargo test -p cargobay-gui -p cargobay`;
     `cargo xtask golden`
   - Note (2026-11-23): M4.7 leaves this task (ADR-0067): opening a folder
     in the binary, whose title strip says `NO FOLDER` until then, with
@@ -3031,7 +3035,7 @@ jabbott.dev, reads as the same design (human review).
     may write (a grant is a path, so it outlives its folder and trusts
     what is later made there); to show the files an untrusted folder's
     ignore files hide, at least `build.rs`, `.cargo/config.toml` and
-    `.tidepool/settings.toml`, so that they cannot be hidden from a user
+    `.cargobay/settings.toml`, so that they cannot be hidden from a user
     deciding whether to trust it; and to resolve the settings again when
     trust changes, since a `SettingsFile` read before a revoke stays
     usable.
@@ -3076,12 +3080,12 @@ jabbott.dev, reads as the same design (human review).
   - Decide first: Unicode general categories and scripts for the classes
     extend ADR-0018 (more of the official UCD files, and generated tables),
     which needs the user's approval to download, as ADR-0018 did.
-  - Do: `tidepool-regex` per `docs/subsystems/text-and-formats.md`: parser,
+  - Do: `cargobay-regex` per `docs/subsystems/text-and-formats.md`: parser,
     NFA, Pike VM, Unicode classes, simple case folding, literal-prefix
     acceleration; a fuzz target for compiling patterns.
   - Accept: regex conformance table; pathological patterns finish in linear
     time.
-  - Verify: `cargo test -p tidepool-regex`;
+  - Verify: `cargo test -p cargobay-regex`;
     `cargo xtask fuzz-smoke --target regex --secs 60`
 
 - [ ] **M4.4 — search: find and replace, project search, file finder**
@@ -3091,7 +3095,7 @@ jabbott.dev, reads as the same design (human review).
     `files`.
   - Accept: project search budget met; results for an older buffer version
     are dropped.
-  - Verify: `cargo test -p tidepool-workspace -p tidepool-editor`;
+  - Verify: `cargo test -p cargobay-workspace -p cargobay-editor`;
     `cargo xtask bench search`
 
 - [ ] **M4.5 — platform: file watching (Linux)**
@@ -3099,9 +3103,9 @@ jabbott.dev, reads as the same design (human review).
   - Do: inotify watcher with debounce and polling fallback.
   - Accept: external edits reload or prompt correctly; watcher limits
     produce the fix-it message.
-  - Verify: `cargo test -p tidepool-platform -p tidepool-workspace`
+  - Verify: `cargo test -p cargobay-platform -p cargobay-workspace`
   - Note (2026-11-23): reloading the settings when `settings.toml` or a
-    folder's `.tidepool/settings.toml` changes, so that a binding takes
+    folder's `.cargobay/settings.toml` changes, so that a binding takes
     effect without a restart (ADR-0064), waits for this task's watcher
     (ADR-0067).
 
@@ -3113,21 +3117,21 @@ jabbott.dev, reads as the same design (human review).
     recovery offered on the next start.
   - Accept: an injected panic writes a report holding no registered secret,
     and the unsaved buffers come back after a restart.
-  - Verify: `cargo test -p tidepool`
+  - Verify: `cargo test -p cargobay`
 
-**Exit criteria (M4):** the owner uses Tidepool for a day of edits to
-Tidepool, and every bug found is filed.
+**Exit criteria (M4):** the owner uses Cargobay for a day of edits to
+Cargobay, and every bug found is filed.
 
 ---
 
 ## M5 — Managed toolchains and the terminal
 
-**Goal:** Tidepool installs and drives rust-analyzer and git (ADR-0002).
+**Goal:** Cargobay installs and drives rust-analyzer and git (ADR-0002).
 
 - [ ] **M5.1 — toolchain: descriptors, detection, registry**
   - Depends: M1.7, M1.8
-  - Decide first: the dependency matrix lets no crate but `tidepool-bench`
-    use `tidepool-testkit`, yet the test plan has the tests of `toolchain`,
+  - Decide first: the dependency matrix lets no crate but `cargobay-bench`
+    use `cargobay-testkit`, yet the test plan has the tests of `toolchain`,
     `vcs`, `mobile`, `rpc` and `lang` use its fakes and transcripts
     (`docs/04-quality.md` → `layers`). Decide those edges before the first
     fake tool.
@@ -3135,7 +3139,7 @@ Tidepool, and every bug found is filed.
     rustup, the Rust toolchain, rust-analyzer, git and curl;
     `cargo xtask tools`.
   - Accept: fake tools cover found, missing, outdated and broken states.
-  - Verify: `cargo test -p tidepool-toolchain`; `cargo xtask tools`
+  - Verify: `cargo test -p cargobay-toolchain`; `cargo xtask tools`
 
 - [ ] **M5.7 — platform: processes (Linux)**
   - Note (2026-12-02, the user's choice, ADR-0074): `unsafe` only where
@@ -3151,14 +3155,14 @@ Tidepool, and every bug found is filed.
     `/add-ffi-binding`.
   - Accept: a child's own children die with its tree; no zombie is left
     after drop; no file descriptor leaks into a child (tests).
-  - Verify: `cargo test -p tidepool-platform`; `cargo xtask unsafe-audit`
+  - Verify: `cargo test -p cargobay-platform`; `cargo xtask unsafe-audit`
 
 - [ ] **M5.2 — toolchain: processes, sessions and secrets**
   - Depends: M5.1, M5.7
   - Do: `process`, `sessions`, `secret` per `docs/subsystems/toolchains.md`.
   - Accept: timeouts, cancellation and kill-tree work; no secret appears in
     argv, `Debug` or logs (test).
-  - Verify: `cargo test -p tidepool-toolchain`
+  - Verify: `cargo test -p cargobay-toolchain`
 
 - [ ] **M5.3 — toolchain: downloads and install plans**
   - Depends: M5.2, M0.2
@@ -3166,7 +3170,7 @@ Tidepool, and every bug found is filed.
     `install` plans with consent; licenses shown.
   - Accept: a checksum mismatch deletes the file and runs nothing; plans
     list every step before anything runs.
-  - Verify: `cargo test -p tidepool-toolchain`
+  - Verify: `cargo test -p cargobay-toolchain`
 
 - [ ] **M5.8 — term: VT parser and grid**
   - Depends: M0.2, M1.6
@@ -3177,41 +3181,41 @@ Tidepool, and every bug found is filed.
     table lives: both `term` and `tui` may use `core` and `platform`, and
     `core` is where pure data such as this fits.
   - Do: the VT parser and grid of `docs/subsystems/toolchains.md` →
-    `tidepool-term`: controls, CSI, SGR with truecolor, the OSC and DEC
+    `cargobay-term`: controls, CSI, SGR with truecolor, the OSC and DEC
     private modes listed, wide characters, scrollback, reflow, selection
     and search.
   - Accept: conformance against recorded byte streams from real programs;
     the parser is a fuzz target.
-  - Verify: `cargo test -p tidepool-term`;
+  - Verify: `cargo test -p cargobay-term`;
     `cargo xtask fuzz-smoke --target vt --secs 60`
 
 - [ ] **M5.9 — platform: PTY (Linux)**
   - Note (2026-12-02, the user's choice, ADR-0074): the child starts
     through `std::process::Command`, with one `unsafe` `pre_exec` closure
     for `setsid` and `ioctl(TIOCSCTTY)`, in place of a `fork` and an
-    `execve` of Tidepool's own; `CommandExt::setsid` is still unstable in
+    `execve` of Cargobay's own; `CommandExt::setsid` is still unstable in
     Rust 1.100.
   - Depends: M5.7
   - Do: `platform::pty` per `docs/03-platforms.md` → Linux.
   - Accept: the PTY tests of `docs/subsystems/sys-and-platform.md`: spawn
     through the `Pty` API, check output, exit status and resize.
-  - Verify: `cargo test -p tidepool-platform`; `cargo xtask unsafe-audit`
+  - Verify: `cargo test -p cargobay-platform`; `cargo xtask unsafe-audit`
 
 - [ ] **M5.4 — editor: integrated terminal (Linux)**
   - Depends: M5.8, M5.9, M3.4
-  - Do: the terminal panel, on `tidepool-term` and `platform::pty`.
+  - Do: the terminal panel, on `cargobay-term` and `platform::pty`.
   - Accept: `vim -u NONE`, `less`, `htop` and `git add -p` run correctly in
     scripted snapshot tests.
-  - Verify: `cargo test -p tidepool-term -p tidepool-editor`;
+  - Verify: `cargo test -p cargobay-term -p cargobay-editor`;
     `cargo xtask golden`
 
 - [ ] **M5.5 — Rust toolchain and rust-analyzer installs; git**
   - Depends: M5.3, M5.4
   - Do: install/update flows for rustup, the toolchain and rust-analyzer;
     git detection and the package-manager plan run in the terminal.
-  - Accept: on a clean Linux user account, Tidepool installs
+  - Accept: on a clean Linux user account, Cargobay installs
     rust-analyzer with consent and detects git (gated real-tool test).
-  - Verify: `TIDEPOOL_IT_RA=1 cargo test -p tidepool-toolchain`
+  - Verify: `CARGOBAY_IT_RA=1 cargo test -p cargobay-toolchain`
 
 - [ ] **M5.6 — editor: Toolchains panel and first-run checklist**
   - Depends: M5.5
@@ -3220,14 +3224,14 @@ Tidepool, and every bug found is filed.
   - Verify: `cargo xtask golden`
 
 **Exit criteria (M5):** a new user gets from a clean account to a working
-Rust setup inside Tidepool without leaving it, and no install ran without a
+Rust setup inside Cargobay without leaving it, and no install ran without a
 confirmation.
 
 ---
 
 ## M6 — Rust and Markdown first-class
 
-**Goal:** Tidepool is a good Rust and Markdown editor (ADR-0005).
+**Goal:** Cargobay is a good Rust and Markdown editor (ADR-0005).
 
 - [ ] **M6.1 — rpc: JSON-RPC transport and LSP client; testkit fake server**
   - Depends: M1.4, M1.6, M5.1
@@ -3235,7 +3239,7 @@ confirmation.
     decided.
   - Accept: transcript tests including cancellation, crash and malformed
     messages; framing is a fuzz target.
-  - Verify: `cargo test -p tidepool-rpc -p tidepool-testkit`
+  - Verify: `cargo test -p cargobay-rpc -p cargobay-testkit`
 
 - [ ] **M6.2 — syntax: Rust, Markdown and TOML highlighters; language packs; highlighting in the editor**
   - Depends: M1.1, M1.7, M4.1
@@ -3244,7 +3248,7 @@ confirmation.
     buffers above 1 MB, with versioned results.
   - Accept: golden token streams; incremental equals full re-lex
     (property); goldens of highlighted Rust and Markdown.
-  - Verify: `cargo test -p tidepool-syntax`; `cargo xtask golden`
+  - Verify: `cargo test -p cargobay-syntax`; `cargo xtask golden`
 
 - [ ] **M6.7 — lang: rust-analyzer sessions and diagnostics**
   - Depends: M6.1, M5.5, M4.3
@@ -3254,13 +3258,13 @@ confirmation.
     ADR-0014; `rust-toolchain.toml` respected); diagnostics in the gutter.
     Positions follow ADR-0019: the offset between CR and LF moves before it
     is sent, and positions are mapped where rust-analyzer's lines differ
-    from Tidepool's (a lone CR).
+    from Cargobay's (a lone CR).
   - Accept: fake-server suite for lifecycle, sync, cancellation, crash and
     malformed messages, with non-ASCII lines (combining marks, emoji, CJK)
-    in UTF-8 and UTF-16; real rust-analyzer on Tidepool's workspace reports
+    in UTF-8 and UTF-16; real rust-analyzer on Cargobay's workspace reports
     diagnostics (gated).
-  - Verify: `cargo test -p tidepool-lang`;
-    `TIDEPOOL_IT_RA=1 cargo test -p tidepool-lang`
+  - Verify: `cargo test -p cargobay-lang`;
+    `CARGOBAY_IT_RA=1 cargo test -p cargobay-lang`
 
 - [ ] **M6.8 — lang: navigation and hover**
   - Depends: M6.7
@@ -3268,25 +3272,25 @@ confirmation.
     references, hover, signature help, document and workspace symbols and
     inlay hints, with their popups and lists in the editor.
   - Accept: fake-server suite; real rust-analyzer resolves a known
-    definition in Tidepool's workspace (gated).
-  - Verify: `cargo test -p tidepool-lang -p tidepool-editor`;
-    `TIDEPOOL_IT_RA=1 cargo test -p tidepool-lang`
+    definition in Cargobay's workspace (gated).
+  - Verify: `cargo test -p cargobay-lang -p cargobay-editor`;
+    `CARGOBAY_IT_RA=1 cargo test -p cargobay-lang`
 
 - [ ] **M6.3 — lang: completion, rename, formatting, code actions, semantic tokens, folding**
   - Depends: M6.8
   - Do: the rest of the `features` table in `docs/subsystems/languages.md`;
     the completion popup; a rename or code action applies as one undo step.
   - Accept: fake-server suite; every feature in the `lang` table works with
-    real rust-analyzer on Tidepool's workspace (gated).
-  - Verify: `cargo test -p tidepool-lang -p tidepool-editor`;
-    `TIDEPOOL_IT_RA=1 cargo test -p tidepool-lang`
+    real rust-analyzer on Cargobay's workspace (gated).
+  - Verify: `cargo test -p cargobay-lang -p cargobay-editor`;
+    `CARGOBAY_IT_RA=1 cargo test -p cargobay-lang`
 
 - [ ] **M6.4 — lang: cargo tasks, problems panel, test discovery**
   - Depends: M6.7
   - Do: `lang::cargo`, Problems panel.
   - Accept: a build error appears with the right range, including on
     non-ASCII lines and after a lone CR.
-  - Verify: `cargo test -p tidepool-lang`
+  - Verify: `cargo test -p cargobay-lang`
 
 - [ ] **M6.5 — markdown: CommonMark + GFM parser**
   - Depends: M0.2, M1.6
@@ -3295,7 +3299,7 @@ confirmation.
     verified; `docs/02-dependency-policy.md` → Assets).
   - Do: per the spec; a fuzz target.
   - Accept: all core spec examples pass; GFM extension pass rate recorded.
-  - Verify: `cargo test -p tidepool-markdown`
+  - Verify: `cargo test -p cargobay-markdown`
 
 - [ ] **M6.6 — editor: Markdown preview, outline, link checks**
   - Depends: M6.5, M6.2
@@ -3303,16 +3307,16 @@ confirmation.
     diagnostics.
   - Accept: preview goldens match the spec's prose styles; broken links are
     reported.
-  - Verify: `cargo xtask golden`; `cargo test -p tidepool-lang`
+  - Verify: `cargo xtask golden`; `cargo test -p cargobay-lang`
 
-**Exit criteria (M6):** the owner does Tidepool's Rust and docs work in
-Tidepool with rust-analyzer and the preview.
+**Exit criteria (M6):** the owner does Cargobay's Rust and docs work in
+Cargobay with rust-analyzer and the preview.
 
 ---
 
 ## M7 — Terminal UI and vim mode
 
-**Goal:** `tidepool --tui` with vim-style modal editing (ADR-0003,
+**Goal:** `cargobay --tui` with vim-style modal editing (ADR-0003,
 ADR-0006).
 
 - [ ] **M7.1 — platform: terminal guard; tui: renderer and input decoder**
@@ -3320,68 +3324,68 @@ ADR-0006).
   - Do: per `docs/subsystems/frontends.md`, with M5.8's display widths.
   - Accept: TUI snapshots of the shell; decoder tables for xterm, kitty,
     tmux and the Linux console; terminal restored after an injected panic.
-  - Verify: `cargo test -p tidepool-tui -p tidepool-platform`
+  - Verify: `cargo test -p cargobay-tui -p cargobay-platform`
 
 - [ ] **M7.2 — vim mode: grammar, motions, operators, text objects**
   - Depends: M4.2
   - Do: modes, command grammar, the Motions, Operators, Text objects and
     Actions rows of `docs/subsystems/vim-mode.md`.
   - Accept: conformance fixtures for each command in those rows.
-  - Verify: `cargo test -p tidepool-editor vim`
+  - Verify: `cargo test -p cargobay-editor vim`
 
 - [ ] **M7.3 — vim mode: visual modes, registers, marks, macros, dot-repeat**
   - Depends: M7.2
   - Do: the remaining rows except Ex commands. Vim's marks follow lines
-    where Tidepool's positions follow bytes; if the conformance fixtures
+    where Cargobay's positions follow bytes; if the conformance fixtures
     need Vim's rules, revisit ADR-0020 first.
   - Accept: conformance fixtures; the undo property test.
-  - Verify: `cargo test -p tidepool-editor vim`
+  - Verify: `cargo test -p cargobay-editor vim`
 
 - [ ] **M7.4 — vim mode: search, ex commands, IDE bindings, settings**
   - Depends: M7.3, M4.4, M6.8
   - Do: `/ ? n N * #`, the listed ex commands, `gd gr K [d ]d`, leader
     mappings, `editor.keymap`, first-TUI-launch prompt.
-  - Accept: conformance fixtures; with `TIDEPOOL_IT_VIM=1`, the checker
+  - Accept: conformance fixtures; with `CARGOBAY_IT_VIM=1`, the checker
     agrees with `vim -u NONE -N` on the suite.
-  - Verify: `cargo test -p tidepool-editor vim`;
-    `TIDEPOOL_IT_VIM=1 cargo test -p tidepool-editor vim`
+  - Verify: `cargo test -p cargobay-editor vim`;
+    `CARGOBAY_IT_VIM=1 cargo test -p cargobay-editor vim`
 
 - [ ] **M7.5 — TUI end to end**
   - Depends: M7.1, M7.4
-  - Do: run `tidepool --tui` inside a PTY in a test: open, edit in vim mode,
+  - Do: run `cargobay --tui` inside a PTY in a test: open, edit in vim mode,
     save, quit; OSC 52 clipboard; cursor shapes.
   - Accept: the scripted session's final file and snapshots match.
-  - Verify: `cargo test -p tidepool --test tui_session`
+  - Verify: `cargo test -p cargobay --test tui_session`
 
-**Exit criteria (M7):** the owner can work in Tidepool over SSH in vim mode.
+**Exit criteria (M7):** the owner can work in Cargobay over SSH in vim mode.
 
 ---
 
 ## M8 — Git
 
-**Goal:** everyday git without leaving Tidepool.
+**Goal:** everyday git without leaving Cargobay.
 
 - [ ] **M8.1 — vcs: status, diff hunks, gutter**
   - Depends: M5.2, M1.6
   - Do: porcelain v2 and diff parsing; gutter markers; fuzz targets.
   - Accept: fixture repos produce the expected states.
-  - Verify: `cargo test -p tidepool-vcs`;
-    `TIDEPOOL_IT_GIT=1 cargo test -p tidepool-vcs`
+  - Verify: `cargo test -p cargobay-vcs`;
+    `CARGOBAY_IT_GIT=1 cargo test -p cargobay-vcs`
 
 - [ ] **M8.2 — editor: source control panel**
   - Depends: M8.1, M4.3
   - Do: changes list, stage/unstage files and hunks, commit (message on
     stdin), branch switch, stash; all on explicit user action.
   - Accept: actions on fixture repos produce the expected `git` results.
-  - Verify: `TIDEPOOL_IT_GIT=1 cargo test -p tidepool-editor scm`
+  - Verify: `CARGOBAY_IT_GIT=1 cargo test -p cargobay-editor scm`
 
 - [ ] **M8.3 — editor: diff view, blame, history**
   - Depends: M8.1, M4.3
   - Do: side-by-side and inline diff; blame gutter; file history.
   - Accept: goldens; blame on a fixture matches `git blame`.
-  - Verify: `cargo xtask golden`; `TIDEPOOL_IT_GIT=1 cargo test -p tidepool-vcs`
+  - Verify: `cargo xtask golden`; `CARGOBAY_IT_GIT=1 cargo test -p cargobay-vcs`
 
-**Exit criteria (M8):** a week of Tidepool's own commits made from Tidepool's
+**Exit criteria (M8):** a week of Cargobay's own commits made from Cargobay's
 git panel.
 
 ---
@@ -3390,7 +3394,7 @@ git panel.
 
 **Goal:** language agents and offline prediction (ADR-0009).
 
-- [ ] **M9.1 — TAP spec review**
+- [ ] **M9.1 — CAP spec review**
   - Depends: M6.1
   - Do: review `docs/subsystems/agents.md` with the user; accept ADR-0009.
   - Accept: the user accepts the spec (recorded in the ADR).
@@ -3401,9 +3405,9 @@ git panel.
   - Decide first (`docs/04-quality.md` → `deps` calls both provisional):
     whether the reference agents may use root crates such as `core`, which
     `cargo xtask deps` refuses today; and whether `agents/` needs members
-    beyond the three agents, such as shared TAP code or the conformance
+    beyond the three agents, such as shared CAP code or the conformance
     suite.
-  - Do: create the `agents/` workspace and `tp-agent-mock`; TAP suite.
+  - Do: create the `agents/` workspace and `cb-agent-mock`; CAP suite.
   - Accept: the suite passes against the mock; `cargo xtask deps` covers
     `agents/`.
   - Verify: `cargo test --manifest-path agents/Cargo.toml`;
@@ -3411,17 +3415,17 @@ git panel.
 
 - [ ] **M9.3 — agent: host, consent, context assembly**
   - Depends: M9.2, M5.2, M4.3
-  - Do: `manifest`, `host`, `tap`, `context`, `consent`.
+  - Do: `manifest`, `host`, `cap`, `context`, `consent`.
   - Accept: deny-list tests; untrusted workspaces send only the focused
     buffer with consent; crash/restart test.
-  - Verify: `cargo test -p tidepool-agent`
+  - Verify: `cargo test -p cargobay-agent`
 
 - [ ] **M9.4 — agent: predictive engine; editor: completion merge and ghost text**
   - Depends: M9.3, M6.3
   - Do: `predict`, `merge`; popup and ghost text.
   - Accept: the responsiveness suite with a 2 s mock agent stays within
     budget; stale results never show.
-  - Verify: `cargo test -p tidepool-agent -p tidepool-editor`;
+  - Verify: `cargo test -p cargobay-agent -p cargobay-editor`;
     `cargo xtask bench latency`
 
 - [ ] **M9.5 — editor: chat panel and edit proposals**
@@ -3429,11 +3433,11 @@ git panel.
   - Do: chat with streaming; proposals as diffs; accept applies one undo
     step.
   - Accept: goldens; proposal accept/reject tests.
-  - Verify: `cargo test -p tidepool-editor agent`; `cargo xtask golden`
+  - Verify: `cargo test -p cargobay-editor agent`; `cargo xtask golden`
 
 - [ ] **M9.6 — agents/: local and Claude reference agents**
   - Depends: M9.2
-  - Do: `tp-agent-local` (loopback only) and `tp-agent-claude` (curl, key
+  - Do: `cb-agent-local` (loopback only) and `cb-agent-claude` (curl, key
     via `--config -`), per the spec; check the current Anthropic API docs.
   - Accept: unit tests with recorded responses; no key in argv or logs;
     live test opt-in only.
@@ -3455,8 +3459,8 @@ local prediction still works.
     the user; re-check Android's current docs (including which AAPT2 to
     use) and record findings in task notes.
   - Accept: fake-tool tests; gated real install on Linux.
-  - Verify: `cargo test -p tidepool-toolchain`;
-    `TIDEPOOL_IT_ANDROID=1 cargo test -p tidepool-toolchain android`
+  - Verify: `cargo test -p cargobay-toolchain`;
+    `CARGOBAY_IT_ANDROID=1 cargo test -p cargobay-toolchain android`
 
 - [ ] **M10.7 — codec: inflate, deflate and PNG**
   - Note (2026-12-02, the user's choice, ADR-0074): `inflate` and `png`
@@ -3466,25 +3470,25 @@ local prediction still works.
   - Depends: M1.4, M1.6
   - Do:
     - `nadir-codec` at an exact version, with its `png` feature, in
-      `tidepool-codec`'s manifest alone, after reading that version for
+      `cargobay-codec`'s manifest alone, after reading that version for
       `unsafe` and dependencies; it and `nadir-core` listed in
       `docs/02-dependency-policy.md` and in `xtask/deps-allowlist.txt` as
       `name version ADR-0074`.
-    - `inflate` and `png` over it, with Tidepool's `Limits`, errors and
+    - `inflate` and `png` over it, with Cargobay's `Limits`, errors and
       image type, and `deflate` written here, per
       `docs/subsystems/text-and-formats.md`; a fuzz target for each
       decoder.
   - Accept: hand-made inflate vectors (stored, fixed and dynamic blocks,
     back-references at the window edge); PNG decodes every color type and
     depth; deflate output inflates back to its input.
-  - Verify: `cargo test -p tidepool-codec`; `cargo xtask fuzz-smoke --secs 60`
+  - Verify: `cargo test -p cargobay-codec`; `cargo xtask fuzz-smoke --secs 60`
 
 - [ ] **M10.2 — codec: ZIP and XML; mobile: artifact inspector**
   - Depends: M10.7
   - Do: `zip`, `xml`; `mobile::inspect`.
   - Accept: archives from Android tools read correctly; traversal rejected;
     fuzz targets.
-  - Verify: `cargo test -p tidepool-codec -p tidepool-mobile`;
+  - Verify: `cargo test -p cargobay-codec -p cargobay-mobile`;
     `cargo xtask fuzz-smoke --secs 60`
 
 - [ ] **M10.3 — mobile: keystores and signing**
@@ -3494,38 +3498,38 @@ local prediction still works.
   - Do: `android::sign` per `docs/subsystems/mobile.md`.
   - Accept: no secret in any constructed argv (test); signed artifacts pass
     the verifiers (gated).
-  - Verify: `cargo test -p tidepool-mobile`;
-    `TIDEPOOL_IT_ANDROID=1 cargo test -p tidepool-mobile sign`
+  - Verify: `cargo test -p cargobay-mobile`;
+    `CARGOBAY_IT_ANDROID=1 cargo test -p cargobay-mobile sign`
 
 - [ ] **M10.4 — mobile: Gradle projects**
   - Depends: M10.3
-  - Do: `android::gradle` in trusted workspaces; artifacts then Tidepool
+  - Do: `android::gradle` in trusted workspaces; artifacts then Cargobay
     signing.
   - Accept: a sample Gradle app produces a signed APK and AAB that pass the
     verifiers (gated).
-  - Verify: `TIDEPOOL_IT_ANDROID=1 cargo test -p tidepool-mobile gradle`
+  - Verify: `CARGOBAY_IT_ANDROID=1 cargo test -p cargobay-mobile gradle`
 
 - [ ] **M10.5 — mobile: Gradle-free Java and Rust NativeActivity apps**
   - Depends: M10.2, M10.3
   - Do: `android::direct` for both samples.
   - Accept: both produce a signed APK and AAB that pass every verifier and
     install on an emulator (gated).
-  - Verify: `TIDEPOOL_IT_ANDROID=1 cargo test -p tidepool-mobile direct`
+  - Verify: `CARGOBAY_IT_ANDROID=1 cargo test -p cargobay-mobile direct`
 
 - [ ] **M10.6 — editor: SDK manager, devices, logcat, build artifacts**
   - Depends: M10.1, M10.5, M4.3
   - Do: panels per `docs/subsystems/editor.md`.
   - Accept: goldens; device actions run the right commands.
-  - Verify: `cargo xtask golden`; `cargo test -p tidepool-editor mobile`
+  - Verify: `cargo xtask golden`; `cargo test -p cargobay-editor mobile`
 
 **Exit criteria (M10):** from a clean account, the owner installs the SDK,
-builds both samples, and runs them on an emulator, all inside Tidepool.
+builds both samples, and runs them on an emulator, all inside Cargobay.
 
 ---
 
 ## M11 — macOS and iOS
 
-**Goal:** Tidepool on macOS, and iOS artifacts (ADR-0008).
+**Goal:** Cargobay on macOS, and iOS artifacts (ADR-0008).
 
 - [ ] **M11.7 — sys/platform (macOS): Objective-C glue, window, events, present**
   - Depends: M2.2, M2.7
@@ -3534,7 +3538,7 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
   - Do: per `docs/03-platforms.md` → macOS, through `/add-ffi-binding`;
     port Nadir's Objective-C patterns where they fit.
   - Accept: M2.2's window, event and waker tests pass on macOS.
-  - Verify: `cargo test -p tidepool-platform` on macOS
+  - Verify: `cargo test -p cargobay-platform` on macOS
     - ⏳ needs macOS
 
 - [ ] **M11.8 — platform (macOS): clipboard, paths, processes, PTY, FSEvents**
@@ -3542,7 +3546,7 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
   - Do: per `docs/03-platforms.md` → macOS.
   - Accept: the Linux clipboard, path, process, PTY and watcher tests pass
     on macOS.
-  - Verify: `cargo test -p tidepool-platform -p tidepool-workspace` on macOS
+  - Verify: `cargo test -p cargobay-platform -p cargobay-workspace` on macOS
     - ⏳ needs macOS
   - Note (2026-11-23): this task also gives `platform`'s file metadata
     for saves on macOS, whose new files take their folder's group
@@ -3560,7 +3564,7 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
   - Do: detection, install guidance, license status; re-check Apple's
     current tools and record findings.
   - Accept: fake-tool tests; gated real detection on macOS.
-  - Verify: `TIDEPOOL_IT_IOS=1 cargo test -p tidepool-toolchain ios`
+  - Verify: `CARGOBAY_IT_IOS=1 cargo test -p cargobay-toolchain ios`
 
 - [ ] **M11.3 — mobile: identities, profiles, Xcode projects**
   - Depends: M11.2
@@ -3569,20 +3573,20 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
   - Do: `ios::sign`, `ios::xcode`, plist writer.
   - Accept: a sample Xcode app produces development and App Store `.ipa`
     files that pass `codesign --verify --deep --strict` (gated).
-  - Verify: `TIDEPOOL_IT_IOS=1 cargo test -p tidepool-mobile xcode`
+  - Verify: `CARGOBAY_IT_IOS=1 cargo test -p cargobay-mobile xcode`
 
 - [ ] **M11.4 — mobile: Xcode-free Rust iOS apps**
   - Depends: M11.3, M10.2
   - Do: `ios::direct`.
   - Accept: the Rust sample builds, signs, packages and launches in the
     simulator (gated).
-  - Verify: `TIDEPOOL_IT_IOS=1 cargo test -p tidepool-mobile direct_ios`
+  - Verify: `CARGOBAY_IT_IOS=1 cargo test -p cargobay-mobile direct_ios`
 
 - [ ] **M11.5 — mobile: remote-Mac builds from Linux**
   - Depends: M11.4
   - Do: `ios::remote` over `ssh`/`rsync`.
   - Accept: from Linux, the samples produce the same artifacts as on the Mac.
-  - Verify: gated test with `TIDEPOOL_REMOTE_MAC=<host>`
+  - Verify: gated test with `CARGOBAY_REMOTE_MAC=<host>`
 
 - [ ] **M11.6 — editor: simulators and signing panels; macOS package**
   - Depends: M11.3
@@ -3609,7 +3613,7 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
   - Depends: M12.1
   - Do: per `docs/03-platforms.md` → Windows.
   - Accept: the terminal snapshot tests and watcher tests pass on Windows.
-  - Verify: `cargo test -p tidepool-platform -p tidepool-term` on Windows
+  - Verify: `cargo test -p cargobay-platform -p cargobay-term` on Windows
   - Note (2026-11-23): this task also gives `platform`'s file metadata
     for saves on Windows: a file's link count, and whatever stands for
     its owner there (ADR-0068, M4.10).
@@ -3618,7 +3622,7 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
   - Depends: M12.1, M5.3
   - Do: Windows install plans per `docs/subsystems/toolchains.md`.
   - Accept: fake-tool tests; gated real install of rust-analyzer.
-  - Verify: `cargo test -p tidepool-toolchain` on Windows
+  - Verify: `cargo test -p cargobay-toolchain` on Windows
 
 - [ ] **M12.4 — Windows package**
   - Depends: M12.3
@@ -3652,14 +3656,14 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
     variables, watch, console.
   - Accept: a debug session on a sample binary hits a breakpoint and shows
     locals (gated).
-  - Verify: `cargo test -p tidepool-lang dap`
+  - Verify: `cargo test -p cargobay-lang dap`
 
 - [ ] **M13.2 — syntax: declarative pack lexers**
   - Depends: M6.2, M4.8
-  - Do: lexer rules in language packs, compiled to `tidepool-regex`.
+  - Do: lexer rules in language packs, compiled to `cargobay-regex`.
   - Accept: a pack-defined lexer for TOML matches the hand-written one's
     golden tokens.
-  - Verify: `cargo test -p tidepool-syntax`
+  - Verify: `cargo test -p cargobay-syntax`
 
 - [ ] **M13.3 — language packs for common languages**
   - Depends: M13.2
@@ -3667,23 +3671,23 @@ builds both samples, and runs them on an emulator, all inside Tidepool.
     Shell, SQL, HTML/CSS, YAML, JSON, Dockerfile, Makefile; LSP mappings as
     managed tools.
   - Accept: highlight goldens per pack; documented server setup.
-  - Verify: `cargo test -p tidepool-syntax packs`
+  - Verify: `cargo test -p cargobay-syntax packs`
 
 - [ ] **M13.4 — editor: image and hex viewers**
   - Depends: M10.7, M4.3
   - Do: PNG files open in an image viewer and binary files in a hex view,
     per `docs/subsystems/editor.md` → "Editor view".
   - Accept: goldens; a malformed PNG shows an error, never a panic.
-  - Verify: `cargo xtask golden`; `cargo test -p tidepool-editor`
+  - Verify: `cargo xtask golden`; `cargo test -p cargobay-editor`
 
 ---
 
 ## M15 — Lunaferra plugins
 
-**Goal:** users extend Tidepool with plugins written in Lunaferra, the
+**Goal:** users extend Cargobay with plugins written in Lunaferra, the
 owner's own scripting language, derived from Lua 5.5 (a small language
 made to be embedded in other programs), and run by Lunaferra's interpreter
-inside Tidepool. A plugin reaches only what the plugin API gives it: it
+inside Cargobay. A plugin reaches only what the plugin API gives it: it
 opens no file, socket, or program of its own, and it never makes the
 main thread wait (ADR-0061, ADR-0073).
 
@@ -3693,7 +3697,7 @@ plugins, and so that M14's fuzz campaign and security review cover them.
 
 Note (2026-11-24, the user's choice, ADR-0073): Lunaferra
 (https://github.com/jabbott-iii/Lunaferra) runs plugins in place of an
-interpreter of Tidepool's own, and plugins are Lunaferra scripts, not Lua
+interpreter of Cargobay's own, and plugins are Lunaferra scripts, not Lua
 5.5. M15.2 (the virtual machine, collector and coroutines) and M15.3 (the
 sandboxed standard library) left this roadmap for Lunaferra's; their IDs
 are not reused. M15.1 now builds the crate over Lunaferra.
@@ -3714,20 +3718,20 @@ are not reused. M15.1 now builds the crate over Lunaferra.
   - Depends: M0.2, M1.6, M1.9, and a Lunaferra release on crates.io that
     meets ADR-0073's requirements
   - Decide first: the Lunaferra version to pin, and, if it needs a newer
-    Rust than `rust-toolchain.toml` pins, moving Tidepool's toolchain
+    Rust than `rust-toolchain.toml` pins, moving Cargobay's toolchain
     first, in a commit of its own (ADR-0073).
   - Do:
-    - Create `tidepool-script` (`crates/script`, layer 1, `core` as its
+    - Create `cargobay-script` (`crates/script`, layer 1, `core` as its
       only workspace dependency) with its README, `LICENSE` and `NOTICE`;
       its rows in `AGENTS.md`'s workspace map and in
       `docs/01-architecture.md`'s layers and dependency matrix; the
       diagrams that draw them (ADR-0029); and its owner among the
       subagents in `CLAUDE.md`.
-    - Lunaferra's crates, in `tidepool-script`'s manifest alone, from
+    - Lunaferra's crates, in `cargobay-script`'s manifest alone, from
       crates.io at exact versions (`=x.y.z`), each listed in
       `xtask/deps-allowlist.txt` as `name version ADR-0073` and in
       `docs/02-dependency-policy.md`. `lunaferra`'s `jit` feature stays
-      off, and no feature of `tidepool-script` turns it on.
+      off, and no feature of `cargobay-script` turns it on.
     - The wrapper: a plugin's state with ADR-0061's library and its
       limits (memory, instructions per call, call depth, and a chunk's
       size and nesting), whose values M15.4 sets; `print` to the
@@ -3736,14 +3740,14 @@ are not reused. M15.1 now builds the crate over Lunaferra.
       type appears in its public API.
     - `LICENSES.txt` lists Lunaferra's MIT license and copyright notice
       (`docs/05-release.md`); `cargo xtask site` counts Lunaferra's crates
-      as first party; `tidepool-script` joins `security-reviewer`'s
+      as first party; `cargobay-script` joins `security-reviewer`'s
       mandatory areas (`CLAUDE.md`, `.claude/agents/security-reviewer.md`).
     - The fuzz target `script`, which loads and runs mutated scripts
-      through `tidepool-script` under small limits, and a
-      `tidepool-bench` suite (calls, table inserts, string building, and
+      through `cargobay-script` under small limits, and a
+      `cargobay-bench` suite (calls, table inserts, string building, and
       a collection of loops) with its baseline.
   - Accept:
-    - Tests through `tidepool-script` of each of ADR-0073's
+    - Tests through `cargobay-script` of each of ADR-0073's
       requirements.
     - A test lists the globals of a new state and fails on any name
       outside ADR-0061's list.
@@ -3754,7 +3758,7 @@ are not reused. M15.1 now builds the crate over Lunaferra.
       none caught by `pcall`.
     - No input panics; `cargo xtask deps` passes with Lunaferra's crates
       listed, and `Cargo.lock` holds no `lunaferra-jit`.
-  - Verify: `cargo test -p tidepool-script`;
+  - Verify: `cargo test -p cargobay-script`;
     `cargo xtask fuzz-smoke --target script --secs 60`;
     `cargo xtask bench script`; `cargo xtask deps`; `cargo xtask layers`;
     `cargo xtask crates`
@@ -3774,7 +3778,7 @@ are not reused. M15.1 now builds the crate over Lunaferra.
       first (trimming whitespace on save, say), and for how long.
   - Do: write `docs/subsystems/plugins.md` with the user: the plugin
     folder (`plugin.toml` and `init.lua`), where plugins load from and
-    when they may run, enabling and the grants shown, the `tidepool`
+    when they may run, enabling and the grants shown, the `cargobay`
     API's modules and events, errors and limits, and the plugin thread;
     add it to `AGENTS.md` → "Read before working".
   - Accept: the user accepts the spec, recorded in a task note, with an
@@ -3787,7 +3791,7 @@ are not reused. M15.1 now builds the crate over Lunaferra.
     - `editor::plugins` per `docs/subsystems/plugins.md`, with `editor`'s
       edge to `script` in the dependency matrix (ADR-0073): manifests
       read with `codec::toml`; plugins found in the user config folder's `plugins/`
-      and, in a trusted workspace only, in `.tidepool/plugins/`; each
+      and, in a trusted workspace only, in `.cargobay/plugins/`; each
       plugin off until the user enables it, asked once with its grants
       listed, and the choice kept in `settings.toml`.
     - The plugin thread, with its row in `docs/01-architecture.md` →
@@ -3804,14 +3808,14 @@ are not reused. M15.1 now builds the crate over Lunaferra.
       before it is enabled.
     - A plugin stuck in `while true do end` is stopped at its
       instruction limit, and meanwhile no keystroke takes longer than
-      one 16 ms frame (a `tidepool-bench` suite).
-    - One plugin's error leaves the other plugins and Tidepool running.
-  - Verify: `cargo test -p tidepool-editor plugins`;
+      one 16 ms frame (a `cargobay-bench` suite).
+    - One plugin's error leaves the other plugins and Cargobay running.
+  - Verify: `cargo test -p cargobay-editor plugins`;
     `cargo xtask bench plugins`
 
 - [ ] **M15.6 — editor: the plugin API**
   - Depends: M15.5, M7.1
-  - Do: the `tidepool` modules of `docs/subsystems/plugins.md`:
+  - Do: the `cargobay` modules of `docs/subsystems/plugins.md`:
     - commands, with palette entries, and key bindings in a mode (M4.6);
     - buffers, read from snapshots and edited through transactions, each
       call's edits one undo step (ADR-0020), at byte offsets (ADR-0019);
@@ -3828,7 +3832,7 @@ are not reused. M15.1 now builds the crate over Lunaferra.
     - A call on a closed buffer is an error in the script, never a panic.
     - The samples work in the GUI and the TUI (golden scenes and TUI
       snapshots).
-  - Verify: `cargo test -p tidepool-editor plugins`; `cargo xtask golden`
+  - Verify: `cargo test -p cargobay-editor plugins`; `cargo xtask golden`
 
 - [ ] **M15.7 — editor: Plugins view**
   - Depends: M15.6
@@ -3840,7 +3844,7 @@ are not reused. M15.1 now builds the crate over Lunaferra.
   - Accept: golden scenes of each state; reloading picks up an edited
     `init.lua` without a restart; disabling a plugin removes its commands
     and key bindings.
-  - Verify: `cargo xtask golden`; `cargo test -p tidepool-editor plugins`
+  - Verify: `cargo xtask golden`; `cargo test -p cargobay-editor plugins`
 
 - [ ] **M15.8 — syntax/toolchain: Lunaferra highlighting, its language server, and the API's definitions**
   - Note (2026-11-24, the user's choice, ADR-0073): this task was "Lua
@@ -3850,27 +3854,27 @@ are not reused. M15.1 now builds the crate over Lunaferra.
   - Depends: M15.6, M13.2, M5.3, and a release of Lunaferra's language
     server (its M9)
   - Decide first: whether the pack's lexer is written as M13.2's rules,
-    or reuses Lunaferra's parser through `tidepool-script`, which would
+    or reuses Lunaferra's parser through `cargobay-script`, which would
     give `syntax` an edge to `script`.
   - Do:
     - A Lunaferra language pack.
     - `lunaferra lsp` as a managed tool, through `/add-managed-tool`,
       after checking Lunaferra's current docs and release channel; never
       bundled (ADR-0002).
-    - Definition files for the `tidepool` API, in the declaration format
+    - Definition files for the `cargobay` API, in the declaration format
       Lunaferra's type checker reads, generated from the host's bindings
       so that they cannot drift from them; the pack points the server at
       them in a plugin's folder.
   - Accept: golden token streams for the pack; fake-tool tests for the
     server; a test generates the definitions again and fails when they
     differ from the committed ones.
-  - Verify: `cargo test -p tidepool-syntax packs`;
-    `cargo test -p tidepool-toolchain`;
-    `cargo test -p tidepool-editor plugins`
+  - Verify: `cargo test -p cargobay-syntax packs`;
+    `cargo test -p cargobay-toolchain`;
+    `cargo test -p cargobay-editor plugins`
 
-**Exit criteria (M15):** the owner works on Tidepool with a plugin they
+**Exit criteria (M15):** the owner works on Cargobay with a plugin they
 wrote, one that adds the license header (ADR-0021) to each new source
-file in Tidepool's workspace, and the plugin can do nothing that its
+file in Cargobay's workspace, and the plugin can do nothing that its
 manifest did not declare.
 
 ---
@@ -3912,7 +3916,7 @@ manifest did not declare.
 
 - [ ] **M14.4 — packaging and release workflow**
   - Depends: M11.6, M12.4, M0.8
-  - Do: `xtask package <os>`, the `tidepool --smoke-test` mode, and
+  - Do: `xtask package <os>`, the `cargobay --smoke-test` mode, and
     `.github/workflows/release.yml` per `docs/05-release.md`, with its row
     in `cargo xtask workflows`' table (ADR-0022); document secret names
     only.
@@ -3942,11 +3946,11 @@ the release checklist is complete.
 | Complex text shaping, bidi, color emoji | A user need for shaped scripts or emoji in code |
 | Full IME (XIM, `NSTextInputClient`, IMM32) | CJK input needed |
 | `.vimrc` importer for simple `map` lines | Users ask to bring mappings (ADR-0006) |
-| Tidepool as an MCP server for outside agents | A concrete agent integration needs it (ADR-0009) |
-| Agent tools (run tests, search) with per-call approval | TAP v1 proposals prove too limiting |
+| Cargobay as an MCP server for outside agents | A concrete agent integration needs it (ADR-0009) |
+| Agent tools (run tests, search) with per-call approval | CAP v1 proposals prove too limiting |
 | Plugins that run programs, through `toolchain` with consent | A plugin needs what only a program can give, and the API cannot (ADR-0061) |
 | OS sandboxing for agents (seccomp/landlock, macOS sandbox) | Agents from third parties become common |
-| Play Console and App Store Connect uploads | The owner ships an app through Tidepool |
+| Play Console and App Store Connect uploads | The owner ships an app through Cargobay |
 | Offline toolchain bundle | Users without network on first run (ADR-0002) |
 | Light theme | jabbott.dev adds one, or users ask |
 | Remote development, collaborative editing | User demand |
@@ -3954,6 +3958,6 @@ the release checklist is complete.
 | MIT-SHM present on X11 | Present time shows in profiles |
 | Undo history that survives a restart, and history pruning | Undo must persist, or history memory shows in profiles (ADR-0020) |
 | `codec`: the YAML subset, CSV and INI (`docs/subsystems/text-and-formats.md`) | A viewer, a validator or a language pack needs to parse them, not only highlight them |
-| A command that opens a folder from a typed path, and switching folders while one is open | Users ask to open a folder from inside Tidepool (ADR-0070) |
+| A command that opens a folder from a typed path, and switching folders while one is open | Users ask to open a folder from inside Cargobay (ADR-0070) |
 | Test coverage measured with Rust's own `llvm-tools` component, a floor that only rises, and mutation testing written here, as `.claude/rules/testing.md` asks; none runs today (ADR-0071) | The user decides how `xtask` or CI may run a program other than `cargo` (ADR-0017), or a review finds a change that no test catches |
 | A check that fails when a benchmark goes over its budget, as `.claude/rules/testing.md` asks, where `cargo xtask bench` only marks a slower median (ADR-0035, ADR-0071) | A budget regression reaches `main` unnoticed, or a runner of the owner's own can measure on the reference machine |

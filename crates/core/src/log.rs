@@ -16,17 +16,17 @@
 //! macros, a level filter, secret redaction, and three sinks.
 //!
 //! Ported from nadir-core `log.rs` (levels, macros, filter, ring buffer and
-//! file rotation). Adapted for Tidepool: secrets are redacted before any
+//! file rotation). Adapted for Cargobay: secrets are redacted before any
 //! sink sees a line ([`register_secret`]), and stderr and the file are
 //! written by a background thread so that logging never blocks on I/O.
 //!
 //! ```
-//! use tidepool_core::log::{self, Level, info, warn};
+//! use cargobay_core::log::{self, Level, info, warn};
 //!
 //! log::set_stderr(false);
 //! info!("opened {} files", 12);
 //! warn!("settings.toml: unknown key `colour`");
-//! log::set_target_level("tidepool_lang", Some(Level::Trace));
+//! log::set_target_level("cargobay_lang", Some(Level::Trace));
 //! assert!(log::tail(1)[0].ends_with("unknown key `colour`"));
 //! ```
 //!
@@ -48,7 +48,7 @@
 //! optional per-target overrides ([`set_target_level`]).
 //!
 //! A record is always one line in the sinks' eyes. Messages often carry
-//! text Tidepool does not control (file names, tool output), so control
+//! text Cargobay does not control (file names, tool output), so control
 //! characters other than tab and newline (C0, DEL and C1) are written
 //! escaped, as `\u{1b}`, and never reach a terminal raw; trailing line
 //! breaks are dropped; and every line after the first in a multi-line
@@ -61,7 +61,7 @@
 //! and redacts the line on the calling thread without holding any lock, so
 //! that a long record holds up no other thread; then it takes a short lock
 //! to add the line to the ring buffer and queue it. It never waits for
-//! stderr or the disk. One background thread, `tidepool-log`, writes queued
+//! stderr or the disk. One background thread, `cargobay-log`, writes queued
 //! lines to the file and then to stderr. If it falls behind by
 //! [`QUEUE_CAPACITY`] lines, further lines are dropped (counted by
 //! [`dropped_lines`]) rather than making the caller wait, and the file gets
@@ -146,7 +146,7 @@ pub const OPEN_FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 pub enum Level {
     /// Something failed and the result is wrong or missing.
     Error = 1,
-    /// Something unexpected happened, but Tidepool carried on.
+    /// Something unexpected happened, but Cargobay carried on.
     Warn,
     /// A normal, notable event: startup, a tool installed.
     Info,
@@ -240,8 +240,8 @@ pub fn set_level(level: Level) {
 /// Sets, or with `None` removes, the level override for `target` and the
 /// modules inside it.
 ///
-/// `target` is a module path such as `tidepool_lang` or
-/// `tidepool_lang::rust`. When several overrides match a record, the
+/// `target` is a module path such as `cargobay_lang` or
+/// `cargobay_lang::rust`. When several overrides match a record, the
 /// longest wins.
 pub fn set_target_level(target: &str, level: Option<Level>) {
     let mut logger = logger();
@@ -992,30 +992,30 @@ mod tests {
     #[test]
     fn filter_defaults_to_info() {
         let filter = Filter::new();
-        assert_eq!(filter.level_for("tidepool_lang"), Level::Info);
+        assert_eq!(filter.level_for("cargobay_lang"), Level::Info);
         assert_eq!(filter.most_verbose(), Level::Info);
     }
 
     #[test]
     fn target_overrides_apply_to_a_module_and_everything_inside_it() {
         let mut filter = Filter::new();
-        filter.set_target("tidepool_lang", Some(Level::Trace));
-        assert_eq!(filter.level_for("tidepool_lang"), Level::Trace);
-        assert_eq!(filter.level_for("tidepool_lang::rust"), Level::Trace);
-        assert_eq!(filter.level_for("tidepool_lang::rust::cargo"), Level::Trace);
+        filter.set_target("cargobay_lang", Some(Level::Trace));
+        assert_eq!(filter.level_for("cargobay_lang"), Level::Trace);
+        assert_eq!(filter.level_for("cargobay_lang::rust"), Level::Trace);
+        assert_eq!(filter.level_for("cargobay_lang::rust::cargo"), Level::Trace);
         // A name that merely starts with the same letters is another crate.
-        assert_eq!(filter.level_for("tidepool_language"), Level::Info);
-        assert_eq!(filter.level_for("tidepool_vcs"), Level::Info);
-        assert_eq!(filter.level_for("tidepool"), Level::Info);
+        assert_eq!(filter.level_for("cargobay_language"), Level::Info);
+        assert_eq!(filter.level_for("cargobay_vcs"), Level::Info);
+        assert_eq!(filter.level_for("cargobay"), Level::Info);
     }
 
     #[test]
     fn the_longest_matching_override_wins() {
         let mut filter = Filter::new();
-        filter.set_target("tidepool_lang::rust", Some(Level::Error));
-        filter.set_target("tidepool_lang", Some(Level::Debug));
-        assert_eq!(filter.level_for("tidepool_lang::rust::cargo"), Level::Error);
-        assert_eq!(filter.level_for("tidepool_lang::markdown"), Level::Debug);
+        filter.set_target("cargobay_lang::rust", Some(Level::Error));
+        filter.set_target("cargobay_lang", Some(Level::Debug));
+        assert_eq!(filter.level_for("cargobay_lang::rust::cargo"), Level::Error);
+        assert_eq!(filter.level_for("cargobay_lang::markdown"), Level::Debug);
         // An override can make a target quieter than the default as well.
         assert_eq!(filter.most_verbose(), Level::Debug);
     }
@@ -1055,15 +1055,15 @@ mod tests {
         logger.write(
             time,
             Level::Info,
-            "tidepool_workspace::files",
+            "cargobay_workspace::files",
             "opened 12 files",
         );
-        logger.write(time, Level::Error, "tidepool", "boom");
+        logger.write(time, Level::Error, "cargobay", "boom");
         assert_eq!(
             logger.ring.tail(10),
             [
-                "2009-02-13T23:31:30.123Z INFO  tidepool_workspace::files: opened 12 files",
-                "2009-02-13T23:31:30.123Z ERROR tidepool: boom",
+                "2009-02-13T23:31:30.123Z INFO  cargobay_workspace::files: opened 12 files",
+                "2009-02-13T23:31:30.123Z ERROR cargobay: boom",
             ]
         );
     }
@@ -1107,7 +1107,7 @@ mod tests {
     fn a_message_cannot_forge_another_record() {
         let mut logger = quiet_logger();
         logger.file_open = true;
-        let name = "evil\u{1b}]52;c;aGk=\u{7}\n2026-01-01T00:00:00.000Z ERROR tidepool: forged";
+        let name = "evil\u{1b}]52;c;aGk=\u{7}\n2026-01-01T00:00:00.000Z ERROR cargobay: forged";
         let line = logger
             .write(UNIX_EPOCH, Level::Warn, "t", &format!("cannot read {name}"))
             .expect("the file wants it");
@@ -1239,7 +1239,7 @@ mod tests {
         let mut logger = quiet_logger();
         logger.file_open = true;
         let mut queue = Queue::new();
-        let secret = "tp-queued-3c9d";
+        let secret = "cb-queued-3c9d";
         for message in [format!("early {secret}"), "D]Zq9Zq9".to_string()] {
             let line = logger
                 .write(UNIX_EPOCH, Level::Info, "t", &message)
@@ -1462,7 +1462,7 @@ mod tests {
         // possible place. Re-scrubbing must not leave the part before the
         // cut behind.
         const PREFIX: &str = "1970-01-01T00:00:00.000Z INFO  t: ";
-        for secret in ["sk-live-0123456789abcdef0123456789abcdef", "tp-é-ü-😀-ключ"] {
+        for secret in ["sk-live-0123456789abcdef0123456789abcdef", "cb-é-ü-😀-ключ"] {
             for k in 1..secret.len() {
                 let mut logger = quiet_logger();
                 let pad = "x".repeat(RING_MAX_LINE_BYTES - PREFIX.len() - k);
@@ -1564,23 +1564,23 @@ mod tests {
         // not complete it.
         let mut logger = quiet_logger();
         logger.file_open = true;
-        add_secret(&mut logger, "tp-tok-5a5a5a\n");
+        add_secret(&mut logger, "cb-tok-5a5a5a\n");
         let line = logger
-            .write(UNIX_EPOCH, Level::Info, "t", "using token tp-tok-5a5a5a")
+            .write(UNIX_EPOCH, Level::Info, "t", "using token cb-tok-5a5a5a")
             .expect("the file wants it");
         assert_eq!(
             line.text,
             "1970-01-01T00:00:00.000Z INFO  t: using token [REDACTED]\n"
         );
-        assert!(!line.text.contains("tp-tok-5a5a5a"));
+        assert!(!line.text.contains("cb-tok-5a5a5a"));
         assert_eq!(
             logger.ring.tail(1),
             ["1970-01-01T00:00:00.000Z INFO  t: using token [REDACTED]"]
         );
         // `\r\n` endings too.
-        add_secret(&mut logger, "tp-crlf-77\r\n");
+        add_secret(&mut logger, "cb-crlf-77\r\n");
         let line = logger
-            .write(UNIX_EPOCH, Level::Info, "t", "crlf tp-crlf-77")
+            .write(UNIX_EPOCH, Level::Info, "t", "crlf cb-crlf-77")
             .expect("the file wants it");
         assert_eq!(
             line.text,
@@ -1639,7 +1639,7 @@ mod tests {
         // a copy. This test binary never logs through the process-wide
         // logger, so the queue holds only what this test puts there; the
         // writer is held in case it ever runs.
-        let secret = "tp-probe-wire-6b1d";
+        let secret = "cb-probe-wire-6b1d";
         writer::hold(true);
         writer::with_queue(|queue| {
             let line = Line {

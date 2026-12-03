@@ -16,8 +16,8 @@
 //! accent of its [`ButtonKind`], 30 or 24 units high (ADR-0058). [`Button`]
 //! describes the tile, its glow, and where it is hit.
 
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton};
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
 
 use crate::a11y::{Role, Semantics};
 use crate::draw::{Corners, DrawList, PaintContext};
@@ -196,8 +196,8 @@ impl ButtonSize {
 /// focus.
 ///
 /// ```
-/// use tidepool_ui::a11y::Role;
-/// use tidepool_ui::widgets::{Button, ButtonKind, ButtonSize, Control};
+/// use cargobay_ui::a11y::Role;
+/// use cargobay_ui::widgets::{Button, ButtonKind, ButtonSize, Control};
 ///
 /// let save = Button::new("Save", ButtonKind::Teal).size(ButtonSize::Small);
 /// assert_eq!(save.semantics().role, Role::Button);
@@ -511,7 +511,7 @@ impl Activator {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::color::Color;
+    use cargobay_core::color::Color;
 
     use super::*;
 
@@ -525,7 +525,7 @@ mod tests {
     fn the_glow_s_coats_follow_from_the_haze_s_alpha() {
         // The bundled theme's coats of 5/255: nine, reaching as the
         // button's documentation says, which make 16.3%.
-        let theme = Theme::tidepool_dark();
+        let theme = Theme::cargobay_dark();
         for haze in [Token::NeutralHaze, Token::TealHaze, Token::AmberHaze] {
             assert_eq!(theme.color(haze).a, 5, "{haze}");
         }
@@ -649,14 +649,14 @@ mod tests {
     #[test]
     fn the_contrast_check_s_stand_ins_bound_the_painted_glows() {
         assert_eq!(
-            stand_in_problems(&Theme::tidepool_dark()),
+            stand_in_problems(&Theme::cargobay_dark()),
             Vec::<String>::new()
         );
         // A `teal-fill` of 10% is darker than the teal glow painted, so it
         // would no longer bound it.
         let from = "teal-fill = { value = \"rgba(92,203,203,0.20)\"";
-        assert!(crate::theme::TIDEPOOL_DARK_TOML.contains(from));
-        let text = crate::theme::TIDEPOOL_DARK_TOML.replacen(
+        assert!(crate::theme::CARGOBAY_DARK_TOML.contains(from));
+        let text = crate::theme::CARGOBAY_DARK_TOML.replacen(
             from,
             "teal-fill = { value = \"rgba(92,203,203,0.10)\"",
             1,

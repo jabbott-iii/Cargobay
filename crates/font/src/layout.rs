@@ -16,12 +16,12 @@
 //! [`Style`] into [`Line`]s of positioned [`Glyph`]s, and [`metrics`] gives
 //! a style's ascent and descent.
 //!
-//! New in Tidepool; not ported (Nadir draws text with OpenGL).
+//! New in Cargobay; not ported (Nadir draws text with OpenGL).
 //!
 //! ```
-//! # fn main() -> Result<(), tidepool_font::FontError> {
-//! use tidepool_font::bundled::{self, Face};
-//! use tidepool_font::layout::{self, PxSize, Style};
+//! # fn main() -> Result<(), cargobay_font::FontError> {
+//! use cargobay_font::bundled::{self, Face};
+//! use cargobay_font::layout::{self, PxSize, Style};
 //!
 //! let faces = bundled::load()?;
 //! let size = PxSize::new(12.0).expect("a size");
@@ -85,7 +85,7 @@
 //!
 //! # Wrapping
 //!
-//! [`wrap`] breaks lines at LF, CR LF and a lone CR, as `tidepool-text`
+//! [`wrap`] breaks lines at LF, CR LF and a lone CR, as `cargobay-text`
 //! does (ADR-0019), then each paragraph within the width: it may break
 //! after a run of spaces and tabs, which hang past the width at the end
 //! of the line; a word wider than the line is broken before the first

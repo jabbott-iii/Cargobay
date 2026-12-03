@@ -186,8 +186,8 @@ if [ -n "$file" ]; then
 fi
 cd "$root" || exit 0
 
-policy='Tidepool dependency policy (docs/02-dependency-policy.md): only Rust std and in-repo path crates are allowed. If a line above reports a dependency from a registry, git or a path outside the repository, or copied code that is not a workspace member, revert it, or stop and run /evaluate-dependency for the user to decide. Anything else above (a manifest or lockfile error, a cargo configuration line, build output or another workspace in the repository) is not a dependency decision: fix what it says, then run `cargo xtask deps`.'
-matrix='Tidepool layer matrix (docs/01-architecture.md -> "Dependency matrix"): a crate may depend only on the crates its row lists, and every workspace member needs a row. Do not edit the matrix to make code compile; if the task needs a new edge or crate, stop and ask the user.'
+policy='Cargobay dependency policy (docs/02-dependency-policy.md): only Rust std and in-repo path crates are allowed. If a line above reports a dependency from a registry, git or a path outside the repository, or copied code that is not a workspace member, revert it, or stop and run /evaluate-dependency for the user to decide. Anything else above (a manifest or lockfile error, a cargo configuration line, build output or another workspace in the repository) is not a dependency decision: fix what it says, then run `cargo xtask deps`.'
+matrix='Cargobay layer matrix (docs/01-architecture.md -> "Dependency matrix"): a crate may depend only on the crates its row lists, and every workspace member needs a row. Do not edit the matrix to make code compile; if the task needs a new edge or crate, stop and ask the user.'
 
 # $1 with the user information of every URL in it (`https://user:token@`) replaced by `...`: cargo
 # names the URL of a dependency it cannot fetch, credentials and all.

@@ -64,7 +64,7 @@ const REPLACEMENT_LEN: usize = REPLACEMENT.len_utf8();
 /// goes to the rope builder.
 const SCRATCH: usize = 4096;
 
-/// A text encoding that Tidepool reads and writes.
+/// A text encoding that Cargobay reads and writes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Encoding {
     /// UTF-8.

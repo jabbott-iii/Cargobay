@@ -15,7 +15,7 @@
 //! The tree's arena, inside the crate: finding a node by its id, walking
 //! its ancestors and its subtree, and queueing nodes to be repainted.
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 
 use super::{NodeData, NodeId, Tree};
 

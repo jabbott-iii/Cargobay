@@ -16,7 +16,7 @@
 //! `tests/fuzz.rs` and `cargo xtask fuzz-smoke` (ADR-0027).
 //!
 //! Ported from Nadir's `xtask/src/fuzz.rs` (reading the seeds, describing
-//! the findings). Adapted for Tidepool: the engine is a library that each
+//! the findings). Adapted for Cargobay: the engine is a library that each
 //! parser crate's tests use, rather than a part of `xtask` that links the
 //! parsers; the saved crashes are replayed by every `cargo test`; seeds may
 //! also come from test data already in the repository, read in place; the
@@ -33,7 +33,7 @@
 //! per target named after it, with seeds in `fuzz/corpus/<target>/`:
 //!
 //! ```no_run
-//! use tidepool_core::testing::fuzz::Target;
+//! use cargobay_core::testing::fuzz::Target;
 //! # fn main() {}
 //!
 //! fn parse(input: &[u8]) {
@@ -68,7 +68,7 @@
 //!    with more time if it ran more slowly.
 //!
 //! The target runs on a thread of its own with a [`STACK_SIZE`] stack,
-//! the stack of a worker thread in Tidepool (`AGENTS.md` rule 6). A
+//! the stack of a worker thread in Cargobay (`AGENTS.md` rule 6). A
 //! watchdog, the calling thread, notices an input that takes longer than
 //! [`HANG_LIMIT`]; such a thread cannot be stopped, so the run ends there.
 //! The targets of one process run one at a time ([`Target::run_with`]
@@ -169,9 +169,9 @@
 //!
 //! | Variable | Meaning | When not set |
 //! | :- | :- | :- |
-//! | [`SECS_VAR`] (`TIDEPOOL_FUZZ_SECS`) | Seconds to make mutated inputs for; set at all, it also turns on the reserved-memory check | None are made |
-//! | [`SEED_VAR`] (`TIDEPOOL_FUZZ_SEED`) | The seed of the mutations: a `u64`, decimal or `0x` hex, as `TIDEPOOL_SEED` | [`DEFAULT_SEED`] |
-//! | [`REPLAY_VAR`] (`TIDEPOOL_FUZZ_REPLAY`) | `1` to save each input before it runs | `0` |
+//! | [`SECS_VAR`] (`CARGOBAY_FUZZ_SECS`) | Seconds to make mutated inputs for; set at all, it also turns on the reserved-memory check | None are made |
+//! | [`SEED_VAR`] (`CARGOBAY_FUZZ_SEED`) | The seed of the mutations: a `u64`, decimal or `0x` hex, as `CARGOBAY_SEED` | [`DEFAULT_SEED`] |
+//! | [`REPLAY_VAR`] (`CARGOBAY_FUZZ_REPLAY`) | `1` to save each input before it runs | `0` |
 //!
 //! # Paths
 //!
@@ -201,18 +201,18 @@ use super::{DEFAULT_SEED, parse_seed};
 /// to make them for, a whole number. Without it, a run is only the
 /// unchanged inputs. Set at all, even to `0`, it also turns on the
 /// reserved-memory check ([`Config::check_reserved`]).
-pub const SECS_VAR: &str = "TIDEPOOL_FUZZ_SECS";
+pub const SECS_VAR: &str = "CARGOBAY_FUZZ_SECS";
 
 /// The environment variable that sets the seed of the mutations: a `u64`,
-/// in decimal or as `0x`-prefixed hex, as for `TIDEPOOL_SEED`.
-pub const SEED_VAR: &str = "TIDEPOOL_FUZZ_SEED";
+/// in decimal or as `0x`-prefixed hex, as for `CARGOBAY_SEED`.
+pub const SEED_VAR: &str = "CARGOBAY_FUZZ_SEED";
 
 /// The environment variable that turns on replay mode: `1` to write each
 /// input to [`LAST_INPUT`] in the crash directory before it runs, and to
 /// check the memory after every input; `0` (or not set) for a normal run.
 /// A replay's [`SECS_VAR`] counts only the time spent inside the target
 /// ([`Config::replay`]).
-pub const REPLAY_VAR: &str = "TIDEPOOL_FUZZ_REPLAY";
+pub const REPLAY_VAR: &str = "CARGOBAY_FUZZ_REPLAY";
 
 /// The hidden file in a target's crash directory that a replay writes each
 /// input to before it runs. Being hidden, it is never read as a crash;
@@ -239,7 +239,7 @@ pub const HANG_LIMIT: Duration = Duration::from_secs(5);
 
 /// The stack of the thread that runs a target: 2 MiB, which is what Rust
 /// gives a spawned thread unless `RUST_MIN_STACK` says otherwise, and so
-/// what a parser has on a worker thread in Tidepool. It is set explicitly,
+/// what a parser has on a worker thread in Cargobay. It is set explicitly,
 /// so that the variable does not hide a deep recursion.
 pub const STACK_SIZE: usize = 2 * 1024 * 1024;
 

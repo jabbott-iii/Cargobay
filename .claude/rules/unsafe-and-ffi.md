@@ -15,7 +15,7 @@ These two crates are the only ones allowed to contain `unsafe`.
   `docs/subsystems/sys-and-platform.md` already does. Declare a function
   that takes no pointer and no file descriptor `safe`, as `geteuid` is,
   so calling it needs no `unsafe` block.
-- **Declarations belong in `tidepool-sys`.** `platform` calls them. Never
+- **Declarations belong in `cargobay-sys`.** `platform` calls them. Never
   write `extern` blocks in `platform`.
 - **To add bindings, follow `/add-ffi-binding`.** Declare only what you
   call; cite the header or doc for each item; assert `size_of`/`align_of`

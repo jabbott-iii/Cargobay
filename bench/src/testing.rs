@@ -30,7 +30,7 @@ impl TempDir {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let unique = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "tidepool-bench-{name}-{}-{unique}",
+            "cargobay-bench-{name}-{}-{unique}",
             std::process::id()
         ));
         std::fs::create_dir_all(&path).expect("the temporary directory can be made");

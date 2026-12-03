@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The keystroke suites of `tidepool-editor`, on which roadmap M4.2 (the
+//! The keystroke suites of `cargobay-editor`, on which roadmap M4.2 (the
 //! editing commands) is accepted: a keystroke at 10,000 carets on 100 MB,
 //! and keystrokes on M1.1's crafted 100 MB lines, each within one 60 fps
 //! frame, 16.7 ms (ADR-0065).
@@ -37,9 +37,9 @@
 //!
 //! Each iteration is the keystroke as the main loop handles it: the
 //! command run, or the text given to [`Editor::handle`], then
-//! [`Tree::frame`], [`Painter::paint`](tidepool_gui::Painter::paint) of
+//! [`Tree::frame`], [`Painter::paint`](cargobay_gui::Painter::paint) of
 //! the frame's damage, and
-//! [`EditorView::update`](tidepool_editor::view::EditorView::update),
+//! [`EditorView::update`](cargobay_editor::view::EditorView::update),
 //! framing and painting again while it says there is more to draw. It
 //! starts from a new editor, focused, with its selection set and its first
 //! frame drawn and painted, outside the timing; the old editor is the
@@ -52,15 +52,15 @@
 
 use std::time::Instant;
 
-use tidepool_core::geom::Scale;
-use tidepool_core::input::InputEvent;
-use tidepool_editor::edit::{Command, Editor, Motion};
-use tidepool_editor::view::MAX_LINE_BYTES;
-use tidepool_font::bundled;
-use tidepool_gui::FontMetrics;
-use tidepool_text::{Cursor, Rope, RopeBuilder, Selection};
-use tidepool_ui::Tree;
-use tidepool_ui::metrics::TextMetrics;
+use cargobay_core::geom::Scale;
+use cargobay_core::input::InputEvent;
+use cargobay_editor::edit::{Command, Editor, Motion};
+use cargobay_editor::view::MAX_LINE_BYTES;
+use cargobay_font::bundled;
+use cargobay_gui::FontMetrics;
+use cargobay_text::{Cursor, Rope, RopeBuilder, Selection};
+use cargobay_ui::Tree;
+use cargobay_ui::metrics::TextMetrics;
 
 use super::{LINES, Setup, WINDOW, broke, check, failed, source};
 use crate::{BenchError, Bencher};

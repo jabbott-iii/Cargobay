@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Tidepool's own benchmark harness and suites.
+//! Cargobay's own benchmark harness and suites.
 //!
 //! Specification: `docs/04-quality.md` → "Benchmarks", and ADR-0035 for
 //! the command line and the baseline. `cargo xtask bench [FILTER]` builds
@@ -24,7 +24,7 @@
 //!   reports the median and p95 per iteration ([`Summary`]).
 //! - [`baseline`]: `bench/baseline.json`, the machine it was recorded on
 //!   and each suite's numbers, read and written with
-//!   `tidepool_codec::json`.
+//!   `cargobay_codec::json`.
 //! - [`cli`]: the command line, `[FILTER] [--save --machine NAME]`, and the
 //!   report, which compares each median with the baseline's where the
 //!   baseline was recorded on a machine like this one.

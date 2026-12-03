@@ -17,10 +17,10 @@
 //! Specification: `docs/subsystems/rendering.md`.
 //!
 //! ```
-//! # fn main() -> Result<(), tidepool_font::FontError> {
-//! use tidepool_font::atlas::{Atlas, GlyphKey, Subpixel};
-//! use tidepool_font::bundled::{self, Face};
-//! use tidepool_font::layout::{self, PxSize, Style};
+//! # fn main() -> Result<(), cargobay_font::FontError> {
+//! use cargobay_font::atlas::{Atlas, GlyphKey, Subpixel};
+//! use cargobay_font::bundled::{self, Face};
+//! use cargobay_font::layout::{self, PxSize, Style};
 //!
 //! // The bundled faces, the fallback chain JetBrains Mono.
 //! let faces = bundled::load()?;

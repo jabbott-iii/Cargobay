@@ -17,12 +17,12 @@
 //! [`NotationError`]. The [`keymap`](super) module documentation gives
 //! the notation's rules.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 
 use std::error::Error;
 use std::fmt;
 
-use tidepool_core::input::{Key, Modifiers};
+use cargobay_core::input::{Key, Modifiers};
 
 use super::Limits;
 use crate::error::Shown;
@@ -203,15 +203,15 @@ impl Step {
     /// Reads one step in the notation, such as `ctrl+shift+p`.
     ///
     /// ```
-    /// use tidepool_core::input::{Key, Modifiers};
-    /// use tidepool_editor::keymap::Step;
+    /// use cargobay_core::input::{Key, Modifiers};
+    /// use cargobay_editor::keymap::Step;
     ///
     /// let step = Step::parse("Shift+Ctrl+p")?;
     /// assert_eq!(step.modifiers(), Modifiers::CTRL | Modifiers::SHIFT);
     /// assert_eq!(step.key(), Key::P);
     /// assert_eq!(step.to_string(), "Ctrl+Shift+P");
     /// assert!(Step::parse("ctrl+shift").is_err(), "no key");
-    /// # Ok::<(), tidepool_editor::keymap::NotationError>(())
+    /// # Ok::<(), cargobay_editor::keymap::NotationError>(())
     /// ```
     ///
     /// # Errors
@@ -257,14 +257,14 @@ impl Sequence {
     /// text past them is not looked at.
     ///
     /// ```
-    /// use tidepool_editor::keymap::{Limits, Sequence};
+    /// use cargobay_editor::keymap::{Limits, Sequence};
     ///
     /// let keys = Sequence::parse("ctrl+k ctrl+s", Limits::DEFAULT)?;
     /// assert_eq!(keys.steps().len(), 2);
     /// assert_eq!(keys.to_string(), "Ctrl+K Ctrl+S");
     /// assert_eq!(Sequence::parse(&keys.to_string(), Limits::DEFAULT)?, keys);
     /// assert!(Sequence::parse("ctrl+k  ctrl+s", Limits::DEFAULT).is_err());
-    /// # Ok::<(), tidepool_editor::keymap::NotationError>(())
+    /// # Ok::<(), cargobay_editor::keymap::NotationError>(())
     /// ```
     ///
     /// # Errors
@@ -478,8 +478,8 @@ fn parse_step(text: &str, base: usize) -> Result<Step, NotationError> {
 mod tests {
     use std::collections::HashSet;
 
-    use tidepool_core::rng::Pcg32;
-    use tidepool_core::testing::check;
+    use cargobay_core::rng::Pcg32;
+    use cargobay_core::testing::check;
 
     use super::*;
 

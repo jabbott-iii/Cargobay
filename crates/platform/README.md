@@ -1,12 +1,12 @@
-# tidepool-platform
+# cargobay-platform
 
-Safe OS behavior on top of `tidepool-sys`: windows, the event loop and its
+Safe OS behavior on top of `cargobay-sys`: windows, the event loop and its
 waker, presenting a framebuffer, the clipboard, terminal raw mode, PTYs,
 processes, file watching and the per-OS paths. No `target_os` cfg shows in
 its public API.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where it
-is the only crate that uses `tidepool-sys`: `toolchain`, `term`,
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where it
+is the only crate that uses `cargobay-sys`: `toolchain`, `term`,
 `workspace`, both frontends and the binary reach the OS through it, and
 none does yet.
 
@@ -83,7 +83,7 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-platform = { path = "../platform" }
+cargobay-platform = { path = "../platform" }
 ```
 
 Open a window, wake its wait from another thread, and present a frame
@@ -93,10 +93,10 @@ compiled):
 ```rust,no_run
 use std::time::{Duration, Instant};
 
-use tidepool_platform::Error;
-use tidepool_platform::events::Event;
-use tidepool_platform::surface::Pixels;
-use tidepool_platform::window::{Window, WindowConfig};
+use cargobay_platform::Error;
+use cargobay_platform::events::Event;
+use cargobay_platform::surface::Pixels;
+use cargobay_platform::window::{Window, WindowConfig};
 
 fn main() -> Result<(), Error> {
     let mut window = Window::open(&WindowConfig::default())?;
@@ -125,11 +125,11 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-Find Tidepool's folders, which on Linux come from the XDG variables
+Find Cargobay's folders, which on Linux come from the XDG variables
 (nothing is made, and other systems have none yet):
 
 ```rust
-use tidepool_platform::paths;
+use cargobay_platform::paths;
 
 if let Ok(dirs) = paths::user_dirs() {
     assert!(dirs.config.is_absolute() && dirs.logs.is_absolute());
@@ -146,8 +146,8 @@ Linux gives until M11.8 and M12.2, means not knowing, so the save asks:
 ```rust
 use std::path::Path;
 
-use tidepool_core::path;
-use tidepool_platform::file;
+use cargobay_core::path;
+use cargobay_platform::file;
 
 /// Whether a file renamed over the one `path` reaches would split a hard
 /// link or change its owner or group, or `None` if that cannot be told.
@@ -169,8 +169,8 @@ A frame's view checks its shape, so that `present` can never read past
 it:
 
 ```rust
-use tidepool_core::geom::DeviceSize;
-use tidepool_platform::surface::{Pixels, PixelsError};
+use cargobay_core::geom::DeviceSize;
+use cargobay_platform::surface::{Pixels, PixelsError};
 
 let bytes = [0_u8; 32];
 let short = Pixels::new(&bytes, DeviceSize::new(3, 3), 12);
@@ -185,10 +185,10 @@ assert_eq!(short, Err(PixelsError::TooFewBytes { len: 32, needed: 36 }));
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0010 (X11
   through `dlopen`); ADR-0012 (the main loop, Proposed); ADR-0039 (M2.2's
   window: the read-back test, the X connection over a Unix socket only,
-  keys from key codes, the `TIDEPOOL_IT_X11` gate); ADR-0040 (`present`
+  keys from key codes, the `CARGOBAY_IT_X11` gate); ADR-0040 (`present`
   takes a pixel view of its own); ADR-0042 (M2.7's clipboard through the
   window's events, its targets and limits, and the folders).
-- API reference: `cargo doc -p tidepool-platform --open`
+- API reference: `cargo doc -p cargobay-platform --open`
 
 ## Rules
 
@@ -209,10 +209,10 @@ assert_eq!(short, Err(PixelsError::TooFewBytes { len: 32, needed: 36 }));
 ## Checks
 
 ```bash
-cargo test -p tidepool-platform
-TIDEPOOL_IT_X11=1 xvfb-run -a cargo test -p tidepool-platform
-cargo clippy -p tidepool-platform --all-targets --target x86_64-apple-darwin -- -D warnings
-cargo clippy -p tidepool-platform --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+cargo test -p cargobay-platform
+CARGOBAY_IT_X11=1 xvfb-run -a cargo test -p cargobay-platform
+cargo clippy -p cargobay-platform --all-targets --target x86_64-apple-darwin -- -D warnings
+cargo clippy -p cargobay-platform --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 cargo xtask unsafe-audit
 ```
 
@@ -221,7 +221,7 @@ The tests that open windows (present and read back with `XGetImage`, the
 requests, and the clipboard between two windows, by `INCR`, with no owner
 or no answer, over the limit, an owner's targets, and other clients'
 meddling) run only with
-`TIDEPOOL_IT_X11=1`, and print `SKIPPED:`
+`CARGOBAY_IT_X11=1`, and print `SKIPPED:`
 otherwise; with it set, a test that cannot reach an X server fails
 (ADR-0039). Run them under `xvfb-run`, not on a desktop, where a
 compositor can change what reads back. The rest, such as the display's
@@ -229,7 +229,7 @@ rules, the key map, the translation of events and the folders' rules,
 always run. The two cross-target lines check that the crate builds where it has no window yet
 (after `rustup target add`). `cargo xtask ci` runs the whole gate, without
 the window tests unless it runs as Linux CI runs it,
-`TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci` (ADR-0041).
+`CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci` (ADR-0041).
 
 ## License
 

@@ -15,7 +15,7 @@
 //! Unit tests for the parser.
 //!
 //! Ported from nadir-codec `json/parse.rs` (its `tests` module). Adapted for
-//! Tidepool: every case runs in both dialects, which must agree unless the
+//! Cargobay: every case runs in both dialects, which must agree unless the
 //! case is about JSONC; the depth default is 128, not 64; repeated keys
 //! are kept, not rejected; and the limits on input size and number length,
 //! byte input, the strict-mode errors, allocation sizes and failing without

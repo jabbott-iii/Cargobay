@@ -18,13 +18,13 @@
 
 mod common;
 
-use tidepool_font::atlas::{self, Atlas, AtlasGlyph, GlyphKey, MAX_GLYPHS, Subpixel};
-use tidepool_font::bundled::{self, Face};
-use tidepool_font::fallback::{self, FaceId, Faces};
-use tidepool_font::layout::PxSize;
-use tidepool_font::outline::Bitmap;
-use tidepool_font::ttf::{Font, GlyphId};
-use tidepool_font::{FontError, Limits};
+use cargobay_font::atlas::{self, Atlas, AtlasGlyph, GlyphKey, MAX_GLYPHS, Subpixel};
+use cargobay_font::bundled::{self, Face};
+use cargobay_font::fallback::{self, FaceId, Faces};
+use cargobay_font::layout::PxSize;
+use cargobay_font::outline::Bitmap;
+use cargobay_font::ttf::{Font, GlyphId};
+use cargobay_font::{FontError, Limits};
 
 fn faces() -> Faces {
     bundled::load().expect("the bundled faces load")
@@ -368,7 +368,7 @@ fn a_notdef_with_no_outline_is_drawn_as_a_box() {
     let outline = font.outline(GlyphId(0)).expect("an outline");
     assert_eq!(
         own,
-        tidepool_font::outline::rasterize(&outline, 0.02, 0.0, Limits::DEFAULT)
+        cargobay_font::outline::rasterize(&outline, 0.02, 0.0, Limits::DEFAULT)
             .expect("rasterizes")
     );
 }
@@ -403,7 +403,7 @@ fn a_notdef_that_cannot_be_rasterized_is_drawn_as_a_box() {
         .font(face)
         .and_then(|font| font.outline(GlyphId(0)).ok())
         .expect("an outline");
-    assert!(tidepool_font::outline::rasterize(&outline, 0.02, 0.0, limits).is_err());
+    assert!(cargobay_font::outline::rasterize(&outline, 0.02, 0.0, limits).is_err());
     // The box, as a face with an empty glyph 0 draws it.
     let empty = common::Font::new(vec![Vec::new(), Vec::new()]);
     let empty = Font::parse(empty.build(), Limits::DEFAULT).expect("a valid font");

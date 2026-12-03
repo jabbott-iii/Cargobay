@@ -21,15 +21,15 @@
 //!   ([`Icon`]) and images registered with it, clips and layers; and
 //!   [`FontMetrics`] measures text for `ui` as the painter draws it (M3.5,
 //!   ADR-0048).
-//! - [`Gui`] opens a window through `tidepool-platform` and shows `ui`'s
-//!   frames in it, for the `tidepool` binary's event-driven main loop
+//! - [`Gui`] opens a window through `cargobay-platform` and shows `ui`'s
+//!   frames in it, for the `cargobay` binary's event-driven main loop
 //!   (M3.8, ADR-0012, ADR-0059): [`Gui::wait_events`] waits on the window,
 //!   and [`Gui::render`] lays a tree out at the window's size and scale and
 //!   paints its damage with the [`Painter`] over jabbott.dev's backdrop,
 //!   which is built on threads of its own, over the theme's flat `bg`
 //!   until it arrives. The first present waits for the backdrop, up to
 //!   [`FIRST_FRAME_WAIT`].
-//! - [`icons`] is Tidepool's icon set, its first six the shell's activity
+//! - [`icons`] is Cargobay's icon set, its first six the shell's activity
 //!   bar's (M3.4, ADR-0060): [`icons::files`], [`icons::search`],
 //!   [`icons::branch`], [`icons::wrench`], [`icons::device`] and
 //!   [`icons::spark`], line art in a 24-unit viewbox, crisp at scales 1,
@@ -37,7 +37,7 @@
 //!   with the window's [`Painter`], and repaints the whole window.
 //! - [`first_frame::tree`] is the first frame's content, a line in each of
 //!   the seven bundled faces (M2.6, ADR-0045), as a `ui` tree: what the
-//!   window showed until the `tidepool` binary showed `editor`'s shell
+//!   window showed until the `cargobay` binary showed `editor`'s shell
 //!   (M3.4), and what `gui`'s window test still shows.
 
 // rustdoc does not apply the workspace `unsafe_code = "deny"` to doc tests,

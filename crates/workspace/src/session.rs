@@ -16,12 +16,12 @@
 //! one's selection and scroll, kept so that the folder opens as it was
 //! left (M4.11, ADR-0068).
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Where sessions live
 //!
 //! One file a folder, in [`DIR_NAME`], `sessions/` in the user data folder
-//! (`platform::paths::user_dirs`, on Linux `$XDG_DATA_HOME/tidepool`),
+//! (`platform::paths::user_dirs`, on Linux `$XDG_DATA_HOME/cargobay`),
 //! never in the project: so `git status` shows nothing, and a repository
 //! cannot ship a session. The file is named from the folder's canonical
 //! path ([`file_name`]: its SHA-256, in hex). The file holds the path too,
@@ -31,26 +31,26 @@
 //!
 //! # The file
 //!
-//! TOML, which Tidepool writes ([`Session::to_text`]) and reads
+//! TOML, which Cargobay writes ([`Session::to_text`]) and reads
 //! ([`parse`]). The layout is a tree: a group of editors (tabs, one of them
 //! shown), or a split of panes side by side (`"row"`) or stacked
 //! (`"column"`), each pane holding a layout and its share of the space:
 //!
 //! ```toml
-//! # The editors a folder had open (ADR-0068). Tidepool writes this file.
+//! # The editors a folder had open (ADR-0068). Cargobay writes this file.
 //! version = 1
-//! folder = "/home/me/src/tidepool"
+//! folder = "/home/me/src/cargobay"
 //! active_group = 1
 //! layout = { split = "row", panes = [
 //!     { weight = 1.0, layout = { active = 0, editors = [
-//!         { path = "/home/me/src/tidepool/README.md", primary = 0,
+//!         { path = "/home/me/src/cargobay/README.md", primary = 0,
 //!           cursors = [[0, 0]], scroll = { line = 0, row = 0, y = 0.0, x = 0.0 } },
 //!     ] } },
 //!     { weight = 1.0, layout = { active = 0, editors = [] } },
 //! ] }
 //! ```
 //!
-//! (Tidepool writes the layout on one line; it is broken here to read.)
+//! (Cargobay writes the layout on one line; it is broken here to read.)
 //!
 //! Each editor names its file by absolute path, its cursors as pairs of
 //! byte offsets, an anchor and a head, with the index of the primary one,
@@ -76,11 +76,11 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{Array, Document, Table, Value, ValueKind};
-use tidepool_core::hash::{sha256, to_hex};
-use tidepool_core::path;
-use tidepool_text::{Cursor, Format, Rope, Selection};
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{Array, Document, Table, Value, ValueKind};
+use cargobay_core::hash::{sha256, to_hex};
+use cargobay_core::path;
+use cargobay_text::{Cursor, Format, Rope, Selection};
 
 use crate::WorkspaceError;
 use crate::folder::Folder;
@@ -89,7 +89,7 @@ use crate::read::{self, Links};
 /// The folder in the user data folder that holds the session files.
 pub const DIR_NAME: &str = "sessions";
 
-/// The session file's format version, which Tidepool writes and reads.
+/// The session file's format version, which Cargobay writes and reads.
 pub const VERSION: i64 = 1;
 
 /// The largest session file read: 1 MiB.
@@ -114,8 +114,8 @@ pub const MAX_CURSORS: usize = 1024;
 /// The longest path stored, in bytes: 4,096, Linux's `PATH_MAX`.
 pub const MAX_PATH_BYTES: usize = 4096;
 
-/// The comment Tidepool writes at the top of the file.
-const HEADER: &str = "# The editors a folder had open (ADR-0068). Tidepool writes this file.\n";
+/// The comment Cargobay writes at the top of the file.
+const HEADER: &str = "# The editors a folder had open (ADR-0068). Cargobay writes this file.\n";
 
 /// How the editors of a folder were laid out.
 #[derive(Clone, Debug, PartialEq)]
@@ -255,7 +255,7 @@ impl Session {
 
     /// Writes the session to its file in `data_dir`, the user data folder,
     /// making `sessions/` if needed, through a temporary file and a rename
-    /// ([`tidepool_text::file::save`]).
+    /// ([`cargobay_text::file::save`]).
     ///
     /// It blocks on the file system, so call it on a worker.
     ///
@@ -272,7 +272,7 @@ impl Session {
                 source,
             })?;
         }
-        tidepool_text::file::save(&file, &Rope::from(text.as_str()), Format::UTF8).map_err(
+        cargobay_text::file::save(&file, &Rope::from(text.as_str()), Format::UTF8).map_err(
             |source| WorkspaceError::Save {
                 path: file.clone(),
                 source,
@@ -403,7 +403,7 @@ pub fn parse(bytes: &[u8], path: &Path) -> Result<Session, WorkspaceError> {
             limit: MAX_FILE_BYTES,
         });
     }
-    let root = tidepool_codec::toml::parse_bytes(bytes, LIMITS).map_err(|source| {
+    let root = cargobay_codec::toml::parse_bytes(bytes, LIMITS).map_err(|source| {
         WorkspaceError::Toml {
             path: path.to_path_buf(),
             source,
@@ -726,10 +726,10 @@ mod tests {
 
     #[test]
     fn file_names_are_the_paths_hash() {
-        let name = file_name(Path::new("/home/me/src/tidepool"));
+        let name = file_name(Path::new("/home/me/src/cargobay"));
         assert_eq!(name.len(), 64 + ".toml".len());
         assert!(name.ends_with(".toml"));
-        assert_ne!(name, file_name(Path::new("/home/me/src/tidepool2")));
+        assert_ne!(name, file_name(Path::new("/home/me/src/cargobay2")));
         assert_eq!(
             path_in(Path::new("/data"), Path::new("/w")),
             Path::new("/data")

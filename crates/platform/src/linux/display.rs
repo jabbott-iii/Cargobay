@@ -15,7 +15,7 @@
 //! Which X servers the window connects to: a local one, over a Unix socket
 //! only (ADR-0039, ADR-0050).
 //!
-//! New in Tidepool. Nadir passes `XOpenDisplay` null, which reads `DISPLAY`
+//! New in Cargobay. Nadir passes `XOpenDisplay` null, which reads `DISPLAY`
 //! itself and may connect over TCP.
 //!
 //! The connection to the X server is the one socket `AGENTS.md` rule 8
@@ -45,12 +45,12 @@
 //!   name (`localhost:10.0`, which `ssh -X` sets), a transport
 //!   (`tcp/…`, `inet6/…`, `unix/…`), a socket path (`/…`), or a display or
 //!   screen number that is not decimal digits, or is over `i32::MAX`.
-//!   `unix/:N` is the spelling Tidepool gives Xlib, not one `DISPLAY` may
+//!   `unix/:N` is the spelling Cargobay gives Xlib, not one `DISPLAY` may
 //!   use: the values accepted are ADR-0039's.
 //!
 //! `XOpenDisplay` is never given null, which would make it read `DISPLAY`
 //! itself. Xlib still reads the Xauthority file and sends the display's
-//! cookie over the socket; Tidepool never reads the file.
+//! cookie over the socket; Cargobay never reads the file.
 
 use std::ffi::OsStr;
 
@@ -131,7 +131,7 @@ fn check_number(digits: &[u8]) -> Result<(), Number> {
 mod tests {
     use std::os::unix::ffi::OsStrExt as _;
 
-    use tidepool_core::testing::check;
+    use cargobay_core::testing::check;
 
     use super::*;
 

@@ -1,5 +1,5 @@
 [package]
-name = "tidepool-agent"
+name = "cargobay-agent"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

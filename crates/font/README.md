@@ -1,13 +1,13 @@
-# tidepool-font
+# cargobay-font
 
 TrueType parsing, the glyph rasterizer, the glyph atlas and text layout, for
 the bundled Saira and JetBrains Mono faces. Pure; malformed fonts return
 errors.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`tidepool-gui` lays out and draws text with it, beside `gfx`, and
-`tidepool-bench` measures its atlas's fill; it needs only
-`tidepool-core`, and its library uses no crate at all (its tests use
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`cargobay-gui` lays out and draws text with it, beside `gfx`, and
+`cargobay-bench` measures its atlas's fill; it needs only
+`cargobay-core`, and its library uses no crate at all (its tests use
 `core`'s fuzz engine and FNV-1a hash).
 
 Layer 1, OS behavior, formats and pure engines. It may use `core`, as its
@@ -100,7 +100,7 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-font = { path = "../font" }
+cargobay-font = { path = "../font" }
 ```
 
 Parse a face, map a character to its glyph, and rasterize the glyph at
@@ -109,8 +109,8 @@ of coverage a pixel, rows from the top; its `left` and `top` place it from
 the pen on the baseline, y growing downwards:
 
 ```rust
-use tidepool_font::ttf::{Font, NameId};
-use tidepool_font::{FontError, Limits, outline};
+use cargobay_font::ttf::{Font, NameId};
+use cargobay_font::{FontError, Limits, outline};
 
 fn main() -> Result<(), FontError> {
     let path = concat!(
@@ -143,10 +143,10 @@ hands `pixels()` to `gfx::glyph::Mask::new` with the atlas's size as its
 stride, and draws each glyph's `Mask::region`:
 
 ```rust
-use tidepool_font::FontError;
-use tidepool_font::atlas::{Atlas, GlyphKey, Subpixel};
-use tidepool_font::bundled::{self, Face};
-use tidepool_font::layout::{self, PxSize, Style};
+use cargobay_font::FontError;
+use cargobay_font::atlas::{Atlas, GlyphKey, Subpixel};
+use cargobay_font::bundled::{self, Face};
+use cargobay_font::layout::{self, PxSize, Style};
 
 fn main() -> Result<(), FontError> {
     let faces = bundled::load()?;
@@ -176,7 +176,7 @@ fn main() -> Result<(), FontError> {
 A character no bundled face has falls back to a `.notdef` box:
 
 ```rust
-use tidepool_font::bundled::{self, Face};
+use cargobay_font::bundled::{self, Face};
 
 let faces = bundled::load().expect("the bundled faces");
 let saira = Face::SairaRegular.id();
@@ -187,8 +187,8 @@ assert!(faces.resolve(saira, '中').is_ok_and(|found| found.is_notdef()));
 A malformed font is an error that says where it went wrong:
 
 ```rust
-use tidepool_font::ttf::Font;
-use tidepool_font::{FontError, Limits};
+use cargobay_font::ttf::Font;
+use cargobay_font::{FontError, Limits};
 
 let error = Font::parse(b"OTTO and the rest".to_vec(), Limits::DEFAULT)
     .expect_err("CFF outlines are not read");
@@ -208,7 +208,7 @@ assert!(matches!(error, FontError::Ttf { offset: 0, .. }));
 - What is read and checked, and how coverage relates to the non-zero
   winding rule: the module docs of `ttf` and `outline`; how text is set,
   falls back and is cached: those of `layout`, `fallback` and `atlas`.
-- API reference: `cargo doc -p tidepool-font --open`
+- API reference: `cargo doc -p cargobay-font --open`
 
 ## Rules
 
@@ -228,7 +228,7 @@ assert!(matches!(error, FontError::Ttf { offset: 0, .. }));
 ## Checks
 
 ```bash
-cargo test -p tidepool-font
+cargo test -p cargobay-font
 cargo xtask golden
 cargo xtask fuzz-smoke --target ttf --secs 60
 ```

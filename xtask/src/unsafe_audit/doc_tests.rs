@@ -14,7 +14,7 @@
 
 //! The documentation of a source file, read for the code blocks that
 //! rustdoc compiles as doc tests, so that `unsafe-audit` can fail on
-//! `unsafe` in them outside `tidepool-sys` and `tidepool-platform`
+//! `unsafe` in them outside `cargobay-sys` and `cargobay-platform`
 //! (ADR-0037).
 //!
 //! [`gather`] collects each documented item's pieces of documentation, in

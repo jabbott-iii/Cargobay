@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The fuzz targets of `tidepool-workspace`: `ignore`, `settings` and
+//! The fuzz targets of `cargobay-workspace`: `ignore`, `settings` and
 //! `session`, one test named after each (ADR-0027, ADR-0067, ADR-0068,
 //! `docs/04-quality.md` → "Fuzz smoke").
 //!
@@ -31,7 +31,7 @@
 //! - for paths the input's lines give, [`Ignore::is_ignored`] with the file
 //!   as the root's `.gitignore` is exactly "a folder above the path, or
 //!   the path itself, is matched to be ignored, or a name is `.git`", the
-//!   same twice, and the same file as a `.tidepoolignore` over an empty
+//!   same twice, and the same file as a `.cargobayignore` over an empty
 //!   `.gitignore` gives the same answers;
 //! - the glob matcher agrees with a port of Git's `wildmatch` (Git's
 //!   `wildmatch.c`, which backtracks), for the input's first line as a
@@ -73,14 +73,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use tidepool_core::testing::fuzz::{Outcome, Target};
-use tidepool_workspace::WorkspaceError;
-use tidepool_workspace::folder::{Folder, Ignore, IgnoreFile, IgnoreLimits, Match};
-use tidepool_workspace::session::{
+use cargobay_core::testing::fuzz::{Outcome, Target};
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::folder::{Folder, Ignore, IgnoreFile, IgnoreLimits, Match};
+use cargobay_workspace::session::{
     self, Group, Layout, MAX_CURSORS, MAX_DEPTH, MAX_EDITORS, MAX_GROUPS, MAX_PANES, Session,
 };
-use tidepool_workspace::settings::{Kind, Schema, Scope, Settings, SettingsFile, Source, Value};
-use tidepool_workspace::trust::{self, TrustStore};
+use cargobay_workspace::settings::{Kind, Schema, Scope, Settings, SettingsFile, Source, Value};
+use cargobay_workspace::trust::{self, TrustStore};
 
 /// The repository root, where `fuzz/` is.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -317,10 +317,10 @@ fn read_ignore(input: &[u8]) {
 
     let mut as_git = Ignore::new();
     as_git.set_git_ignore(Path::new(""), file.clone());
-    let mut as_tidepool = Ignore::new();
-    as_tidepool.set_tidepool_ignore(Path::new(""), file.clone());
+    let mut as_cargobay = Ignore::new();
+    as_cargobay.set_cargobay_ignore(Path::new(""), file.clone());
     let empty = IgnoreFile::parse(b"", origin, &LIMITS).expect("an empty file");
-    as_tidepool.set_git_ignore(Path::new(""), empty);
+    as_cargobay.set_git_ignore(Path::new(""), empty);
     for path in paths(input) {
         for is_dir in [false, true] {
             let expected = expected_ignored(&file, &path, is_dir);
@@ -337,9 +337,9 @@ fn read_ignore(input: &[u8]) {
             assert_eq!(got, expected, "{path:?} dir={is_dir}");
             assert_eq!(as_git.is_ignored(&shown, is_dir), got, "the same twice");
             assert_eq!(
-                as_tidepool.is_ignored(&shown, is_dir),
+                as_cargobay.is_ignored(&shown, is_dir),
                 got,
-                "as a `.tidepoolignore`"
+                "as a `.cargobayignore`"
             );
         }
     }
@@ -686,14 +686,14 @@ fn check_values(schema: &Schema, settings: &Settings, layers: &[Source]) {
     }
 }
 
-/// A folder that a trust store trusts, `tidepool-fuzz-settings` in the
+/// A folder that a trust store trusts, `cargobay-fuzz-settings` in the
 /// system's temporary folder, for the workspace's layer.
 fn trusted_folder() -> &'static (Folder, TrustStore) {
     static FOLDER: OnceLock<(Folder, TrustStore)> = OnceLock::new();
     FOLDER.get_or_init(|| {
         // One fixed folder, shared by runs, so that none are left behind;
         // trusting it again changes nothing.
-        let dir = std::env::temp_dir().join("tidepool-fuzz-settings");
+        let dir = std::env::temp_dir().join("cargobay-fuzz-settings");
         std::fs::create_dir_all(dir.join("work")).expect("make the scratch folder");
         let folder = Folder::open(dir.join("work")).expect("open the scratch folder");
         let mut store = TrustStore::load(&dir.join("data"));
@@ -719,7 +719,7 @@ fn read_settings(input: &[u8]) {
     // A workspace's file not from a trusted folder gives nothing.
     let untrusted = SettingsFile::from_bytes(
         Scope::Workspace,
-        "fuzz/.tidepool/settings.toml",
+        "fuzz/.cargobay/settings.toml",
         Some(input),
     );
     let refused = Settings::resolve(&schema, None, Some(&untrusted));

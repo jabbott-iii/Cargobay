@@ -2,16 +2,16 @@
 
 ## Purpose
 
-Tidepool is an IDE for software developers, written in Rust, with no
+Cargobay is an IDE for software developers, written in Rust, with no
 third-party crates. It runs on Linux, macOS and Windows as a native GUI, and
 in a terminal as a TUI with vim-style modal editing.
 
-Rust and Markdown are first-class from the start (ADR-0005). Tidepool also
+Rust and Markdown are first-class from the start (ADR-0005). Cargobay also
 builds and signs Android (`.apk`, `.aab`) and iOS (`.app`, `.xcarchive`,
 `.ipa`) apps, and it has AI features through plugged-in language agents.
 
-Tidepool is built to be used on itself. The rule is: **a feature is not done
-until Tidepool's own development uses it.** Dogfooding starts at M4.
+Cargobay is built to be used on itself. The rule is: **a feature is not done
+until Cargobay's own development uses it.** Dogfooding starts at M4.
 
 ## Goals
 
@@ -21,7 +21,7 @@ until Tidepool's own development uses it.** Dogfooding starts at M4.
    parsers, protocols. Any bug can be understood and fixed in-house
    (ADR-0001).
 3. **Managed toolchains:** rust-analyzer, git, the Android SDK and Xcode
-   are installed, updated, configured and driven by Tidepool, through each
+   are installed, updated, configured and driven by Cargobay, through each
    tool's official channel, with panels in the IDE (ADR-0002).
 4. Build, sign and verify Android and iOS artifacts from the IDE.
 5. AI completion, chat and edit proposals through language agents, plus
@@ -29,7 +29,7 @@ until Tidepool's own development uses it.** Dogfooding starts at M4.
 6. One visual identity: jabbott.dev's dark "capsuleer" design language
    (ADR-0004, `docs/subsystems/ui-and-theme.md`).
 7. Plugins in Lunaferra, the owner's own scripting language derived from
-   Lua 5.5, run by Lunaferra's interpreter inside Tidepool, which reach
+   Lua 5.5, run by Lunaferra's interpreter inside Cargobay, which reach
    only what the plugin API gives them and never make typing wait
    (ADR-0061, ADR-0073, M15).
 8. Small enough for one engineer and a coding agent to hold in their heads.
@@ -37,7 +37,7 @@ until Tidepool's own development uses it.** Dogfooding starts at M4.
 
 ## Non-goals
 
-- Bundling or rebuilding outside tools (ADR-0002). Tidepool drives
+- Bundling or rebuilding outside tools (ADR-0002). Cargobay drives
   rust-analyzer, git, the SDKs and Xcode; it does not ship or reimplement
   them.
 - Running Apple SDKs anywhere but macOS (ADR-0008).
@@ -47,7 +47,7 @@ until Tidepool's own development uses it.** Dogfooding starts at M4.
   ADR-0061), collaborative editing, remote development servers. Backlog.
 - Agents that run commands or tools inside the IDE. Agents read context and
   propose edits only (ADR-0009).
-- App store upload automation (Play Console, App Store Connect). Tidepool
+- App store upload automation (Play Console, App Store Connect). Cargobay
   produces and verifies signed artifacts. Backlog.
 - Vimscript, or loading a user's `.vimrc` as-is. Vim mode is a defined
   subset (ADR-0006).
@@ -71,10 +71,10 @@ session, so the GUI runs through XWayland (ADR-0010).
 | Keystroke to pixels | p99 ≤ 16 ms at 1920×1080 on the reference machine |
 | Scrolling | 60 fps through a 10,000-line Rust file at 1080p |
 | Open a file | 10 MB in ≤ 200 ms; 100 MB in ≤ 1 s (large-file mode above 16 MB) |
-| Project search | Tidepool's repository in ≤ 300 ms, warm |
+| Project search | Cargobay's repository in ≤ 300 ms, warm |
 | Idle | No redraw and ~0% CPU when nothing changes |
 | Slow LSP server or agent | Adds 0 ms to keystroke latency (UI thread never waits) |
-| Memory | ≤ 200 MB resident with Tidepool's workspace open, excluding external tools |
+| Memory | ≤ 200 MB resident with Cargobay's workspace open, excluding external tools |
 | Shipped binary | ≤ 25 MB per platform, including bundled fonts |
 
 One measured exception to the keystroke budget is accepted: typing at
@@ -89,7 +89,7 @@ Revisit these if any turns out to be wrong.
 - Developers have a network connection when they first install toolchains.
   Editing works fully offline.
 - The user has, or can get, an administrator account for installs that need
-  one (git from a package manager, Xcode). Tidepool never elevates silently.
+  one (git from a package manager, Xcode). Cargobay never elevates silently.
 - A Mac is available (local or over SSH) for iOS work (ADR-0008).
 - Desktop machines have at least 8 GB RAM and an SSD.
 - X11 or XWayland is available on Linux desktops (ADR-0010).
@@ -114,7 +114,7 @@ S ≈ <1k lines, M ≈ 1–3k, L ≈ 3–6k, XL ≈ 6k+.
 | `toolchain` | L | Tool registry, detection, installs, updates, supervision, downloads |
 | `vcs`, `term` | M each | git over the CLI; VT parser and PTY terminal |
 | `editor` | XL | Editor view, vim mode, panels: files, search, problems, git, toolchains, devices, chat |
-| `agent` | M | TAP host, context assembly, consent, predictive engine |
+| `agent` | M | CAP host, context assembly, consent, predictive engine |
 | `script` + plugin host | S + M | A wrapper over Lunaferra, the owner's own language and interpreter in Rust, which builds the interpreter (ADR-0073); manifests, the plugin thread, the API, and its view (ADR-0061) |
 | `mobile` | L | Android and iOS pipelines, signing orchestration |
 | `gui`, `tui` | M each | Frontends over the same `ui` draw lists |
@@ -122,7 +122,7 @@ S ≈ <1k lines, M ≈ 1–3k, L ≈ 3–6k, XL ≈ 6k+.
 
 The biggest risk is **breadth**: three windowing systems, a font
 rasterizer, a UI toolkit, a terminal emulator and two mobile toolchains, all
-without crates. The roadmap lands Linux first, makes Tidepool usable on
+without crates. The roadmap lands Linux first, makes Cargobay usable on
 itself early (M4), and adds one capability area per milestone.
 
 ## Top risks and mitigations
@@ -137,7 +137,7 @@ itself early (M4), and adds one capability area per milestone.
 | iOS needs macOS and Xcode | Remote-Mac builds over SSH; clear messages when no Mac is configured (ADR-0008) |
 | Android and Apple tooling changes | Version detection, gated real-tool tests, re-check official docs at the start of M10 and M11 |
 | Plugins run third-party code inside the IDE | Lunaferra's interpreter, without its JIT, with no files, sockets, or programs beyond the plugin API; instruction and memory limits on every call; off until enabled; a workspace's plugins only once it is trusted (ADR-0061, ADR-0073, ADR-0014) |
-| Lunaferra is not on crates.io, or misses one of Tidepool's requirements, when M15.1 is due | ADR-0073 lists the requirements for Lunaferra's roadmap; `tidepool-script` tests each one; exact versions, and each update reviewed as a change of its own |
+| Lunaferra is not on crates.io, or misses one of Cargobay's requirements, when M15.1 is due | ADR-0073 lists the requirements for Lunaferra's roadmap; `cargobay-script` tests each one; exact versions, and each update reviewed as a change of its own |
 | AI leaks secrets or applies bad edits | IDE-side context assembly with a deny-list, consent, edits as reviewable proposals (ADR-0009) |
 | Vim mode scope creep | A defined subset with a conformance table; Vimscript is a non-goal (ADR-0006) |
 | One maintainer | Small tasks with acceptance criteria and verification commands; Claude Code agents with narrow briefs |

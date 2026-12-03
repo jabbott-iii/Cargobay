@@ -15,7 +15,7 @@
 //! Drawing images: [`copy`] (replacing pixels), [`blit`] (source-over) and
 //! [`blit_scaled`] (source-over, with a [`Filter`]).
 //!
-//! New in Tidepool; not ported (Nadir draws with OpenGL).
+//! New in Cargobay; not ported (Nadir draws with OpenGL).
 //!
 //! # Scaling
 //!
@@ -33,8 +33,8 @@
 //!
 //! An identity scale reproduces the source with either filter.
 
-use tidepool_core::color::PremultipliedColor;
-use tidepool_core::geom::{DevicePoint, DeviceRect};
+use cargobay_core::color::PremultipliedColor;
+use cargobay_core::geom::{DevicePoint, DeviceRect};
 
 use crate::blend::{blend_pixel, from_bgra};
 use crate::clip::Edges;
@@ -242,7 +242,7 @@ fn draw_unscaled(
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::geom::DeviceSize;
+    use cargobay_core::geom::DeviceSize;
 
     use super::*;
     use crate::blend::to_bgra;

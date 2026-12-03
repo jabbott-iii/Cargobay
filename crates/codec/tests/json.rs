@@ -16,13 +16,13 @@
 //! tests of the parser and the writers working together.
 //!
 //! Ported from nadir-codec `tests/json.rs`, with its RFC 8259 example files
-//! and `escapes.json`. Adapted for Tidepool: both dialects, `u64` integers,
+//! and `escapes.json`. Adapted for Cargobay: both dialects, `u64` integers,
 //! byte input (random bytes and byte-level mutations, which can break
-//! UTF-8), checks on error offsets, and Tidepool fixtures (`settings.jsonc`,
+//! UTF-8), checks on error offsets, and Cargobay fixtures (`settings.jsonc`,
 //! `cargo_metadata.json`) in place of Nadir's game prefabs.
 //!
 //! Every property test prints its seed and a command to rerun it if it
-//! fails; set `TIDEPOOL_SEED` to run it with another seed.
+//! fails; set `CARGOBAY_SEED` to run it with another seed.
 //!
 //! The no-panic properties also run each input under random small
 //! [`Limits`], so that every limit's error path is reached, and give each
@@ -36,11 +36,11 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
+use cargobay_codec::json::{self, Dialect, ErrorKind, Number, Value};
+use cargobay_codec::{CodecError, Limits};
+use cargobay_core::Pcg32;
+use cargobay_core::testing::{check, check_sized};
 use common::identical;
-use tidepool_codec::json::{self, Dialect, ErrorKind, Number, Value};
-use tidepool_codec::{CodecError, Limits};
-use tidepool_core::Pcg32;
-use tidepool_core::testing::{check, check_sized};
 
 const DIALECTS: [Dialect; 2] = [Dialect::Json, Dialect::Jsonc];
 
@@ -262,8 +262,8 @@ fn cargo_metadata_output_reads_as_bytes() {
     );
     let scale = packages[0]
         .get("metadata")
-        .and_then(|metadata| metadata.get("tidepool"))
-        .and_then(|tidepool| tidepool.get("scale"))
+        .and_then(|metadata| metadata.get("cargobay"))
+        .and_then(|cargobay| cargobay.get("scale"))
         .and_then(Value::as_f64);
     assert_eq!(scale, Some(1.5));
 
@@ -298,7 +298,7 @@ fn jsonc_settings_parse_with_comments_and_trailing_commas() {
         keys(&settings),
         ["theme", "font", "editor", "languages", "note"]
     );
-    assert_eq!(str_of(&settings, "theme"), "tidepool-dark");
+    assert_eq!(str_of(&settings, "theme"), "cargobay-dark");
 
     let font = settings.get("font").expect("font");
     assert_eq!(keys(font), ["family", "size", "ligatures"]);

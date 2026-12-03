@@ -15,7 +15,7 @@ so they can fill them in. Until **Git access** is filled in, treat it as "read-o
   the user talks to stages and commits only when the user asks for it in the current conversation;
   it never pushes, force-pushes, amends, rebases, merges, or tags, even when asked, and a subagent
   commits nothing
-- **Done checks:** `cargo xtask ci`, run on Linux as `TIDEPOOL_IT_X11=1 xvfb-run -a cargo xtask ci`;
+- **Done checks:** `cargo xtask ci`, run on Linux as `CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci`;
   the `Verify` commands of the roadmap task the work belongs to; and the "Before finishing" steps of
   each rule in this folder that applies
 - **Never commit:** `target/`, which holds the build output, the actual and diff images of
@@ -25,10 +25,10 @@ so they can fill them in. Until **Git access** is filled in, treat it as "read-o
   ucd`)
 - **Push effect:** a push to `main` runs `ci.yml` (the gate on Linux, macOS, and Windows) and
   `codeql.yml`; once CI passes on `main`, `pages.yml` builds the demo page and publishes it at
-  https://jabbott.dev/Tidepool/, after the Pages source is switched to GitHub Actions (M0.14)
+  https://jabbott.dev/Cargobay/, after the Pages source is switched to GitHub Actions (M0.14)
 - **Scopes:** a crate's short name: `core`, `sys`, `platform`, `codec`, `text`, `regex`, `gfx`,
   `font`, `markdown`, `rpc`, `toolchain`, `syntax`, `term`, `workspace`, `ui`, `lang`, `vcs`,
-  `agent`, `mobile`, `editor`, `gui`, `tui`, `app` (the `tidepool` binary), or `testkit`; and
+  `agent`, `mobile`, `editor`, `gui`, `tui`, `app` (the `cargobay` binary), or `testkit`; and
   `xtask`, `bench`, `site`, `fuzz`, and `claude` for `.claude/`
 - **Changes that travel together:** a roadmap task's code, tests and docs (its spec, its crates'
   `README.md` status, the diagrams that draw it, and `AGENTS.md` for a new command, crate, or rule),

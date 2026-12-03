@@ -34,23 +34,23 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{Point, Rect, Size};
-use tidepool_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check_sized;
-use tidepool_text::pos::grapheme;
-use tidepool_ui::a11y::{AccessNode, Role};
-use tidepool_ui::draw::Command;
-use tidepool_ui::input::{ActionKind, Response};
-use tidepool_ui::layout::{Length, Style};
-use tidepool_ui::metrics::{FixedMetrics, TextMetrics};
-use tidepool_ui::theme::{LIMITS, TIDEPOOL_DARK_TOML, Theme, Token};
-use tidepool_ui::widgets::{
+use cargobay_core::color::Color;
+use cargobay_core::geom::{Point, Rect, Size};
+use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton, ScrollDelta};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check_sized;
+use cargobay_text::pos::grapheme;
+use cargobay_ui::a11y::{AccessNode, Role};
+use cargobay_ui::draw::Command;
+use cargobay_ui::input::{ActionKind, Response};
+use cargobay_ui::layout::{Length, Style};
+use cargobay_ui::metrics::{FixedMetrics, TextMetrics};
+use cargobay_ui::theme::{CARGOBAY_DARK_TOML, LIMITS, Theme, Token};
+use cargobay_ui::widgets::{
     self, Collection, CollectionKind, Column, Control, DISABLED_OPACITY, FOCUS_WIDTH,
     MAX_CELL_BYTES, MAX_VIEW_ROWS, ROW_HEIGHT, ROW_MARGIN, Row, Rows,
 };
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const WINDOW: Size = Size::new(400.0, 300.0);
@@ -1936,7 +1936,7 @@ fn a_collection_s_focus_outline_is_inside_its_bounds_and_damages_only_itself() {
         Style::column()
             .width(Length::Fixed(150.0))
             .height(Length::Fill(1.0))
-            .padding(tidepool_ui::layout::Insets::all(FOCUS_WIDTH)),
+            .padding(cargobay_ui::layout::Insets::all(FOCUS_WIDTH)),
     );
     let id = tree.insert(root, list).expect("the list");
     tree.insert(root, Collection::list("Other", labels(3)).node())
@@ -1950,7 +1950,7 @@ fn a_collection_s_focus_outline_is_inside_its_bounds_and_damages_only_itself() {
 #[test]
 fn the_collections_paint_with_the_tree_s_theme() {
     // A theme whose collection tokens differ: each row's look follows it.
-    let text = TIDEPOOL_DARK_TOML
+    let text = CARGOBAY_DARK_TOML
         .replacen(
             "row-hover = { value = \"rgba(255,255,255,0.025)\"",
             "row-hover = { value = \"rgba(255,0,0,0.025)\"",

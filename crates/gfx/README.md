@@ -1,13 +1,13 @@
-# tidepool-gfx
+# cargobay-gfx
 
 The CPU rasterizer for the GUI: a premultiplied framebuffer, the primitives
 the jabbott.dev look needs (cut corners, hairlines, bracket corners),
 clipping, glyph blits, the cached backdrop and damage tracking. Pure and
 deterministic, so golden frames are shared across OSes.
 
-It is part of [Tidepool](https://github.com/jabbott-iii/Tidepool), where
-`tidepool-gui` paints `ui`'s draw lists with it, beside `font`; it needs
-only `tidepool-core`, and no OS.
+It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), where
+`cargobay-gui` paints `ui`'s draw lists with it, beside `font`; it needs
+only `cargobay-core`, and no OS.
 
 Layer 1, OS behavior, formats and pure engines. It may use `core`, as its
 row of the dependency matrix in
@@ -75,21 +75,21 @@ A workspace crate whose row of the matrix allows it depends on it by path:
 
 ```toml
 [dependencies]
-tidepool-gfx = { path = "../gfx" }
+cargobay-gfx = { path = "../gfx" }
 ```
 
 Draw a focused panel over the backdrop, then an amber button, and find
 what the button changed:
 
 ```rust
-use tidepool_core::color::Color;
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
-use tidepool_gfx::GfxError;
-use tidepool_gfx::backdrop::{Backdrop, BackdropStyle};
-use tidepool_gfx::clip::{ClipStack, intersect};
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gfx::raster::{self, Corners};
-use tidepool_gfx::{damage, image};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Scale};
+use cargobay_gfx::GfxError;
+use cargobay_gfx::backdrop::{Backdrop, BackdropStyle};
+use cargobay_gfx::clip::{ClipStack, intersect};
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gfx::raster::{self, Corners};
+use cargobay_gfx::{damage, image};
 
 fn main() -> Result<(), GfxError> {
     let size = DeviceSize::new(320, 200);
@@ -137,7 +137,7 @@ fn main() -> Result<(), GfxError> {
   rendering); ADR-0004 (the jabbott.dev look); ADR-0044 (the golden
   scenes); ADR-0057 (the backdrop's circuits and synapses, drawn
   still).
-- API reference: `cargo doc -p tidepool-gfx --open`
+- API reference: `cargo doc -p cargobay-gfx --open`
 
 ## Rules
 
@@ -151,7 +151,7 @@ fn main() -> Result<(), GfxError> {
 ## Checks
 
 ```bash
-cargo test -p tidepool-gfx
+cargo test -p cargobay-gfx
 cargo xtask golden
 ```
 

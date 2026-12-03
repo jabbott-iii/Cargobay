@@ -1,4 +1,4 @@
-# Subsystem: `tidepool-mobile`
+# Subsystem: `cargobay-mobile`
 
 Builds, signs, verifies and installs Android and iOS apps. Every tool it
 uses comes from `toolchain` (ADR-0002); every signature comes from the
@@ -18,7 +18,7 @@ platform's official signer (ADR-0007).
 
 | Module | Provides |
 | :- | :- |
-| `project` | Detects Gradle projects (`settings.gradle(.kts)`, `gradlew`), Xcode projects (`.xcodeproj`, `.xcworkspace`), and Tidepool manifests (`tidepool-android.toml`, `tidepool-ios.toml`) |
+| `project` | Detects Gradle projects (`settings.gradle(.kts)`, `gradlew`), Xcode projects (`.xcodeproj`, `.xcworkspace`), and Cargobay manifests (`cargobay-android.toml`, `cargobay-ios.toml`) |
 | `android::gradle` | Runs the project's wrapper (`./gradlew :app:assembleRelease`, `:app:bundleRelease`) in trusted workspaces; parses output for errors; finds artifacts |
 | `android::direct` | Gradle-free pipeline (below) |
 | `android::sign` | Keystore creation (`keytool -genkeypair`), alias listing, APK and AAB signing and verification |
@@ -30,7 +30,7 @@ platform's official signer (ADR-0007).
 | `ios::remote` | Remote-Mac mode (ADR-0008): `rsync` the project over `ssh`, run the pipeline there, copy artifacts back |
 | `inspect` | Opens APK, AAB and IPA as archives (`codec::zip`) and shows the manifest, ABIs, resources, signatures summary and sizes |
 
-## Android: Gradle-free pipeline (`tidepool-android.toml`)
+## Android: Gradle-free pipeline (`cargobay-android.toml`)
 
 For Java/Kotlin apps without Gradle and for Rust `NativeActivity` apps.
 
@@ -53,7 +53,7 @@ Android's docs caution that the AAPT2 in build-tools may not support
 `bundletool`. Confirm the right AAPT2 source when M10 starts and record it
 in the descriptor.
 
-## iOS: Xcode-project-free Rust apps (`tidepool-ios.toml`)
+## iOS: Xcode-project-free Rust apps (`cargobay-ios.toml`)
 
 1. `cargo build --release --target aarch64-apple-ios` (and
    `aarch64-apple-ios-sim` for the simulator).
@@ -75,7 +75,7 @@ in the descriptor.
   -storepass:env NAME`, `-keypass:env NAME`), or, for tools that accept only
   `pass:` or `file:` (`bundletool`), a 0600 file in a 0700 temp directory
   removed after the call, on every path.
-- Signing identities stay in the Keychain; Tidepool refers to them by name
+- Signing identities stay in the Keychain; Cargobay refers to them by name
   or SHA-1 fingerprint and never exports keys.
 - Keystores, `.p12`, `.p8`, provisioning profiles and `keystore.properties`
   are excluded from search indexes, AI context and logs.
@@ -88,8 +88,8 @@ in the descriptor.
   `bundletool`, `adb`, `xcodebuild`, `codesign`, `security` and `simctl`
   output and exit codes.
 - A test asserts that no constructed `Command` argv contains a secret.
-- `TIDEPOOL_IT_ANDROID=1`: the Java and Rust samples produce a signed APK
+- `CARGOBAY_IT_ANDROID=1`: the Java and Rust samples produce a signed APK
   and AAB that pass every verifier, and install on an emulator.
-- `TIDEPOOL_IT_IOS=1` (macOS): the samples produce development and App
+- `CARGOBAY_IT_IOS=1` (macOS): the samples produce development and App
   Store `.ipa` files that pass `codesign --verify --deep --strict`; the
   simulator build launches.

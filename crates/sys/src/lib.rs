@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Hand-written raw FFI declarations for the OS APIs Tidepool calls: libc,
+//! Hand-written raw FFI declarations for the OS APIs Cargobay calls: libc,
 //! X11, objc/AppKit, Win32 and ConPTY.
 //!
 //! Specification: `docs/subsystems/sys-and-platform.md`.
@@ -21,7 +21,7 @@
 //! blocks, function types and symbol tables, each with the header it comes
 //! from, and layout assertions. Its only code is the tables' loaders and
 //! the message of the error they return.
-//! Only `tidepool-platform` may use it, and it wraps what it calls in a
+//! Only `cargobay-platform` may use it, and it wraps what it calls in a
 //! safe API.
 //!
 //! On every system, [`dynlib`]: the [`Library`](dynlib::Library) trait,
@@ -38,7 +38,7 @@
 //! exists only on that system. macOS and Windows are declared from M11.7
 //! and M12.1.
 
-// `tidepool-sys` and `tidepool-platform` are the only two crates allowed to
+// `cargobay-sys` and `cargobay-platform` are the only two crates allowed to
 // contain `unsafe` (AGENTS.md rule 4); every other crate inherits the
 // workspace `unsafe_code = "deny"`. Raw OS declarations need `unsafe extern`
 // blocks, so the lint is wrong here. `cargo xtask unsafe-audit` enforces

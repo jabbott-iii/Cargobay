@@ -16,7 +16,7 @@
 //! clusters, words, a line's first character that is not white space, and
 //! columns.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! # Why a long line is read in a window
 //!
@@ -43,8 +43,8 @@
 
 use std::ops::Range;
 
-use tidepool_text::pos::grapheme;
-use tidepool_text::{LineSpan, Rope, TextError};
+use cargobay_text::pos::grapheme;
+use cargobay_text::{LineSpan, Rope, TextError};
 
 use crate::view::{MAX_LINE_BYTES, TAB_STOP_SPACES};
 

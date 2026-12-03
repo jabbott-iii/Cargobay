@@ -1,6 +1,6 @@
 # A hand-made seed of the `theme` fuzz target: 8 levels deep, the target's limit.
 version = 1
-name = "tidepool-dark"
+name = "cargobay-dark"
 
 [colors]
 bg = { value = "#0b0c0d", ansi = 232 }

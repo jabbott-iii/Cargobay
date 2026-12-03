@@ -16,7 +16,7 @@
 //! output, what it prints, and, end to end, runs on a generated workspace
 //! whose fake targets are clean, find something, die, or print nothing.
 
-use tidepool_core::testing::fuzz::{PeakMemory, Slowest};
+use cargobay_core::testing::fuzz::{PeakMemory, Slowest};
 
 use super::*;
 use crate::walk::testing::{TempTree, symlink};
@@ -119,7 +119,7 @@ fn the_real_table_matches_the_repository() {
     assert_eq!(names.len(), TARGETS.len());
     for target in TARGETS {
         // Each package's tests/fuzz.rs has a test of the target's name.
-        let dir = target.package.strip_prefix("tidepool-").unwrap();
+        let dir = target.package.strip_prefix("cargobay-").unwrap();
         let path = root.join("crates").join(dir).join("tests/fuzz.rs");
         let manifest =
             fs::read_to_string(root.join("crates").join(dir).join("Cargo.toml")).unwrap();
@@ -304,7 +304,7 @@ fn a_target_s_output_is_read_for_its_verdict() {
     assert_eq!(
         classify(
             false,
-            &["error: could not compile `tidepool-codec` (test \"fuzz\")"]
+            &["error: could not compile `cargobay-codec` (test \"fuzz\")"]
         ),
         Verdict::NotBuilt
     );
@@ -344,7 +344,7 @@ fn a_target_s_output_is_read_for_its_verdict() {
     assert_eq!(
         classify(
             false,
-            &["error: test failed, to rerun pass `-p tidepool-codec --test fuzz`"]
+            &["error: test failed, to rerun pass `-p cargobay-codec --test fuzz`"]
         ),
         Verdict::ExitedWithoutResult
     );
@@ -359,7 +359,7 @@ fn a_target_s_output_is_read_for_its_verdict() {
             classify(
                 false,
                 &[
-                    "error: test failed, to rerun pass `-p tidepool-codec --test fuzz`",
+                    "error: test failed, to rerun pass `-p cargobay-codec --test fuzz`",
                     &format!("could not execute process `{command}` (never executed)"),
                 ]
             ),
@@ -425,7 +425,7 @@ fn each_target_s_line_says_what_it_did() {
     let options = options(&["--seed", "0xab", "--secs", "30"], FAKES).unwrap();
     let json = Target {
         name: "json",
-        package: "tidepool-codec",
+        package: "cargobay-codec",
     };
     let summary = Summary::parse(&line("json", 0, true)).unwrap();
     assert_eq!(
@@ -466,7 +466,7 @@ fn each_target_s_line_says_what_it_did() {
     ));
     assert_eq!(
         describe(&json, &options, &Verdict::NotRun),
-        "json: FAILED: no test named `json` ran in tidepool-codec's tests/fuzz.rs; the table \
+        "json: FAILED: no test named `json` ran in cargobay-codec's tests/fuzz.rs; the table \
          in xtask/src/fuzz.rs names it"
     );
     assert_eq!(
@@ -583,7 +583,7 @@ fn the_child_s_command_line_is_shown_with_its_variables() {
     let args = test_args(json);
     assert_eq!(
         cargo::display(&args),
-        "cargo test --profile fuzz -p tidepool-codec --test fuzz -- --exact json --nocapture"
+        "cargo test --profile fuzz -p cargobay-codec --test fuzz -- --exact json --nocapture"
     );
     let env = [
         (SECS_VAR, "60".to_string()),
@@ -592,8 +592,8 @@ fn the_child_s_command_line_is_shown_with_its_variables() {
     ];
     assert_eq!(
         shown_command(&env, &args),
-        "TIDEPOOL_FUZZ_SECS=60 TIDEPOOL_FUZZ_SEED=0x0000000000000001 TIDEPOOL_FUZZ_REPLAY=0 \
-         cargo test --profile fuzz -p tidepool-codec --test fuzz -- --exact json --nocapture"
+        "CARGOBAY_FUZZ_SECS=60 CARGOBAY_FUZZ_SEED=0x0000000000000001 CARGOBAY_FUZZ_REPLAY=0 \
+         cargo test --profile fuzz -p cargobay-codec --test fuzz -- --exact json --nocapture"
     );
 }
 
@@ -606,12 +606,12 @@ const FAKE_TESTS: &str = r#"
 use std::env::var;
 
 fn line(target: &str, findings: u32) -> String {
-    let secs: u64 = var("TIDEPOOL_FUZZ_SECS").unwrap().parse().unwrap();
+    let secs: u64 = var("CARGOBAY_FUZZ_SECS").unwrap().parse().unwrap();
     format!(
         "fuzz-result: target={target} seed={} seeds=1 crashes=0 inputs=5 micros={} \
          findings={findings} saved={findings} ranges=0 hung=0 stopped=time memory=skipped \
          memory_reason=fake reserved=skipped reserved_reason=fake",
-        var("TIDEPOOL_FUZZ_SEED").unwrap(),
+        var("CARGOBAY_FUZZ_SEED").unwrap(),
         secs * 1_000_000
     )
 }
@@ -632,7 +632,7 @@ fn found() {
 /// In a replay, writes `input` as the engine writes an input before it
 /// runs it.
 fn save(target: &str, input: &[u8]) {
-    if var("TIDEPOOL_FUZZ_REPLAY").unwrap() == "1" && var("FAKE_WRITES_NOTHING").is_err() {
+    if var("CARGOBAY_FUZZ_REPLAY").unwrap() == "1" && var("FAKE_WRITES_NOTHING").is_err() {
         let dir = format!("{}/../fuzz/crashes/{target}", env!("CARGO_MANIFEST_DIR"));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(format!("{dir}/.last-input"), input).unwrap();
@@ -718,8 +718,8 @@ fn a_run_spawns_cargo_test_for_each_target_and_reads_what_it_did() {
         assert!(
             text.starts_with(
                 "fuzz-smoke: 4 targets, 1 s each, seed 0x00000000000000ab (from --seed)\n\
-                 == clean: TIDEPOOL_FUZZ_SECS=1 TIDEPOOL_FUZZ_SEED=0x00000000000000ab \
-                 TIDEPOOL_FUZZ_REPLAY=0 cargo test --profile fuzz -p fake-fuzz --test fuzz -- \
+                 == clean: CARGOBAY_FUZZ_SECS=1 CARGOBAY_FUZZ_SEED=0x00000000000000ab \
+                 CARGOBAY_FUZZ_REPLAY=0 cargo test --profile fuzz -p fake-fuzz --test fuzz -- \
                  --exact clean --nocapture\n\
                  clean: ok: 5 inputs in 1.0 s (5 a second); written memory not checked (fake); \
                  reserved memory not checked (fake)\n"

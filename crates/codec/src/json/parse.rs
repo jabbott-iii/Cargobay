@@ -14,7 +14,7 @@
 
 //! The JSON / JSONC parser.
 //!
-//! Ported from nadir-codec `json/parse.rs`. Adapted for Tidepool:
+//! Ported from nadir-codec `json/parse.rs`. Adapted for Cargobay:
 //!
 //! - It is iterative: open arrays and objects live on a stack on the heap,
 //!   not in recursive calls, so the thread's stack use does not grow with

@@ -17,7 +17,7 @@
 //! `docs/04-quality.md` → "Golden frames"). Without `--bless` it is also a
 //! step of `ci` ([`check`]).
 //!
-//! Ported from nadir xtask `golden.rs`. Adapted for Tidepool: the scenes
+//! Ported from nadir xtask `golden.rs`. Adapted for Cargobay: the scenes
 //! are CPU scenes, so no renderer is named or checked; each drawing crate
 //! has one tolerance ([`Scenes::tolerance`]), 0 for `gfx`, and no pixel may
 //! differ by more, where Nadir let 0.1% of them; each crate's scenes write
@@ -30,7 +30,7 @@
 //! test per scene, named after it. The drawing crates are the workspace's
 //! members with a test target named `golden`, which `cargo metadata`
 //! lists; each has a row in [`SCENES`] with its tolerance. This tool may
-//! depend only on `tidepool-core` and `tidepool-codec`, so it runs them
+//! depend only on `cargobay-core` and `cargobay-codec`, so it runs them
 //! with `cargo test` (ADR-0017, extended by ADR-0044), naming a directory
 //! in [`DIR_VAR`], and each scene writes what it drew there as a PAM
 //! (Netpbm) file: the framebuffer's premultiplied bytes in RGBA order, rows
@@ -52,9 +52,9 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use tidepool_codec::qoi::{self, Channels, ColorSpace, Header};
-use tidepool_codec::{CodecError, Limits};
-use tidepool_core::cli::Args;
+use cargobay_codec::qoi::{self, Channels, ColorSpace, Header};
+use cargobay_codec::{CodecError, Limits};
+use cargobay_core::cli::Args;
 
 use crate::cargo;
 use crate::check::{self, Report};
@@ -79,7 +79,7 @@ const RENDERED: &str = "rendered";
 
 /// Names the directory a crate's scenes write to. Unset or empty, they
 /// draw but write nothing.
-pub(crate) const DIR_VAR: &str = "TIDEPOOL_GOLDEN_DIR";
+pub(crate) const DIR_VAR: &str = "CARGOBAY_GOLDEN_DIR";
 
 /// The largest side of a scene or a reference, in pixels. Scenes are small
 /// on purpose; the largest so far is 1,344 × 472 (`font_mono_scale_2`).
@@ -118,7 +118,7 @@ impl Scenes {
 /// The crates that draw scenes, in the order they run, with their
 /// tolerances: `gfx` exactly (M2.4); `font` within 1, for the coverage
 /// its scenes blend themselves (M2.5); `gui` exactly, painting `ui`'s
-/// draw lists with `gfx` and `font` (M3.5, ADR-0048); and the `tidepool`
+/// draw lists with `gfx` and `font` (M3.5, ADR-0048); and the `cargobay`
 /// binary exactly, painting `editor`'s shell, as the window shows it
 /// (M3.4, ADR-0060), and its editor view (M4.1, ADR-0063), with `gui`'s
 /// painter. A crate draws scenes when it is a member of the workspace
@@ -126,19 +126,19 @@ impl Scenes {
 /// its row here.
 pub(crate) const SCENES: &[Scenes] = &[
     Scenes {
-        package: "tidepool-gfx",
+        package: "cargobay-gfx",
         tolerance: 0,
     },
     Scenes {
-        package: "tidepool-font",
+        package: "cargobay-font",
         tolerance: 1,
     },
     Scenes {
-        package: "tidepool-gui",
+        package: "cargobay-gui",
         tolerance: 0,
     },
     Scenes {
-        package: "tidepool",
+        package: "cargobay",
         tolerance: 0,
     },
 ];
@@ -1016,7 +1016,7 @@ mod tests {
 
     /// One crate of scenes, exact.
     const GFX: &[Scenes] = &[Scenes {
-        package: "tidepool-gfx",
+        package: "cargobay-gfx",
         tolerance: 0,
     }];
 
@@ -1181,7 +1181,7 @@ mod tests {
         assert_eq!(report.violations, Vec::<String>::new());
         assert_eq!(
             report.notes,
-            ["golden: 1 scene drawn by tidepool-gfx", "  one  ok"]
+            ["golden: 1 scene drawn by cargobay-gfx", "  one  ok"]
         );
         // Only the scene's own file is left in the output.
         let output = tree.path().join(OUTPUT);
@@ -1241,7 +1241,7 @@ mod tests {
         changed[5] += 1;
         changed[10] -= 1;
         let loose = [Scenes {
-            package: "tidepool-font",
+            package: "cargobay-font",
             tolerance: 1,
         }];
         let report = run_with(
@@ -1275,7 +1275,7 @@ mod tests {
         let mut changed = pixels();
         changed[5] += 1;
         let loose = [Scenes {
-            package: "tidepool-font",
+            package: "cargobay-font",
             tolerance: 1,
         }];
         let scenes = || {
@@ -1292,7 +1292,7 @@ mod tests {
         assert_eq!(
             report.notes,
             [
-                "golden: 2 scenes drawn by tidepool-font",
+                "golden: 2 scenes drawn by cargobay-font",
                 "  one  ok, within the tolerance: differs by up to 1",
                 "  two  ok",
             ]
@@ -1301,7 +1301,7 @@ mod tests {
         assert_eq!(
             report.notes,
             [
-                "golden: 2 scenes drawn by tidepool-font",
+                "golden: 2 scenes drawn by cargobay-font",
                 "  one  blessed: updated tests/golden/one.qoi",
                 "  two  ok: already its reference",
             ]
@@ -1365,17 +1365,17 @@ mod tests {
         tree.write("tests/golden/one.qoi", reference());
         let two = [
             Scenes {
-                package: "tidepool-gfx",
+                package: "cargobay-gfx",
                 tolerance: 0,
             },
             Scenes {
-                package: "tidepool-font",
+                package: "cargobay-font",
                 tolerance: 1,
             },
         ];
         let report = run_with(&tree, &two, &[], |_: &Path, scenes: &Scenes, dir: &Path| {
             fs::write(dir.join("one.pam"), pam(3, 2, &pixels())).unwrap();
-            if scenes.package == "tidepool-gfx" {
+            if scenes.package == "cargobay-gfx" {
                 fs::write(dir.join("bad.pam"), b"P6\n").unwrap();
                 fs::write(dir.join("stray.png"), b"").unwrap();
                 Ok(true)
@@ -1385,10 +1385,10 @@ mod tests {
         });
         let violations = report.violations.join("\n");
         for expected in [
-            "`cargo test --package tidepool-font --test golden` failed; see its output above",
-            "target/golden/rendered/tidepool-gfx/bad.pam: no `ENDHDR` line",
-            "target/golden/rendered/tidepool-gfx/stray.png: not a scene's image",
-            "one: drawn by both tidepool-gfx and tidepool-font; scene names must be unique",
+            "`cargo test --package cargobay-font --test golden` failed; see its output above",
+            "target/golden/rendered/cargobay-gfx/bad.pam: no `ENDHDR` line",
+            "target/golden/rendered/cargobay-gfx/stray.png: not a scene's image",
+            "one: drawn by both cargobay-gfx and cargobay-font; scene names must be unique",
         ] {
             assert!(
                 violations.contains(expected),
@@ -1406,7 +1406,7 @@ mod tests {
         assert_eq!(
             report.violations,
             [
-                "`cargo test --package tidepool-gfx --test golden` failed; see its output above",
+                "`cargo test --package cargobay-gfx --test golden` failed; see its output above",
                 "one: not drawn: its test failed before it wrote what it drew, as cargo says above"
             ]
         );
@@ -1435,7 +1435,7 @@ mod tests {
         assert_eq!(
             report.notes,
             [
-                "golden: 4 scenes drawn by tidepool-gfx",
+                "golden: 4 scenes drawn by cargobay-gfx",
                 "  kept     ok: already its reference",
                 "  new      blessed: new tests/golden/new.qoi",
                 "  updated  blessed: updated tests/golden/updated.qoi",
@@ -1507,7 +1507,7 @@ mod tests {
         crate::metadata::Target {
             name: name.to_string(),
             kind: kind.to_string(),
-            src_path: PathBuf::from(format!("/work/tidepool/tests/{name}.rs")),
+            src_path: PathBuf::from(format!("/work/cargobay/tests/{name}.rs")),
         }
     }
 
@@ -1522,43 +1522,43 @@ mod tests {
         };
         let table = [
             Scenes {
-                package: "tidepool-gfx",
+                package: "cargobay-gfx",
                 tolerance: 0,
             },
             Scenes {
-                package: "tidepool-font",
+                package: "cargobay-font",
                 tolerance: 1,
             },
             Scenes {
-                package: "tidepool-ui",
+                package: "cargobay-ui",
                 tolerance: 0,
             },
         ];
-        let mut outside = third_party("tidepool-ui", "1.0.0");
+        let mut outside = third_party("cargobay-ui", "1.0.0");
         outside.targets.push(target("golden", "test"));
         let selection = select(
             &graph(vec![
-                with_test("tidepool-gfx", "golden", "test"),
+                with_test("cargobay-gfx", "golden", "test"),
                 // A `golden` that is not a test, and a test of another name.
-                with_test("tidepool-font", "golden", "bench"),
-                with_test("tidepool-text", "properties", "test"),
+                with_test("cargobay-font", "golden", "bench"),
+                with_test("cargobay-text", "properties", "test"),
                 // Not a member, though it has the test.
                 outside,
-                with_test("tidepool-gui", "golden", "test"),
+                with_test("cargobay-gui", "golden", "test"),
             ]),
             &table,
         );
         assert_eq!(selection.drawing, [table[0]]);
         assert_eq!(
             selection.report.notes,
-            ["golden: tidepool-ui is not a member of this workspace, so it draws nothing"]
+            ["golden: cargobay-ui is not a member of this workspace, so it draws nothing"]
         );
         assert_eq!(
             selection.report.violations,
             [
-                "tidepool-font has a row in SCENES (xtask/src/golden.rs), but no test target \
+                "cargobay-font has a row in SCENES (xtask/src/golden.rs), but no test target \
                  named `golden` (tests/golden.rs)",
-                "tidepool-gui has a test target named `golden`, but no row in SCENES \
+                "cargobay-gui has a test target named `golden`, but no row in SCENES \
                  (xtask/src/golden.rs), which gives its tolerance",
             ]
         );
@@ -1742,7 +1742,7 @@ mod tests {
         tree.write("target/golden/old.diff.qoi", "stale");
         let report = run_with(&tree, GFX, &[], drawing(Vec::new(), true));
         assert!(!tree.path().join("target/golden/old.diff.qoi").exists());
-        assert_eq!(report.notes, ["golden: 0 scenes drawn by tidepool-gfx"]);
+        assert_eq!(report.notes, ["golden: 0 scenes drawn by cargobay-gfx"]);
         // Comparing nothing is not a pass.
         assert_eq!(
             report.violations,

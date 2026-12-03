@@ -1,9 +1,9 @@
-# Subsystem: `tidepool-gfx` and `tidepool-font`
+# Subsystem: `cargobay-gfx` and `cargobay-font`
 
 CPU rendering for the GUI (ADR-0011). Both crates are pure: no `unsafe`, no
 OS calls. `gui` connects them to `platform::surface`.
 
-## `tidepool-gfx`
+## `cargobay-gfx`
 
 Everything is in device pixels; colors are `core::color::PremultipliedColor`.
 The rustdoc of each module is authoritative; this table summarizes it.
@@ -51,10 +51,10 @@ Invariants:
   at least `MIN_TESTS` (2^20).
   `gui` rebuilds it on the main
   thread when the window is first exposed and when its size changes, and
-  `gfx` and `font` are optimized in the dev profile, so that `cargo tp`
+  `gfx` and `font` are optimized in the dev profile, so that `cargo cb`
   meets the first frame's budget too (ADR-0045).
 
-## `tidepool-font`
+## `cargobay-font`
 
 `ttf` and `outline` exist (M2.8), and `atlas`, `layout`, `fallback` and
 `bundled` (M2.5). The rustdoc of each module is authoritative; the table,
@@ -200,6 +200,6 @@ Invariants:
   geometry; merged damage and frame diffs cover every changed pixel; the
   same draw calls give the same bytes twice.
 - Benchmarks: atlas fill for the ASCII range at 14 px,
-  `font/atlas/fill_ascii/14px` in `tidepool-bench`, with its baseline on
+  `font/atlas/fill_ascii/14px` in `cargobay-bench`, with its baseline on
   the reference machine (M2.5); full-frame raster at 1920×1080 and
   2560×1440 has no suite yet, and no task's `Do` names it.

@@ -45,7 +45,7 @@ fn workspace_violations(shown: &str, text: &str) -> Vec<String> {
 
 /// A member's manifest that keeps every rule.
 const MANIFEST_OK: &str = "[package]\n\
-    name = \"tidepool-core\"\n\
+    name = \"cargobay-core\"\n\
     edition.workspace = true\n\
     version.workspace = true\n\
     license.workspace = true\n\
@@ -290,7 +290,7 @@ fn a_target_with_an_edition_of_its_own_fails() {
 
 #[test]
 fn each_broken_rule_is_one_violation_in_the_order_of_the_rules() {
-    let text = "[package]\nname = \"tidepool-core\"\nedition = \"2024\"\nversion = \"0.1.0\"\n";
+    let text = "[package]\nname = \"cargobay-core\"\nedition = \"2024\"\nversion = \"0.1.0\"\n";
     assert_eq!(
         manifest_violations(SHOWN, text),
         [
@@ -391,8 +391,8 @@ fn the_root_workspace_must_set_edition_2024() {
     );
 }
 
-/// A README of `tidepool-core` in ADR-0028's shape.
-const README_OK: &str = "# tidepool-core\n\
+/// A README of `cargobay-core` in ADR-0028's shape.
+const README_OK: &str = "# cargobay-core\n\
     \n\
     Errors, logging and the rest of the foundations.\n\
     \n\
@@ -414,7 +414,7 @@ const README_OK: &str = "# tidepool-core\n\
     \n\
     ## Checks\n\
     \n\
-    `cargo test -p tidepool-core`.\n\
+    `cargo test -p cargobay-core`.\n\
     \n\
     ## License\n\
     \n\
@@ -429,29 +429,29 @@ fn tasks() -> BTreeSet<String> {
 }
 
 fn readme(text: &str) -> Vec<String> {
-    readme_violations("crates/core/README.md", "tidepool-core", text, &tasks())
+    readme_violations("crates/core/README.md", "cargobay-core", text, &tasks())
 }
 
-const FIRST_LINE: &str = "crates/core/README.md: its first line is not `# tidepool-core`, the \
+const FIRST_LINE: &str = "crates/core/README.md: its first line is not `# cargobay-core`, the \
                           package name as a heading";
 const NO_STATUS: &str = "crates/core/README.md has no `## Status` line outside code blocks, HTML \
                          blocks and comments";
 const NO_DOCUMENTATION: &str = "crates/core/README.md has no `## Documentation` line outside code \
                                 blocks, HTML blocks and comments";
 
-/// The violation for a README of `tidepool-core` without `section`.
+/// The violation for a README of `cargobay-core` without `section`.
 fn missing(section: &str) -> String {
     format!(
         "crates/core/README.md has no `{section}` line outside code blocks, HTML blocks and comments"
     )
 }
 
-/// The violations for a README of `tidepool-core` with none of the sections.
+/// The violations for a README of `cargobay-core` with none of the sections.
 fn every_section_missing() -> Vec<String> {
     SECTIONS.iter().map(|section| missing(section)).collect()
 }
 
-/// The violation for a README of `tidepool-core` with `section` more than
+/// The violation for a README of `cargobay-core` with `section` more than
 /// once.
 fn twice(section: &str) -> String {
     format!(
@@ -460,7 +460,7 @@ fn twice(section: &str) -> String {
     )
 }
 
-/// The violation for a README of `tidepool-core` with `then` before
+/// The violation for a README of `cargobay-core` with `then` before
 /// `first`.
 fn out_of_order(first: &str, then: &str) -> String {
     format!("crates/core/README.md: `{first}` must come before `{then}`, but comes after it")
@@ -469,10 +469,10 @@ fn out_of_order(first: &str, then: &str) -> String {
 const FEATURES_MISPLACED: &str = "crates/core/README.md: `## Features` may stand only between \
                                   `## Usage` and `## Documentation`";
 
-/// A README of `tidepool-core` whose sections are the lines `sections`, in
+/// A README of `cargobay-core` whose sections are the lines `sections`, in
 /// that order, each with a line of text under it.
 fn with_sections(sections: &[&str]) -> String {
-    let mut text = "# tidepool-core\n\nErrors and the rest.\n".to_string();
+    let mut text = "# cargobay-core\n\nErrors and the rest.\n".to_string();
     for section in sections {
         text.push_str(&format!("\n{section}\n\nText — M0.2.\n"));
     }
@@ -500,15 +500,15 @@ fn a_readme_in_the_shape_passes_with_a_bom_or_crlf() {
 #[test]
 fn the_first_line_must_be_the_package_name_as_a_heading() {
     for first in [
-        "# Tidepool core",
-        "# tidepool-core ",
-        "#  tidepool-core",
-        "## tidepool-core",
-        " # tidepool-core",
-        "# tidepool-cor",
+        "# Cargobay core",
+        "# cargobay-core ",
+        "#  cargobay-core",
+        "## cargobay-core",
+        " # cargobay-core",
+        "# cargobay-cor",
         "",
     ] {
-        let text = README_OK.replacen("# tidepool-core", first, 1);
+        let text = README_OK.replacen("# cargobay-core", first, 1);
         let violations = readme(&text);
         assert_eq!(violations, [FIRST_LINE], "{first:?}");
     }
@@ -520,11 +520,11 @@ fn the_first_line_must_be_the_package_name_as_a_heading() {
         [FIRST_LINE]
     );
     assert_eq!(
-        readme(&README_OK.replacen("# tidepool-core\n", "# tidepool-core\r\r\n", 1)),
+        readme(&README_OK.replacen("# cargobay-core\n", "# cargobay-core\r\r\n", 1)),
         [FIRST_LINE]
     );
     // What the line holds is never quoted.
-    let violations = readme(&README_OK.replacen("tidepool-core", "Text-from-the-file", 1));
+    let violations = readme(&README_OK.replacen("cargobay-core", "Text-from-the-file", 1));
     assert!(
         violations
             .iter()
@@ -798,7 +798,7 @@ fn rank(section: &str) -> Option<usize> {
 fn the_section_rule_agrees_with_a_model_of_it() {
     // Headings a README may have, and the sections' own lines.
     const OTHER: &str = "## Examples";
-    tidepool_core::testing::check_sized(
+    cargobay_core::testing::check_sized(
         "crates_sections",
         3000,
         |rng, size| {
@@ -972,19 +972,19 @@ fn member(name: &str, manifest: PathBuf) -> Package {
 
 /// A manifest of `name` that keeps every rule.
 fn manifest_of(name: &str) -> String {
-    MANIFEST_OK.replace("tidepool-core", name)
+    MANIFEST_OK.replace("cargobay-core", name)
 }
 
 /// A README of `name` in the shape.
 fn readme_of(name: &str) -> String {
-    README_OK.replace("tidepool-core", name)
+    README_OK.replace("cargobay-core", name)
 }
 
 /// Stand-ins for the root's `LICENSE` and `NOTICE` in these trees, each
 /// with a line that no violation may quote.
 const LICENSE_TEXT: &str = "Apache License\nVersion 2.0, January 2004\n\
                             A line of LICENSE that must never be printed.\n";
-const NOTICE_TEXT: &str = "Tidepool\nA line of NOTICE that must never be printed.\n";
+const NOTICE_TEXT: &str = "Cargobay\nA line of NOTICE that must never be printed.\n";
 
 /// Writes [`LICENSE_TEXT`] and [`NOTICE_TEXT`] into the directory `dir` of
 /// `tree` (`""` for its root).
@@ -993,11 +993,11 @@ fn add_license_files(tree: &TempTree, dir: &str) {
     tree.write(&beside(dir, "NOTICE"), NOTICE_TEXT);
 }
 
-/// Writes the member `crates/<dir>`, named `tidepool-<dir>`, with a manifest
+/// Writes the member `crates/<dir>`, named `cargobay-<dir>`, with a manifest
 /// and README that keep every rule and copies of the root's `LICENSE` and
 /// `NOTICE`, and returns it.
 fn add_member(tree: &TempTree, dir: &str) -> Package {
-    let name = format!("tidepool-{dir}");
+    let name = format!("cargobay-{dir}");
     tree.write(&format!("crates/{dir}/Cargo.toml"), manifest_of(&name));
     tree.write(&format!("crates/{dir}/README.md"), readme_of(&name));
     add_license_files(tree, &format!("crates/{dir}"));
@@ -1066,18 +1066,18 @@ fn each_file_that_cannot_be_read_is_a_violation_and_the_check_goes_on() {
     fs::remove_file(tree.path().join("crates/text/README.md")).unwrap();
     fs::create_dir(tree.path().join("crates/text/README.md")).unwrap();
     // Not UTF-8.
-    tree.write("crates/gfx/README.md", b"# tidepool-gfx\n\xff\n");
+    tree.write("crates/gfx/README.md", b"# cargobay-gfx\n\xff\n");
     // Over 1 MiB.
     tree.write(
         "crates/font/README.md",
-        format!("{}{}", readme_of("tidepool-font"), "x".repeat(1024 * 1024)),
+        format!("{}{}", readme_of("cargobay-font"), "x".repeat(1024 * 1024)),
     );
     // A manifest that is missing (cargo would have said so; the check
     // does not crash).
     fs::remove_file(tree.path().join("crates/ui/Cargo.toml")).unwrap();
     // A member whose manifest is not under the root.
     packages.push(member(
-        "tidepool-far",
+        "cargobay-far",
         PathBuf::from("/elsewhere/far/Cargo.toml"),
     ));
 
@@ -1087,7 +1087,7 @@ fn each_file_that_cannot_be_read_is_a_violation_and_the_check_goes_on() {
         report.violations,
         [
             format!(
-                "workspace member `tidepool-far` has its manifest at {far}, which is not under \
+                "workspace member `cargobay-far` has its manifest at {far}, which is not under \
                  the root, so it was not checked"
             ),
             "crates/font/README.md cannot be read: the file is larger than the 1048576-byte \
@@ -1116,10 +1116,10 @@ fn a_linked_readme_manifest_or_member_directory_is_never_read() {
     // Each link leads to a file that keeps the rules, so only the link can
     // fail.
     let outside = TempTree::new("crates-linked-target");
-    outside.write("README.md", readme_of("tidepool-core"));
-    outside.write("Cargo.toml", manifest_of("tidepool-sys"));
-    outside.write("text/Cargo.toml", manifest_of("tidepool-text"));
-    outside.write("text/README.md", readme_of("tidepool-text"));
+    outside.write("README.md", readme_of("cargobay-core"));
+    outside.write("Cargo.toml", manifest_of("cargobay-sys"));
+    outside.write("text/Cargo.toml", manifest_of("cargobay-text"));
+    outside.write("text/README.md", readme_of("cargobay-text"));
     add_license_files(&outside, "text");
     fs::remove_file(tree.path().join("crates/core/README.md")).unwrap();
     fs::remove_file(tree.path().join("crates/sys/Cargo.toml")).unwrap();
@@ -1163,11 +1163,11 @@ fn the_root_manifest_and_each_member_are_checked_in_path_order() {
     );
     tree.write(
         "crates/text/README.md",
-        readme_of("tidepool-text").replace("## Documentation", "## Documentations"),
+        readme_of("cargobay-text").replace("## Documentation", "## Documentations"),
     );
     tree.write(
         "crates/core/Cargo.toml",
-        manifest_of("tidepool-core").replace("publish = false\n", ""),
+        manifest_of("cargobay-core").replace("publish = false\n", ""),
     );
     packages.reverse();
     let report = check(tree.path(), &graph(&tree, packages), &tasks());
@@ -1281,7 +1281,7 @@ fn a_linked_root_manifest_is_a_violation_and_the_members_are_still_checked() {
     }
     tree.write(
         "crates/text/Cargo.toml",
-        manifest_of("tidepool-text").replace("publish = false\n", ""),
+        manifest_of("cargobay-text").replace("publish = false\n", ""),
     );
     packages.reverse();
     let report = check(tree.path(), &graph(&tree, packages), &tasks());
@@ -1588,7 +1588,7 @@ fn the_scanners_keep_their_rules_on_generated_text() {
         "## Checks",
         "## License",
         "## Design",
-        "# tidepool-core",
+        "# cargobay-core",
         "- [ ] **",
         "- [x] **",
         " — ",
@@ -1597,7 +1597,7 @@ fn the_scanners_keep_their_rules_on_generated_text() {
         "M1.2",
         "M0.10",
     ];
-    tidepool_core::testing::check_sized(
+    cargobay_core::testing::check_sized(
         "crates_scanners",
         2000,
         |rng, size| {
@@ -1649,7 +1649,7 @@ fn the_scanners_keep_their_rules_on_generated_text() {
             }
             let first = text.strip_prefix('\u{feff}').unwrap_or(text);
             let first = first.split('\n').next().unwrap_or("");
-            let first_ok = first.strip_suffix('\r').unwrap_or(first) == "# tidepool-core";
+            let first_ok = first.strip_suffix('\r').unwrap_or(first) == "# cargobay-core";
             if violations.contains(&FIRST_LINE.to_string()) == first_ok {
                 return Err(format!("the first-line rule is wrong for {first:?}"));
             }

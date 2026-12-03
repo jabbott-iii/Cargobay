@@ -14,18 +14,18 @@
 
 //! The first frame's content: a line in each of the seven bundled faces
 //! (M2.6, ADR-0045), as a `ui` tree that [`Gui`](crate::Gui) paints over
-//! jabbott.dev's backdrop (M3.8, ADR-0059). The `tidepool` binary showed it
+//! jabbott.dev's backdrop (M3.8, ADR-0059). The `cargobay` binary showed it
 //! until it showed `editor`'s shell (M3.4, ADR-0060); `gui`'s window test
 //! still shows it.
 //!
-//! New in Tidepool.
+//! New in Cargobay.
 //!
 //! [`tree`] gives a [`Tree`] whose one node fills the window. Its widget
 //! paints the lines: each names its face in `text-3`, then shows a sample
 //! in `text`, both in that face, at a size and tracking from the
 //! typography table of `docs/subsystems/ui-and-theme.md`. Both colors come
 //! from the tree's theme ([`PaintContext::theme`], the bundled
-//! `tidepool-dark` unless the tree is given another, ADR-0047), and the
+//! `cargobay-dark` unless the tree is given another, ADR-0047), and the
 //! faces from each line's [`TextStyle`], which the
 //! [painter](crate::paint::Painter) sets in a bundled face
 //! ([`metrics::face`](crate::metrics::face)). Saira's chrome is uppercase;
@@ -40,12 +40,12 @@
 //! [`Tree::frame`] damages nothing until the window's size changes or
 //! [`Tree::invalidate_all`] repaints it.
 
-use tidepool_core::geom::Point;
-use tidepool_ui::draw::{DrawList, PaintContext};
-use tidepool_ui::layout::Style;
-use tidepool_ui::metrics::{Family, TextStyle, Weight};
-use tidepool_ui::theme::Token;
-use tidepool_ui::{Node, Tree, Widget};
+use cargobay_core::geom::Point;
+use cargobay_ui::draw::{DrawList, PaintContext};
+use cargobay_ui::layout::Style;
+use cargobay_ui::metrics::{Family, TextStyle, Weight};
+use cargobay_ui::theme::Token;
+use cargobay_ui::{Node, Tree, Widget};
 
 /// One line of the frame: how it is set, and what it says.
 struct Sample {
@@ -58,7 +58,7 @@ struct Sample {
 }
 
 /// The lines, one a face, in the order of `font`'s
-/// [`Face::ALL`](tidepool_font::bundled::Face::ALL), each set as its role
+/// [`Face::ALL`](cargobay_font::bundled::Face::ALL), each set as its role
 /// in the typography table: UI body, section title, the brand, a tracked
 /// label (Saira 700 has no role of its own), and code, a comment and
 /// emphasis in code.
@@ -80,7 +80,7 @@ const SAMPLES: [Sample; 7] = [
             .weight(Weight::SemiBold)
             .letter_spacing(0.28),
         label: "SAIRA SEMIBOLD 600",
-        text: "TIDEPOOL",
+        text: "CARGOBAY",
     },
     Sample {
         style: TextStyle::new(Family::Ui, 12.0)
@@ -162,14 +162,14 @@ impl Widget for Lines {
 mod tests {
     use std::collections::HashSet;
 
-    use tidepool_core::color::{Color, PremultipliedColor};
-    use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Rect, Scale, Size};
-    use tidepool_core::input::{InputEvent, Modifiers};
-    use tidepool_font::bundled::Face;
-    use tidepool_gfx::framebuffer::Framebuffer;
-    use tidepool_ui::draw::Command;
-    use tidepool_ui::theme::Theme;
-    use tidepool_ui::{Frame, TextMetrics};
+    use cargobay_core::color::{Color, PremultipliedColor};
+    use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Rect, Scale, Size};
+    use cargobay_core::input::{InputEvent, Modifiers};
+    use cargobay_font::bundled::Face;
+    use cargobay_gfx::framebuffer::Framebuffer;
+    use cargobay_ui::draw::Command;
+    use cargobay_ui::theme::Theme;
+    use cargobay_ui::{Frame, TextMetrics};
 
     use super::*;
     use crate::Painter;
@@ -317,7 +317,7 @@ mod tests {
         }
         // Fully covered pixels of a glyph are the tokens' colors exactly:
         // the spec's `#eef2f3` and `#7d898e`.
-        let theme = Theme::tidepool_dark();
+        let theme = Theme::cargobay_dark();
         assert_eq!(theme.color(Token::Text), Color::rgb(0xee, 0xf2, 0xf3));
         assert_eq!(theme.color(Token::Text3), Color::rgb(0x7d, 0x89, 0x8e));
         assert!(colors.contains(&theme.color(Token::Text).premultiply()));

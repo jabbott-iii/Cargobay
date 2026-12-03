@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The fuzz target of `tidepool-ui`: `theme`, one test named after it
+//! The fuzz target of `cargobay-ui`: `theme`, one test named after it
 //! (ADR-0027, ADR-0047, `docs/04-quality.md` → "Fuzz smoke").
 //!
 //! A plain `cargo test` runs its saved crashes (`fuzz/crashes/theme/`) and
@@ -39,12 +39,12 @@
 //! - nothing else but `UiError::ThemeSyntax`, whose checks are `codec`'s
 //!   `toml` target's, is returned.
 
-use tidepool_codec::toml::ErrorKind;
-use tidepool_codec::{CodecError, Limits};
-use tidepool_core::testing::fuzz::{Outcome, Target};
-use tidepool_ui::UiError;
-use tidepool_ui::metrics::Family;
-use tidepool_ui::theme::{MAX_CUT, MAX_TEXT_BYTES, TIDEPOOL_DARK_TOML, Theme, Token};
+use cargobay_codec::toml::ErrorKind;
+use cargobay_codec::{CodecError, Limits};
+use cargobay_core::testing::fuzz::{Outcome, Target};
+use cargobay_ui::UiError;
+use cargobay_ui::metrics::Family;
+use cargobay_ui::theme::{CARGOBAY_DARK_TOML, MAX_CUT, MAX_TEXT_BYTES, Theme, Token};
 
 /// The repository root, where `fuzz/` and `themes/` are.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -194,7 +194,7 @@ fn check_theme(text: &str, theme: &Theme) {
 
 #[test]
 fn theme() {
-    // Tidepool's own themes, read where they are.
+    // Cargobay's own themes, read where they are.
     let outcome = Target::new(ROOT, "theme", read_theme)
         .seeds_in("themes", &["toml"])
         .dictionary(TOKENS)
@@ -209,7 +209,7 @@ fn theme() {
 /// theme reader, and the fuzzer would mutate a file it cannot read.
 #[test]
 fn every_theme_seed_reads_within_the_limits() {
-    let parsed = Theme::parse(TIDEPOOL_DARK_TOML, LIMITS);
+    let parsed = Theme::parse(CARGOBAY_DARK_TOML, LIMITS);
     assert!(parsed.is_ok(), "the bundled theme: {parsed:?}");
     let dir = format!("{ROOT}/themes");
     let mut read = 0;

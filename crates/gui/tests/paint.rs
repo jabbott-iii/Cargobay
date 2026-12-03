@@ -17,25 +17,25 @@
 //! the pixels inside the damage `Painter::paint` returns, and painting the
 //! damage alone gives the same pixels as painting the whole frame anew.
 
-use tidepool_core::color::Color;
-use tidepool_core::geom::{DevicePoint, DeviceRect, DeviceSize, Point, Rect, Scale, Size};
-use tidepool_core::rng::Pcg32;
-use tidepool_core::testing::check;
-use tidepool_font::outline::OutlinePoint;
-use tidepool_gfx::clip;
-use tidepool_gfx::framebuffer::Framebuffer;
-use tidepool_gui::{Icon, Painter};
-use tidepool_ui::draw::{Command, Corners, DrawList, IconId, ImageId, PaintContext};
-use tidepool_ui::layout::{Length, Style};
-use tidepool_ui::metrics::{Family, TextStyle, Weight};
-use tidepool_ui::{Node, NodeId, Tree, Widget};
+use cargobay_core::color::Color;
+use cargobay_core::geom::{DevicePoint, DeviceRect, DeviceSize, Point, Rect, Scale, Size};
+use cargobay_core::rng::Pcg32;
+use cargobay_core::testing::check;
+use cargobay_font::outline::OutlinePoint;
+use cargobay_gfx::clip;
+use cargobay_gfx::framebuffer::Framebuffer;
+use cargobay_gui::{Icon, Painter};
+use cargobay_ui::draw::{Command, Corners, DrawList, IconId, ImageId, PaintContext};
+use cargobay_ui::layout::{Length, Style};
+use cargobay_ui::metrics::{Family, TextStyle, Weight};
+use cargobay_ui::{Node, NodeId, Tree, Widget};
 
 /// The window, in logical units.
 const WINDOW: Size = Size::new(64.0, 48.0);
 
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
 
-const TEXTS: [&str; 5] = ["Tidepool", "EXPLORER", "fn main()", "a\tb", "é\u{1F600}"];
+const TEXTS: [&str; 5] = ["Cargobay", "EXPLORER", "fn main()", "a\tb", "é\u{1F600}"];
 
 /// Paints its commands, moved to its node's top-left corner unless they
 /// are in window coordinates already.
@@ -351,7 +351,7 @@ fn base(size: DeviceSize) -> Framebuffer {
     for y in 0..size.height {
         for x in 0..size.width {
             let color = Color::rgb((x * 3) as u8, (y * 5) as u8, ((x + y) * 2) as u8);
-            tidepool_gfx::raster::fill_rect(
+            cargobay_gfx::raster::fill_rect(
                 &mut base,
                 clip,
                 DeviceRect::new(x, y, 1, 1),

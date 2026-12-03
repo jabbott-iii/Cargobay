@@ -1,7 +1,7 @@
 # A hand-made seed of the `theme` fuzz target: the bundled theme without its
 # optional [contrast].
 version = 1
-name = "tidepool-dark"
+name = "cargobay-dark"
 
 [colors]
 bg = { value = "#0b0c0d", ansi = 232 }

@@ -15,7 +15,7 @@
 //! Paths: a display that hides none of a path's bytes, the path as text,
 //! one canonical spelling for a file, and containment.
 //!
-//! New in Tidepool; not ported. The display follows ADR-0032 and
+//! New in Cargobay; not ported. The display follows ADR-0032 and
 //! ADR-0033, the canonical form and [`resolve`] and [`under`] ADR-0033.
 //!
 //! - [`display`] shows a path to people and logs. A path is opened,
@@ -64,7 +64,7 @@
 //! One file can still have two canonical paths: through hard links, bind
 //! mounts, a directory that folds case on Linux, or a missing tail typed in
 //! another case. Telling those apart needs the file's identity, which
-//! belongs to `tidepool-platform`.
+//! belongs to `cargobay-platform`.
 //!
 //! # Blocking and races
 //!
@@ -113,7 +113,7 @@ const MAX_LINKS: usize = 40;
 /// width, fill and precision.
 ///
 /// ```
-/// use tidepool_core::path;
+/// use cargobay_core::path;
 ///
 /// assert_eq!(path::display("src/main.rs").to_string(), "src/main.rs");
 /// assert_eq!(path::display("a\nb\u{202e}").to_string(), r"a\u{a}b\u{202e}");
@@ -194,7 +194,7 @@ fn is_escaped(c: char) -> bool {
 /// the UI.
 ///
 /// ```
-/// use tidepool_core::path;
+/// use cargobay_core::path;
 ///
 /// assert_eq!(path::to_utf8("notes/draft.md").ok(), Some("notes/draft.md"));
 /// ```
@@ -290,7 +290,7 @@ pub fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf, PathError> {
 /// part that exists at the end.
 ///
 /// ```
-/// use tidepool_core::path::{self, PathError};
+/// use cargobay_core::path::{self, PathError};
 ///
 /// fn main() -> Result<(), PathError> {
 ///     let here = path::canonicalize(".")?;
@@ -748,7 +748,7 @@ fn simplify(path: PathBuf) -> PathBuf {
 ///
 /// ```
 /// use std::path::Path;
-/// use tidepool_core::path;
+/// use cargobay_core::path;
 ///
 /// let root = Path::new(env!("CARGO_MANIFEST_DIR"));
 /// assert_eq!(path::under(&root.join("src/lib.rs"), root), Some(Path::new("src/lib.rs")));

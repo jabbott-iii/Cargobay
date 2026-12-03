@@ -15,8 +15,8 @@
 //! The mutations: how the fuzzer makes a new input out of a seed by a few
 //! small, random changes.
 //!
-//! Ported from Nadir's `xtask/src/fuzz/mutate.rs`. Adapted for Tidepool: it
-//! is part of `tidepool_core::testing::fuzz` (ADR-0027) rather than of
+//! Ported from Nadir's `xtask/src/fuzz/mutate.rs`. Adapted for Cargobay: it
+//! is part of `cargobay_core::testing::fuzz` (ADR-0027) rather than of
 //! `xtask`, and a change that inserts or writes over bytes with a token from
 //! the target's dictionary is new ([`Mutation::Token`]).
 //!

@@ -58,15 +58,15 @@ const MATRIX: &str = "# 01 — Architecture (fixture)\n\
     \n\
     | Crate | Allowed workspace dependencies |\n\
     | :- | :- |\n\
-    | `tidepool-core` | — |\n\
-    | `tidepool-sys` | — |\n\
-    | `tidepool-platform` | `core`, `sys` |\n\
-    | `tidepool-text` | `core` |\n\
+    | `cargobay-core` | — |\n\
+    | `cargobay-sys` | — |\n\
+    | `cargobay-platform` | `core`, `sys` |\n\
+    | `cargobay-text` | `core` |\n\
     \n\
     ## Workspace layout\n";
 
 /// The real repository's theme, which `cargo xtask theme` passes.
-const THEME: &str = include_str!("../../themes/tidepool-dark.toml");
+const THEME: &str = include_str!("../../themes/cargobay-dark.toml");
 
 /// A small roadmap for the fixture: the task IDs its READMEs may name
 /// ([`readme_of`]), in the format of `docs/roadmap.md`.
@@ -121,7 +121,7 @@ fn readme_of(name: &str) -> String {
     )
 }
 
-/// The crate root of the fixture's `tidepool-text`, after its header. Like
+/// The crate root of the fixture's `cargobay-text`, after its header. Like
 /// every library's but sys's and platform's, it forbids `unsafe` in its doc
 /// tests, as `unsafe-audit` requires (ADR-0036).
 const TEXT_LIB: &str = "//! Text.\n#![doc(test(attr(forbid(unsafe_code))))]\n\n\
@@ -406,7 +406,7 @@ impl Fixture {
         Self { case, root }
     }
 
-    /// A small repository shaped like Tidepool's that passes every check
+    /// A small repository shaped like Cargobay's that passes every check
     /// but `ucd` (for which see [`Fixture::with_ucd`]): four crates that
     /// follow [`MATRIX`], each with its README ([`readme_of`]), copies of
     /// [`LICENSE`] and [`NOTICE`] and a manifest that inherits from the
@@ -431,13 +431,13 @@ impl Fixture {
         fixture.package("sys", "", "//! Sys.\n#![allow(unsafe_code)]\n");
         fixture.package(
             "platform",
-            "[dependencies]\ntidepool-core = { path = \"../core\" }\n\
-             tidepool-sys = { path = \"../sys\" }\n",
+            "[dependencies]\ncargobay-core = { path = \"../core\" }\n\
+             cargobay-sys = { path = \"../sys\" }\n",
             "//! Platform.\n#![allow(unsafe_code)]\n",
         );
         fixture.package(
             "text",
-            "[dependencies]\ntidepool-core = { path = \"../core\" }\n",
+            "[dependencies]\ncargobay-core = { path = \"../core\" }\n",
             TEXT_LIB,
         );
         fixture.write("LICENSE", LICENSE);
@@ -448,14 +448,14 @@ impl Fixture {
         fixture.write("xtask/deps-allowlist.txt", ALLOWLIST);
         fixture.workflow("ci.yml", CI_WORKFLOW);
         fixture.workflow("codeql.yml", CODEQL_WORKFLOW);
-        fixture.write("themes/tidepool-dark.toml", THEME);
+        fixture.write("themes/cargobay-dark.toml", THEME);
         fixture.lock();
         fixture
     }
 
     /// The fixture with the real repository's [`UCD_FILES`] as well, so
     /// that `ucd` passes too. The tables are not part of the fixture's
-    /// `tidepool-text`, so nothing compiles or formats them.
+    /// `cargobay-text`, so nothing compiles or formats them.
     fn with_ucd(self) -> Self {
         let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         for path in UCD_FILES {
@@ -468,12 +468,12 @@ impl Fixture {
         self
     }
 
-    /// Writes the package `tidepool-<dir>` in `crates/<dir>`, with its
+    /// Writes the package `cargobay-<dir>` in `crates/<dir>`, with its
     /// README and its copies of [`LICENSE`] and [`NOTICE`]. Its manifest
     /// inherits from the workspace and keeps the rules of `crates`; `tables`
     /// come last, so that text appended to the manifest goes on with them.
     fn package(&self, dir: &str, tables: &str, lib: &str) {
-        let name = format!("tidepool-{dir}");
+        let name = format!("cargobay-{dir}");
         self.write(
             &format!("crates/{dir}/Cargo.toml"),
             &member_manifest(&name, tables),
@@ -715,7 +715,7 @@ fn deps_fails_on_a_path_package_outside_the_repository() {
         run.violations(),
         [format!(
             "`left-pad 0.1.0` is a path package outside the repository ({}): vendored or \
-             cross-repository code counts as a dependency; required by tidepool-text",
+             cross-repository code counts as a dependency; required by cargobay-text",
             outside.display()
         )]
     );
@@ -742,7 +742,7 @@ fn deps_fails_closed_on_a_crates_io_dependency_it_cannot_resolve_offline() {
     // What the member declares is checked all the same.
     assert_eq!(
         violations[0],
-        "`tidepool-text` declares `left-pad ^1` (normal dependency) from \
+        "`cargobay-text` declares `left-pad ^1` (normal dependency) from \
          `registry+https://github.com/rust-lang/crates.io-index`, which is not in \
          xtask/deps-allowlist.txt"
     );
@@ -816,7 +816,7 @@ fn deps_fails_on_a_source_line_in_a_lockfile_no_workspace_uses() {
     );
 }
 
-/// A fixture whose `tidepool-text` depends on `left-pad = "=1.0.3"` from
+/// A fixture whose `cargobay-text` depends on `left-pad = "=1.0.3"` from
 /// crates.io, served offline by a directory source outside the repository,
 /// so that cargo resolves a real registry package without the network. The
 /// `.cargo/config.toml` that replaces crates.io with it is outside the
@@ -857,17 +857,17 @@ fn deps_fails_on_a_crates_io_package_and_passes_once_it_is_approved() {
         + 1;
     let run = fixture.run("deps");
     run.expect_code(1);
-    // Cargo lists packages by name, so `left-pad` comes first.
+    // Cargo lists packages by name, so `cargobay-text` comes first.
     assert_eq!(
         run.violations(),
         [
             format!(
-                "`left-pad 1.0.3` ({crates_io}) is not in xtask/deps-allowlist.txt; required by \
-                 tidepool-text"
+                "`cargobay-text` declares `left-pad =1.0.3` (normal dependency) from \
+                 `{crates_io}`, which is not in xtask/deps-allowlist.txt"
             ),
             format!(
-                "`tidepool-text` declares `left-pad =1.0.3` (normal dependency) from \
-                 `{crates_io}`, which is not in xtask/deps-allowlist.txt"
+                "`left-pad 1.0.3` ({crates_io}) is not in xtask/deps-allowlist.txt; required by \
+                 cargobay-text"
             ),
             format!(
                 "Cargo.lock:{source_line}: `left-pad 1.0.3` comes from `{crates_io}`, which is \
@@ -889,14 +889,14 @@ fn deps_fails_on_a_crates_io_package_and_passes_once_it_is_approved() {
     assert_eq!(
         run.violations(),
         [
-            "`tidepool-text` declares `left-pad ^1.0` (normal dependency) from crates.io; the \
+            "`cargobay-text` declares `left-pad ^1.0` (normal dependency) from crates.io; the \
           approved requirement is the exact `=1.0.3`"
         ]
     );
 }
 
 /// A fixture with a crate in `vendor/left-pad` that is no workspace's
-/// member, and that `tidepool-text` uses as `left-pad = "1"` through a
+/// member, and that `cargobay-text` uses as `left-pad = "1"` through a
 /// `[patch.crates-io]` in `patch_file`. Its path is relative to the
 /// repository root both in the root manifest and in `.cargo/config.toml`.
 fn with_patched_crates_io_dependency(name: &str, patch_file: &str) -> Fixture {
@@ -940,12 +940,12 @@ fn deps_fails_on_a_crates_io_dependency_patched_to_a_vendored_path() {
         assert_eq!(
             run.violations(),
             config.iter().chain(&[
-                "`left-pad 1.0.3` is a path package in the repository (vendor/left-pad/Cargo.toml) \
-                 that is not a member of this workspace: vendored or copied code, or another \
-                 workspace's crate, counts as a dependency; required by tidepool-text",
-                "`tidepool-text` declares `left-pad ^1` (normal dependency) from \
+                "`cargobay-text` declares `left-pad ^1` (normal dependency) from \
                  `registry+https://github.com/rust-lang/crates.io-index`, which is not in \
                  xtask/deps-allowlist.txt",
+                "`left-pad 1.0.3` is a path package in the repository (vendor/left-pad/Cargo.toml) \
+                 that is not a member of this workspace: vendored or copied code, or another \
+                 workspace's crate, counts as a dependency; required by cargobay-text",
                 "cannot resolve the workspace of vendor/left-pad/Cargo.toml offline from its \
                  lockfile as it is (an external dependency, a package that belongs to no \
                  workspace, or a Cargo.lock that needs updating): `cargo metadata \
@@ -977,23 +977,23 @@ fn deps_and_layers_fail_on_a_vendored_crate_named_like_a_member() {
     let fixture = Fixture::passing("deps-namesake");
     exclude_vendor(&fixture);
     fixture.write(
-        "vendor/tidepool-core/Cargo.toml",
-        &manifest("tidepool-core", "0.2.0", ""),
+        "vendor/cargobay-core/Cargo.toml",
+        &manifest("cargobay-core", "0.2.0", ""),
     );
-    fixture.write("vendor/tidepool-core/src/lib.rs", "//! Not ours.\n");
+    fixture.write("vendor/cargobay-core/src/lib.rs", "//! Not ours.\n");
     fixture.write(
         "crates/text/Cargo.toml",
         &manifest(
-            "tidepool-text",
+            "cargobay-text",
             "0.1.0",
-            "[dependencies]\ntidepool-core = { path = \"../../vendor/tidepool-core\" }\n",
+            "[dependencies]\ncargobay-core = { path = \"../../vendor/cargobay-core\" }\n",
         ),
     );
     fixture.lock();
-    let vendored = "`tidepool-core 0.2.0` is a path package in the repository \
-                    (vendor/tidepool-core/Cargo.toml) that is not a member of this workspace: \
+    let vendored = "`cargobay-core 0.2.0` is a path package in the repository \
+                    (vendor/cargobay-core/Cargo.toml) that is not a member of this workspace: \
                     vendored or copied code, or another workspace's crate, counts as a \
-                    dependency; required by tidepool-text";
+                    dependency; required by cargobay-text";
     let run = fixture.run("deps");
     run.expect_code(1);
     let violations = run.violations();
@@ -1004,7 +1004,7 @@ fn deps_and_layers_fail_on_a_vendored_crate_named_like_a_member() {
     // it.
     assert!(
         violations[1].starts_with(
-            "cannot resolve the workspace of vendor/tidepool-core/Cargo.toml offline from its \
+            "cannot resolve the workspace of vendor/cargobay-core/Cargo.toml offline from its \
              lockfile as it is (an external dependency, a package that belongs to no workspace, \
              or a Cargo.lock that needs updating): "
         ),
@@ -1023,8 +1023,8 @@ fn deps_and_layers_fail_on_a_vendored_crate_named_like_a_member() {
     assert_eq!(
         run.violations(),
         [
-            "tidepool-text -> tidepool-core not allowed (normal dependency): `tidepool-core` is a \
-          path crate that is not a workspace member (vendor/tidepool-core)"
+            "cargobay-text -> cargobay-core not allowed (normal dependency): `cargobay-core` is a \
+          path crate that is not a workspace member (vendor/cargobay-core)"
         ]
     );
 
@@ -1033,8 +1033,8 @@ fn deps_and_layers_fail_on_a_vendored_crate_named_like_a_member() {
     // and it has no lockfile: that is a workspace the repository may not
     // have, and one cargo cannot resolve with `--locked`.
     fixture.write(
-        "vendor/tidepool-core/Cargo.toml",
-        &manifest("tidepool-core", "0.2.0", "[workspace]\n"),
+        "vendor/cargobay-core/Cargo.toml",
+        &manifest("cargobay-core", "0.2.0", "[workspace]\n"),
     );
     let run = fixture.run("deps");
     run.expect_code(1);
@@ -1043,14 +1043,14 @@ fn deps_and_layers_fail_on_a_vendored_crate_named_like_a_member() {
     assert_eq!(violations[0], vendored);
     assert_eq!(
         violations[1],
-        "vendor/tidepool-core/Cargo.toml belongs to the workspace at vendor/tidepool-core, but \
+        "vendor/cargobay-core/Cargo.toml belongs to the workspace at vendor/cargobay-core, but \
          the repository has two workspaces only, the root one and agents/ \
          (docs/01-architecture.md): code in any other is vendored or copied code that no check \
-         reads as part of Tidepool"
+         reads as part of Cargobay"
     );
     assert!(
         violations[2].starts_with(
-            "cannot resolve the workspace of vendor/tidepool-core/Cargo.toml offline from its \
+            "cannot resolve the workspace of vendor/cargobay-core/Cargo.toml offline from its \
              lockfile as it is: its Cargo.lock is out of date, so the graph was not checked."
         ),
         "{}",
@@ -1088,34 +1088,34 @@ fn deps_fails_on_a_vendored_crate_with_a_workspace_of_its_own() {
         [
             "`left-pad 1.0.3` is a path package in the repository (vendor/left-pad/Cargo.toml) \
           that is not a member of this workspace: vendored or copied code, or another \
-          workspace's crate, counts as a dependency; required by tidepool-text",
+          workspace's crate, counts as a dependency; required by cargobay-text",
             // And its workspace is one the repository may not have.
             "vendor/left-pad/Cargo.toml belongs to the workspace at vendor/left-pad, but the \
           repository has two workspaces only, the root one and agents/ \
           (docs/01-architecture.md): code in any other is vendored or copied code that no check \
-          reads as part of Tidepool",
+          reads as part of Cargobay",
         ]
     );
 }
 
 #[test]
 fn deps_and_layers_fail_on_a_member_patched_in_under_a_registry_requirement() {
-    // `tidepool-core` asks for `tidepool-text = "0.1"` from crates.io, and
+    // `cargobay-core` asks for `cargobay-text = "0.1"` from crates.io, and
     // a `[patch]` serves the workspace member: the forbidden edge builds.
     let fixture = Fixture::passing("deps-patched-member");
     fixture.write(
         "crates/text/Cargo.toml",
-        &manifest("tidepool-text", "0.1.0", ""),
+        &manifest("cargobay-text", "0.1.0", ""),
     );
     fixture.append(
         "crates/core/Cargo.toml",
-        "[dependencies]\ntidepool-text = \"0.1\"\n",
+        "[dependencies]\ncargobay-text = \"0.1\"\n",
     );
     // The member's own path, as the workspace names it, so that the patch
     // and the member are one package whatever links lead here.
     fixture.append(
         "Cargo.toml",
-        "\n[patch.crates-io]\ntidepool-text = { path = \"crates/text\" }\n",
+        "\n[patch.crates-io]\ncargobay-text = { path = \"crates/text\" }\n",
     );
     fixture.lock();
     let run = fixture.run("deps");
@@ -1123,7 +1123,7 @@ fn deps_and_layers_fail_on_a_member_patched_in_under_a_registry_requirement() {
     assert_eq!(
         run.violations(),
         [
-            "`tidepool-core` declares `tidepool-text ^0.1` (normal dependency) from \
+            "`cargobay-core` declares `cargobay-text ^0.1` (normal dependency) from \
           `registry+https://github.com/rust-lang/crates.io-index`, which is not in \
           xtask/deps-allowlist.txt"
         ]
@@ -1133,8 +1133,8 @@ fn deps_and_layers_fail_on_a_member_patched_in_under_a_registry_requirement() {
     assert_eq!(
         run.violations(),
         [
-            "tidepool-core -> tidepool-text not allowed (normal dependency): the matrix row for \
-          `tidepool-core` (docs/01-architecture.md:7) allows no workspace crate"
+            "cargobay-core -> cargobay-text not allowed (normal dependency): the matrix row for \
+          `cargobay-core` (docs/01-architecture.md:7) allows no workspace crate"
         ]
     );
 }
@@ -1153,7 +1153,7 @@ fn deps_checks_every_workspace_and_every_lockfile() {
     agents_workspace(
         &fixture,
         "[dependencies]\nleft-pad = { path = \"../../../outside/left-pad\" }\n\
-         tidepool-core = { path = \"../../crates/core\" }\n",
+         cargobay-core = { path = \"../../crates/core\" }\n",
     );
     fixture.lock_workspace("agents/Cargo.toml");
     let run = fixture.run("deps");
@@ -1163,16 +1163,16 @@ fn deps_checks_every_workspace_and_every_lockfile() {
     assert_eq!(
         violations,
         [
-            format!(
-                "`left-pad 0.1.0` is a path package outside the repository ({}): vendored or \
-                 cross-repository code counts as a dependency; required by tp-agent-mock",
-                fixture.real("outside/left-pad/Cargo.toml").display()
-            ),
-            "`tidepool-core 0.1.0` is a path package in the repository \
+            "`cargobay-core 0.1.0` is a path package in the repository \
              (crates/core/Cargo.toml) that is not a member of this workspace: vendored or copied \
              code, or another workspace's crate, counts as a dependency; required by \
-             tp-agent-mock"
+             cb-agent-mock"
                 .to_string(),
+            format!(
+                "`left-pad 0.1.0` is a path package outside the repository ({}): vendored or \
+                 cross-repository code counts as a dependency; required by cb-agent-mock",
+                fixture.real("outside/left-pad/Cargo.toml").display()
+            ),
         ]
     );
     assert!(
@@ -1215,18 +1215,18 @@ fn deps_checks_every_workspace_and_every_lockfile() {
 }
 
 /// Gives `fixture` the second workspace, `agents/`, with the one member
-/// `agents/tp-agent-mock`, whose manifest ends with `tables`. The caller
+/// `agents/cb-agent-mock`, whose manifest ends with `tables`. The caller
 /// locks it, if it can be locked offline.
 fn agents_workspace(fixture: &Fixture, tables: &str) {
     fixture.write(
         "agents/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"tp-agent-mock\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"cb-agent-mock\"]\n",
     );
     fixture.write(
-        "agents/tp-agent-mock/Cargo.toml",
-        &manifest("tp-agent-mock", "0.1.0", tables),
+        "agents/cb-agent-mock/Cargo.toml",
+        &manifest("cb-agent-mock", "0.1.0", tables),
     );
-    fixture.write("agents/tp-agent-mock/src/lib.rs", "//! Mock.\n");
+    fixture.write("agents/cb-agent-mock/src/lib.rs", "//! Mock.\n");
 }
 
 #[test]
@@ -1310,7 +1310,7 @@ fn deps_names_an_out_of_date_lockfile_and_its_advice_works() {
     let fixture = Fixture::passing("deps-stale");
     fixture.append(
         "crates/sys/Cargo.toml",
-        "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+        "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
     );
     let run = fixture.run("deps");
     run.expect_code(1);
@@ -1368,7 +1368,7 @@ fn deps_names_an_out_of_date_lockfile_whatever_colour_cargo_is_asked_for() {
     let fixture = Fixture::passing("deps-stale-colour");
     fixture.append(
         "crates/sys/Cargo.toml",
-        "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+        "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
     );
     let stale = |run: &Run| {
         run.expect_code(1);
@@ -1400,16 +1400,16 @@ fn deps_counts_out_of_date_lockfiles_in_every_workspace() {
     passes(&fixture, "deps");
     fixture.write(
         "agents/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"tp-agent-mock\", \"tp-agent-local\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"cb-agent-mock\", \"cb-agent-local\"]\n",
     );
     fixture.write(
-        "agents/tp-agent-local/Cargo.toml",
-        &manifest("tp-agent-local", "0.1.0", ""),
+        "agents/cb-agent-local/Cargo.toml",
+        &manifest("cb-agent-local", "0.1.0", ""),
     );
-    fixture.write("agents/tp-agent-local/src/lib.rs", "//! Local.\n");
+    fixture.write("agents/cb-agent-local/src/lib.rs", "//! Local.\n");
     fixture.append(
         "crates/sys/Cargo.toml",
-        "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+        "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
     );
     let run = fixture.run("deps");
     run.expect_code(1);
@@ -1453,7 +1453,7 @@ fn deps_never_calls_a_stale_lockfile_alongside_another_problem_the_only_one() {
     fixture.lock_workspace("agents/Cargo.toml");
     fixture.append(
         "crates/sys/Cargo.toml",
-        "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+        "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
     );
     let run = fixture.run("deps");
     run.expect_code(1);
@@ -1471,7 +1471,7 @@ fn deps_never_calls_a_stale_lockfile_alongside_another_problem_the_only_one() {
         violations[1],
         format!(
             "`left-pad 0.1.0` is a path package outside the repository ({}): vendored or \
-             cross-repository code counts as a dependency; required by tp-agent-mock",
+             cross-repository code counts as a dependency; required by cb-agent-mock",
             fixture.real(&format!("{outside}/Cargo.toml")).display()
         )
     );
@@ -1502,7 +1502,7 @@ fn add_worktree(fixture: &Fixture, at: &str) {
     );
     fixture.write(
         &format!("{at}/crates/sys/Cargo.toml"),
-        &manifest("tidepool-sys", "0.1.0", ""),
+        &manifest("cargobay-sys", "0.1.0", ""),
     );
     fixture.write(
         &format!("{at}/crates/sys/src/lib.rs"),
@@ -1510,7 +1510,7 @@ fn add_worktree(fixture: &Fixture, at: &str) {
     );
     fixture.write(
         &format!("{at}/crates/extra/Cargo.toml"),
-        &manifest("tidepool-extra", "0.1.0", ""),
+        &manifest("cargobay-extra", "0.1.0", ""),
     );
     fixture.write(&format!("{at}/crates/extra/src/lib.rs"), "//! Extra.\n");
     let up = "../".repeat(at.split('/').count());
@@ -1567,7 +1567,7 @@ fn deps_and_unsafe_audit_skip_a_linked_worktree_of_the_repository() {
     assert!(
         run.violations().contains(
             &".claude/worktrees/x/crates/sys/src/lib.rs:2: `allow(unsafe_code)` is only allowed \
-              in the crate roots of tidepool-sys and tidepool-platform"
+              in the crate roots of cargobay-sys and cargobay-platform"
         ),
         "{}",
         run.stdout
@@ -1585,7 +1585,7 @@ fn code_in_a_skipped_worktree_still_fails_a_check_when_this_checkout_builds_it()
     add_worktree(&fixture, "wt/x");
     fixture.append(
         "crates/text/Cargo.toml",
-        "tidepool-extra = { path = \"../../wt/x/crates/extra\" }\n",
+        "cargobay-extra = { path = \"../../wt/x/crates/extra\" }\n",
     );
     let note = "skipped linked worktrees of this repository (run xtask in each to check it): \
                 wt/x\n";
@@ -1599,9 +1599,9 @@ fn code_in_a_skipped_worktree_still_fails_a_check_when_this_checkout_builds_it()
     assert_eq!(
         run.violations(),
         [
-            "tidepool-text -> tidepool-extra not allowed (normal dependency): the matrix row for \
-          `tidepool-text` (docs/01-architecture.md:10) allows `core`",
-            "workspace member `tidepool-extra` has no row in the dependency matrix \
+            "cargobay-text -> cargobay-extra not allowed (normal dependency): the matrix row for \
+          `cargobay-text` (docs/01-architecture.md:10) allows `core`",
+            "workspace member `cargobay-extra` has no row in the dependency matrix \
           (docs/01-architecture.md)",
         ]
     );
@@ -1610,7 +1610,7 @@ fn code_in_a_skipped_worktree_still_fails_a_check_when_this_checkout_builds_it()
     assert_eq!(
         run.violations(),
         [
-            "wt/x/crates/extra/src/lib.rs: the lib target `tidepool_extra` of `tidepool-extra` \
+            "wt/x/crates/extra/src/lib.rs: the lib target `cargobay_extra` of `cargobay-extra` \
           starts from a file the audit did not read; a crate root must be a `.rs` file in the \
           repository, outside build output and not behind a symbolic link"
         ]
@@ -1632,10 +1632,10 @@ fn code_in_a_skipped_worktree_still_fails_a_check_when_this_checkout_builds_it()
     assert_eq!(
         run.violations(),
         [
-            "`tidepool-extra 0.1.0` is a path package in the repository \
+            "`cargobay-extra 0.1.0` is a path package in the repository \
           (wt/x/crates/extra/Cargo.toml) that is not a member of this workspace: vendored or \
           copied code, or another workspace's crate, counts as a dependency; required by \
-          tidepool-text"
+          cargobay-text"
         ]
     );
     assert!(run.stdout.contains(note), "{}", run.stdout);
@@ -1668,7 +1668,7 @@ fn deps_searches_a_build_directory_that_cargo_configuration_names() {
     for expected in [
         ".cargo/config.toml:4: only an `[alias]` table is allowed, but found `[env]`",
         ".cargo/config.toml:5: a key outside `[alias]`",
-        "`tp-agent-mock` declares `left-pad ^1` (normal dependency) from",
+        "`cb-agent-mock` declares `left-pad ^1` (normal dependency) from",
         "cannot resolve the workspace of agents/Cargo.toml offline",
         "agents/Cargo.lock:6: `left-pad 1.0.3` comes from \
          `registry+https://github.com/rust-lang/crates.io-index`",
@@ -1721,7 +1721,7 @@ fn unsafe_audit_searches_a_build_directory_the_environment_names() {
     run.expect_code(1);
     assert_eq!(
         run.violations(),
-        ["build/debug/out.rs:2: `unsafe` is only allowed in tidepool-sys and tidepool-platform"]
+        ["build/debug/out.rs:2: `unsafe` is only allowed in cargobay-sys and cargobay-platform"]
     );
     assert!(
         run.stdout
@@ -1805,9 +1805,9 @@ fn deps_and_unsafe_audit_search_a_target_directory_beside_a_member() {
         run.violations(),
         [
             "crates/text/target/mod.rs:1: `allow(unsafe_code)` is only allowed in the crate roots \
-             of tidepool-sys and tidepool-platform",
-            "crates/text/target/mod.rs:4: `unsafe` is only allowed in tidepool-sys and \
-             tidepool-platform",
+             of cargobay-sys and cargobay-platform",
+            "crates/text/target/mod.rs:4: `unsafe` is only allowed in cargobay-sys and \
+             cargobay-platform",
         ]
     );
 }
@@ -1833,7 +1833,7 @@ fn deps_fails_on_copied_code_in_the_agents_workspace() {
         run.violations(),
         [
             "`left-pad 1.0.3` (agents/vendor/left-pad/Cargo.toml) is a member of agents/, which \
-             may hold only the reference agents tp-agent-mock, tp-agent-local, tp-agent-claude, \
+             may hold only the reference agents cb-agent-mock, cb-agent-local, cb-agent-claude, \
              each in agents/<name>/ (docs/subsystems/agents.md): vendored or copied code cannot \
              join it"
         ]
@@ -1847,7 +1847,7 @@ fn deps_fails_on_copied_code_in_the_agents_workspace() {
     passes(&fixture, "deps");
     fixture.write(
         "agents/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"tp-agent-mock\", \"../tools/left-pad\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"cb-agent-mock\", \"../tools/left-pad\"]\n",
     );
     fixture.write(
         "tools/left-pad/Cargo.toml",
@@ -1863,7 +1863,7 @@ fn deps_fails_on_copied_code_in_the_agents_workspace() {
         run.violations(),
         [
             "`left-pad 1.0.3` (tools/left-pad/Cargo.toml) is a member of agents/, which may hold \
-             only the reference agents tp-agent-mock, tp-agent-local, tp-agent-claude, each in \
+             only the reference agents cb-agent-mock, cb-agent-local, cb-agent-claude, each in \
              agents/<name>/ (docs/subsystems/agents.md): vendored or copied code cannot join it"
         ]
     );
@@ -2019,7 +2019,7 @@ fn deps_reports_an_outside_path_dependency_even_when_the_lockfile_is_stale() {
     assert_eq!(
         violations[0],
         format!(
-            "`tidepool-core` declares `evil *` (normal dependency) from {}, outside the \
+            "`cargobay-core` declares `evil *` (normal dependency) from {}, outside the \
              repository: vendored or cross-repository code counts as a dependency",
             fixture.real("outside/evil").display()
         )
@@ -2160,14 +2160,14 @@ fn layers_fails_on_a_forbidden_edge_and_names_it() {
     let fixture = Fixture::passing("layers-edge");
     fixture.append(
         "crates/core/Cargo.toml",
-        "[dependencies]\ntidepool-text = { path = \"../text\" }\n",
+        "[dependencies]\ncargobay-text = { path = \"../text\" }\n",
     );
-    // `tidepool-text` already depends on `tidepool-core`: cargo would
+    // `cargobay-text` already depends on `cargobay-core`: cargo would
     // reject the cycle, so make `text` independent first. The fixture then
     // breaks the matrix in exactly one place.
     fixture.write(
         "crates/text/Cargo.toml",
-        "[package]\nname = \"tidepool-text\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+        "[package]\nname = \"cargobay-text\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
          publish = false\n",
     );
     fixture.lock();
@@ -2177,8 +2177,8 @@ fn layers_fails_on_a_forbidden_edge_and_names_it() {
     assert_eq!(
         run.violations(),
         [
-            "tidepool-core -> tidepool-text not allowed (normal dependency): the matrix row for \
-          `tidepool-core` (docs/01-architecture.md:7) allows no workspace crate"
+            "cargobay-core -> cargobay-text not allowed (normal dependency): the matrix row for \
+          `cargobay-core` (docs/01-architecture.md:7) allows no workspace crate"
         ]
     );
     assert!(
@@ -2196,7 +2196,7 @@ fn layers_counts_dev_dependencies_and_reads_the_fixture_s_own_matrix() {
     let fixture = Fixture::passing("layers-dev");
     fixture.append(
         "crates/sys/Cargo.toml",
-        "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+        "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
     );
     fixture.lock();
     let run = fixture.run("layers");
@@ -2204,8 +2204,8 @@ fn layers_counts_dev_dependencies_and_reads_the_fixture_s_own_matrix() {
     assert_eq!(
         run.violations(),
         [
-            "tidepool-sys -> tidepool-core not allowed (dev-dependency): the matrix row for \
-          `tidepool-sys` (docs/01-architecture.md:8) allows no workspace crate"
+            "cargobay-sys -> cargobay-core not allowed (dev-dependency): the matrix row for \
+          `cargobay-sys` (docs/01-architecture.md:8) allows no workspace crate"
         ]
     );
 
@@ -2213,7 +2213,7 @@ fn layers_counts_dev_dependencies_and_reads_the_fixture_s_own_matrix() {
     // same workspace passes.
     fixture.write(
         "docs/01-architecture.md",
-        &MATRIX.replace("| `tidepool-sys` | — |", "| `tidepool-sys` | `core` |"),
+        &MATRIX.replace("| `cargobay-sys` | — |", "| `cargobay-sys` | `core` |"),
     );
     passes(&fixture, "layers");
 }
@@ -2223,14 +2223,14 @@ fn layers_fails_on_a_member_without_a_row() {
     let fixture = Fixture::passing("layers-row");
     fixture.write(
         "docs/01-architecture.md",
-        &MATRIX.replace("| `tidepool-text` | `core` |\n", ""),
+        &MATRIX.replace("| `cargobay-text` | `core` |\n", ""),
     );
     let run = fixture.run("layers");
     run.expect_code(1);
     assert_eq!(
         run.violations(),
         [
-            "workspace member `tidepool-text` has no row in the dependency matrix \
+            "workspace member `cargobay-text` has no row in the dependency matrix \
           (docs/01-architecture.md)"
         ]
     );
@@ -2253,7 +2253,7 @@ fn layers_fails_on_a_matrix_a_reader_does_not_see() {
             format!("{}\n", line.strip_suffix(" |").unwrap_or(line))
         })
         .collect();
-    let permissive = table.replace("| `tidepool-sys` | — |", "| `tidepool-sys` | `core` |");
+    let permissive = table.replace("| `cargobay-sys` | — |", "| `cargobay-sys` | `core` |");
     for (name, hidden, line) in [
         ("pM", format!("<?hidden\n{permissive}\n?>"), 12),
         (
@@ -2265,7 +2265,7 @@ fn layers_fails_on_a_matrix_a_reader_does_not_see() {
         let fixture = Fixture::passing("layers-hidden");
         fixture.append(
             "crates/sys/Cargo.toml",
-            "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+            "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
         );
         fixture.lock();
         fixture.write(
@@ -2303,12 +2303,12 @@ fn crates_fails_on_a_manifest_that_does_not_inherit_or_may_be_published() {
     // A literal edition and version, no license and no `[lints]`.
     fixture.write(
         "crates/core/Cargo.toml",
-        &manifest("tidepool-core", "0.1.0", ""),
+        &manifest("cargobay-core", "0.1.0", ""),
     );
     // A literal license, `publish = true`, and lints of its own.
     fixture.write(
         "crates/sys/Cargo.toml",
-        &member_manifest("tidepool-sys", "")
+        &member_manifest("cargobay-sys", "")
             .replace("license.workspace = true", "license = \"Apache-2.0\"")
             .replace("publish = false", "publish = true")
             .replace(
@@ -2425,7 +2425,7 @@ fn crates_fails_on_a_member_without_a_readme() {
     run.expect_code(1);
     assert_eq!(run.violations(), ["crates/sys/README.md is missing"]);
     // `readme.md` is not `README.md`, where case matters.
-    fixture.write("crates/sys/readme.md", &readme_of("tidepool-sys"));
+    fixture.write("crates/sys/readme.md", &readme_of("cargobay-sys"));
     if fixture.root.join("crates/sys/README.md").exists() {
         skipped(
             "crates_fails_on_a_member_without_a_readme (readme.md)",
@@ -2446,7 +2446,7 @@ fn crates_reports_a_linked_readme_without_reading_it() {
         "elsewhere.md",
         &format!(
             "{}\nThis line must never be printed.\n",
-            readme_of("tidepool-text")
+            readme_of("cargobay-text")
         ),
     );
     let link = fixture.root.join("crates/text/README.md");
@@ -2473,8 +2473,8 @@ fn crates_fails_on_a_readme_whose_first_line_is_not_the_package_name() {
     let fixture = Fixture::passing("crates-heading");
     fixture.write(
         "crates/platform/README.md",
-        &readme_of("tidepool-platform").replacen(
-            "# tidepool-platform",
+        &readme_of("cargobay-platform").replacen(
+            "# cargobay-platform",
             "# Platform, a heading from the file",
             1,
         ),
@@ -2484,7 +2484,7 @@ fn crates_fails_on_a_readme_whose_first_line_is_not_the_package_name() {
     assert_eq!(
         run.violations(),
         [
-            "crates/platform/README.md: its first line is not `# tidepool-platform`, the package \
+            "crates/platform/README.md: its first line is not `# cargobay-platform`, the package \
              name as a heading"
         ]
     );
@@ -2503,7 +2503,7 @@ fn crates_fails_on_a_readme_without_a_section_outside_code() {
     // for `## Status`.
     fixture.write(
         "crates/core/README.md",
-        &readme_of("tidepool-core")
+        &readme_of("cargobay-core")
             .replace("## Documentation\n", "```markdown\n## Documentation\n```\n")
             .replace("## Status\n", "## Statuses\n"),
     );
@@ -2522,12 +2522,12 @@ fn crates_fails_on_a_readme_without_a_section_outside_code() {
     // sections after it count; a section only inside a comment does not.
     fixture.write(
         "crates/core/README.md",
-        &readme_of("tidepool-core").replace("## Status\n", "<!--\n```\n-->\n\n## Status\n"),
+        &readme_of("cargobay-core").replace("## Status\n", "<!--\n```\n-->\n\n## Status\n"),
     );
     passes(&fixture, "crates");
     fixture.write(
         "crates/core/README.md",
-        &readme_of("tidepool-core").replace("## Status\n", "<!--\n## Status\n-->\n"),
+        &readme_of("cargobay-core").replace("## Status\n", "<!--\n## Status\n-->\n"),
     );
     let run = fixture.run("crates");
     run.expect_code(1);
@@ -2548,7 +2548,7 @@ fn crates_fails_on_a_section_twice_out_of_order_or_features_out_of_place() {
     // `## Documentation` before `## Usage`.
     fixture.write(
         "crates/platform/README.md",
-        &readme_of("tidepool-platform")
+        &readme_of("cargobay-platform")
             .replace("## Usage\n", "## Swap\n")
             .replace("## Documentation\n", "## Usage\n")
             .replace("## Swap\n", "## Documentation\n"),
@@ -2556,7 +2556,7 @@ fn crates_fails_on_a_section_twice_out_of_order_or_features_out_of_place() {
     // `## Features` after `## Documentation`.
     fixture.write(
         "crates/text/README.md",
-        &readme_of("tidepool-text").replace("## Rules\n", "## Features\n\nNone.\n\n## Rules\n"),
+        &readme_of("cargobay-text").replace("## Rules\n", "## Features\n\nNone.\n\n## Rules\n"),
     );
     let run = fixture.run("crates");
     run.expect_code(1);
@@ -2579,16 +2579,16 @@ fn crates_fails_on_a_section_twice_out_of_order_or_features_out_of_place() {
     // `## Features` in its place passes, and so do other headings anywhere.
     fixture.write(
         "crates/text/README.md",
-        &readme_of("tidepool-text").replace(
+        &readme_of("cargobay-text").replace(
             "## Documentation\n",
             "## Features\n\nNone.\n\n## Documentation\n",
         ),
     );
     fixture.write(
         "crates/platform/README.md",
-        &readme_of("tidepool-platform").replace("## Rules\n", "## Design\n\nNone.\n\n## Rules\n"),
+        &readme_of("cargobay-platform").replace("## Rules\n", "## Design\n\nNone.\n\n## Rules\n"),
     );
-    fixture.write("crates/sys/README.md", &readme_of("tidepool-sys"));
+    fixture.write("crates/sys/README.md", &readme_of("cargobay-sys"));
     passes(&fixture, "crates");
 }
 
@@ -2765,15 +2765,15 @@ fn unsafe_audit_fails_on_each_kind_of_violation() {
         run.violations(),
         [
             "crates/core/src/lib.rs:2: `allow(unsafe_code)` is only allowed in the crate roots \
-             of tidepool-sys and tidepool-platform",
-            "crates/platform/src/decl.rs:1: `extern` block outside tidepool-sys: raw OS \
+             of cargobay-sys and cargobay-platform",
+            "crates/platform/src/decl.rs:1: `extern` block outside cargobay-sys: raw OS \
              declarations live only there",
             "crates/platform/src/ffi.rs:2: `pub unsafe fn` has no `# Safety` section in its doc \
              comment",
             "crates/platform/src/read.rs:2: `unsafe` block has no `// SAFETY:` comment before it \
              in the same statement",
-            "crates/text/src/raw.rs:3: `unsafe` is only allowed in tidepool-sys and \
-             tidepool-platform",
+            "crates/text/src/raw.rs:3: `unsafe` is only allowed in cargobay-sys and \
+             cargobay-platform",
         ]
     );
     assert!(
@@ -2806,7 +2806,7 @@ fn unsafe_audit_ignores_keywords_inside_comments_and_literals() {
 
 #[test]
 fn unsafe_audit_fails_on_code_brought_in_from_files_it_does_not_read() {
-    // Each of these compiles into `tidepool-text` with `unsafe` in it, and
+    // Each of these compiles into `cargobay-text` with `unsafe` in it, and
     // clippy accepts it, because the file relaxes the lint itself.
     let smuggled = "#![allow(unsafe_code)]\n\n/// Reads.\npub fn read(p: *const u8) -> u8 {\n    \
                     // SAFETY: no.\n    unsafe { *p }\n}\n";
@@ -2835,15 +2835,15 @@ fn unsafe_audit_fails_on_code_brought_in_from_files_it_does_not_read() {
         run.violations(),
         [
             "crates/text/.gen/m.rs:1: `allow(unsafe_code)` is only allowed in the crate roots of \
-             tidepool-sys and tidepool-platform"
+             cargobay-sys and cargobay-platform"
                 .to_string(),
-            "crates/text/.gen/m.rs:6: `unsafe` is only allowed in tidepool-sys and \
-             tidepool-platform"
+            "crates/text/.gen/m.rs:6: `unsafe` is only allowed in cargobay-sys and \
+             cargobay-platform"
                 .to_string(),
             unreadable(3, "`#[path = ...]`"),
             unreadable(5, "`#[path = ...]`"),
             unreadable(7, "`include!`"),
-            "crates/core/src/lib.txt: the lib target `tidepool_core` of `tidepool-core` starts \
+            "crates/core/src/lib.txt: the lib target `cargobay_core` of `cargobay-core` starts \
              from a file the audit did not read; a crate root must be a `.rs` file in the \
              repository, outside build output and not behind a symbolic link"
                 .to_string(),
@@ -2906,7 +2906,7 @@ fn unsafe_audit_fails_on_an_exported_macro_that_wraps_caller_code_in_unsafe() {
     let fixture = Fixture::passing("audit-macro");
     fixture.append(
         "crates/platform/src/lib.rs",
-        "\npub use tidepool_sys::declare_c;\n\n/// Runs `$e` as unsafe.\n#[macro_export]\n\
+        "\npub use cargobay_sys::declare_c;\n\n/// Runs `$e` as unsafe.\n#[macro_export]\n\
          macro_rules! in_unsafe {\n    ($e:expr) => {{\n        // SAFETY: delegated to the caller.\n        \
          unsafe { $e }\n    }};\n}\n\n/// Runs its tokens as the body of an `unsafe fn`, then calls \
          it.\n#[macro_export]\nmacro_rules! in_unsafe_fn {\n    ($($t:tt)*) => {{\n        \
@@ -2974,7 +2974,7 @@ fn unsafe_audit_fails_on_unsafe_in_a_doc_test_that_another_crate_s_macro_wraps()
         core,
         "\n/// Puts its first token before a block of the rest.\n#[macro_export]\nmacro_rules! k1 {\n    \
          ($k:tt, $($t:tt)*) => {\n        $k { $($t)* }\n    };\n}\n\n/// Probe.\n///\n/// ```\n/// \
-         let x = 1; let p = &raw const x; assert_eq!(tidepool_core::k1!(unsafe, *p), 1);\n/// ```\n\
+         let x = 1; let p = &raw const x; assert_eq!(cargobay_core::k1!(unsafe, *p), 1);\n/// ```\n\
          pub fn probe_k1() {}\n",
     );
     let run = fixture.run("unsafe-audit");
@@ -2992,7 +2992,7 @@ fn unsafe_audit_fails_on_unsafe_in_a_doc_test_that_another_crate_s_macro_wraps()
             ),
             format!(
                 "{core}:{}: a code block in the documentation, which rustdoc may compile as a doc \
-                 test, holds `unsafe`, which only tidepool-sys and tidepool-platform may use: every \
+                 test, holds `unsafe`, which only cargobay-sys and cargobay-platform may use: every \
                  block counts, `ignore` and `text` too, since the `unsafe_code` lint can miss \
                  `unsafe` that another crate's macro expands. Inline code in prose is fine \
                  (ADR-0037)",
@@ -3041,9 +3041,9 @@ fn unsafe_audit_fails_on_a_proc_macro_crate() {
     assert_eq!(
         run.violations(),
         [
-            "crates/text/src/lib.rs: the proc-macro target `tidepool_text` of `tidepool-text` is a \
-             proc-macro crate, which no workspace under the repository may have, tidepool-sys and \
-             tidepool-platform included: a proc macro can make the `unsafe` keyword from a string, \
+            "crates/text/src/lib.rs: the proc-macro target `cargobay_text` of `cargobay-text` is a \
+             proc-macro crate, which no workspace under the repository may have, cargobay-sys and \
+             cargobay-platform included: a proc macro can make the `unsafe` keyword from a string, \
              with a span for which rustc skips the `unsafe_code` lint, and this audit reads only \
              the string (ADR-0037)"
         ]
@@ -3053,7 +3053,7 @@ fn unsafe_audit_fails_on_a_proc_macro_crate() {
 #[test]
 fn unsafe_audit_fails_on_a_worktree_inside_a_package() {
     // A registered worktree in `crates/text/src/evil`, which `pub mod evil;`
-    // compiles into tidepool-text: the walk skips it, so the audit must not
+    // compiles into cargobay-text: the walk skips it, so the audit must not
     // pass.
     let fixture = Fixture::passing("audit-worktree-in-package");
     write(&fixture.root.join(".git/HEAD"), "ref: refs/heads/main\n");
@@ -3078,7 +3078,7 @@ fn unsafe_audit_fails_on_a_worktree_inside_a_package() {
         run.violations(),
         [
             "crates/text/src/evil: a linked worktree inside the package directory of \
-             `tidepool-text`, which the audit skipped: a `mod` declaration of that crate could \
+             `cargobay-text`, which the audit skipped: a `mod` declaration of that crate could \
              compile code from it. Move the worktree out of every package (as in \
              `.claude/worktrees/`)"
         ]
@@ -3096,7 +3096,7 @@ fn unsafe_audit_fails_on_a_worktree_inside_a_package() {
 #[test]
 fn unsafe_audit_fails_on_a_crate_root_outside_its_package() {
     // `[lib] path = "../../lib.rs"` makes the repository root's `lib.rs`
-    // the crate root of tidepool-text, and a plain `mod target;` there
+    // the crate root of cargobay-text, and a plain `mod target;` there
     // compiles the root's `target/mod.rs`, which the walk skips as build
     // output. The root itself is a file the audit read.
     let fixture = Fixture::passing("audit-root-outside");
@@ -3116,7 +3116,7 @@ fn unsafe_audit_fails_on_a_crate_root_outside_its_package() {
     assert_eq!(
         run.violations(),
         [
-            "lib.rs: the lib target `tidepool_text` of `tidepool-text` starts from a file outside \
+            "lib.rs: the lib target `cargobay_text` of `cargobay-text` starts from a file outside \
              its package directory crates/text: a crate root must lie in the directory of its \
              package's Cargo.toml, or a plain `mod` declaration in it could compile files the \
              audit skips (a workspace root's `target/`, a linked worktree)"
@@ -3128,7 +3128,7 @@ fn unsafe_audit_fails_on_a_crate_root_outside_its_package() {
         run.stdout
     );
 
-    // The control: cargo does compile the skipped file into tidepool-text.
+    // The control: cargo does compile the skipped file into cargobay-text.
     fixture.write(
         "target/mod.rs",
         "compile_error!(\"target/mod.rs is compiled\");\n",
@@ -3202,8 +3202,8 @@ fn unsafe_audit_fails_on_a_library_crate_root_that_does_not_forbid_unsafe_in_doc
             run.violations(),
             [lets_doc_tests_use_unsafe(
                 "crates/text/src/lib.rs",
-                "tidepool_text",
-                "tidepool-text"
+                "cargobay_text",
+                "cargobay-text"
             )],
             "{what}"
         );
@@ -3234,7 +3234,7 @@ fn unsafe_audit_asks_it_only_of_libraries_other_than_sys_and_platform() {
         "Cargo.toml",
         &manifest.replace("\"crates/text\"]", "\"crates/text\", \"crates/app\"]"),
     );
-    fixture.write("crates/app/Cargo.toml", &member_manifest("tidepool", ""));
+    fixture.write("crates/app/Cargo.toml", &member_manifest("cargobay", ""));
     fixture.source(
         "crates/app/src/main.rs",
         "//! The binary.\n\nfn main() {}\n",
@@ -3268,14 +3268,14 @@ fn unsafe_audit_asks_it_of_the_libraries_of_every_workspace_under_the_root() {
     assert_eq!(
         run.violations(),
         [lets_doc_tests_use_unsafe(
-            "agents/tp-agent-mock/src/lib.rs",
-            "tp_agent_mock",
-            "tp-agent-mock"
+            "agents/cb-agent-mock/src/lib.rs",
+            "cb_agent_mock",
+            "cb-agent-mock"
         )]
     );
 
     fixture.write(
-        "agents/tp-agent-mock/src/lib.rs",
+        "agents/cb-agent-mock/src/lib.rs",
         "//! Mock.\n#![doc(test(attr(forbid(unsafe_code))))]\n",
     );
     let run = fixture.run("unsafe-audit");
@@ -3414,7 +3414,7 @@ fn doc_test_failure<'a>(stdout: &'a str, item: &str) -> &'a str {
 
 #[test]
 fn doc_tests_forbid_unsafe_where_the_crate_root_says_so() {
-    // A workspace shaped like Tidepool's for this: edition 2024, its lints
+    // A workspace shaped like Cargobay's for this: edition 2024, its lints
     // denying `unsafe_code`, a library that inherits them and compiles its
     // README's examples as doc tests through `ReadmeDoctests`.
     let fixture = Fixture::empty("doc-tests");
@@ -3547,7 +3547,7 @@ fn headers_passes_on_the_unbroken_fixture_and_after_a_shebang() {
     fixture.write("site/page.js", &format!("{RUST_HEADER}'use strict';\n"));
     // Configuration and data carry none, nor does the page as plain text.
     fixture.write(".github/dependabot.yml", "version: 2\n");
-    fixture.write("site/llms.txt", "# Tidepool\n");
+    fixture.write("site/llms.txt", "# Cargobay\n");
     let run = fixture.run("headers");
     run.expect_code(0);
     assert!(
@@ -4114,7 +4114,7 @@ fn ci_fails_every_step_but_deps_each_for_its_own_reason() {
     // layers: a dev-dependency the matrix does not allow.
     fixture.append(
         "crates/sys/Cargo.toml",
-        "[dev-dependencies]\ntidepool-core = { path = \"../core\" }\n",
+        "[dev-dependencies]\ncargobay-core = { path = \"../core\" }\n",
     );
     fixture.lock();
     // crates: a member without its README.
@@ -4143,7 +4143,7 @@ fn ci_fails_every_step_but_deps_each_for_its_own_reason() {
     fixture.write("tests/golden/notes.txt", "notes\n");
     // theme: muted text too dark for the panels it is used on.
     fixture.write(
-        "themes/tidepool-dark.toml",
+        "themes/cargobay-dark.toml",
         &THEME.replace("\"#7d898e\"", "\"#5f6a6e\""),
     );
 
@@ -4181,7 +4181,7 @@ fn ci_fails_every_step_but_deps_each_for_its_own_reason() {
         "Diff in",
         "clippy::needless_return",
         "planted failure",
-        "violation: tidepool-sys -> tidepool-core not allowed (dev-dependency)",
+        "violation: cargobay-sys -> cargobay-core not allowed (dev-dependency)",
         "violation: crates/platform/README.md is missing",
         "violation: docs/roadmap.md: M0.1 (fixture: the first task) is ticked, but no feature in \
          docs/features.jsonc needs it",
@@ -4202,7 +4202,7 @@ fn ci_fails_every_step_but_deps_each_for_its_own_reason() {
         .count()
         + 1;
     let reason = format!(
-        "violation: themes/tidepool-dark.toml:{use_line}: `text-3` on `bg` is 3.51:1, below the \
+        "violation: themes/cargobay-dark.toml:{use_line}: `text-3` on `bg` is 3.51:1, below the \
          4.5:1 that normal text needs"
     );
     assert!(output.contains(&reason), "`{reason}` missing:\n{output}");
@@ -4291,7 +4291,7 @@ fn ci_compiles_nothing_after_deps_fails() {
     assert!(marker.exists(), "the control build did not run the script");
 }
 
-/// A `tidepool-text` library, formatted as rustfmt wants it, whose tests
+/// A `cargobay-text` library, formatted as rustfmt wants it, whose tests
 /// print `SKIPPED:` as a real-tool test does without its tool: straight to
 /// standard error, which the test harness does not capture, or to standard
 /// output, which it does not capture either but writes its own lines to.
@@ -4316,7 +4316,7 @@ mod tests {
     fn needs_git() {
         let _ = writeln!(
             std::io::stderr(),
-            "SKIPPED: needs_git: TIDEPOOL_IT_GIT is not set"
+            "SKIPPED: needs_git: CARGOBAY_IT_GIT is not set"
         );
     }
 
@@ -4326,7 +4326,7 @@ mod tests {
         let _ = writeln!(err, "note: this line is not SKIPPED: it only mentions it");
         let _ = writeln!(
             err,
-            "SKIPPED: needs_rust_analyzer: TIDEPOOL_IT_RA is not set"
+            "SKIPPED: needs_rust_analyzer: CARGOBAY_IT_RA is not set"
         );
     }
 
@@ -4336,7 +4336,7 @@ mod tests {
         // leading newline starts a new one, in the same write.
         let _ = write!(
             std::io::stdout(),
-            "\nSKIPPED: needs_android: TIDEPOOL_IT_ANDROID is not set\n"
+            "\nSKIPPED: needs_android: CARGOBAY_IT_ANDROID is not set\n"
         );
     }
 }
@@ -4375,9 +4375,9 @@ fn ci_lists_and_counts_skipped_tests_and_still_passes() {
     );
     // Each reason, the step's count, its summary row and the verdict.
     for expected in [
-        "skipped: needs_git: TIDEPOOL_IT_GIT is not set\n",
-        "skipped: needs_rust_analyzer: TIDEPOOL_IT_RA is not set\n",
-        "skipped: needs_android: TIDEPOOL_IT_ANDROID is not set\n",
+        "skipped: needs_git: CARGOBAY_IT_GIT is not set\n",
+        "skipped: needs_rust_analyzer: CARGOBAY_IT_RA is not set\n",
+        "skipped: needs_android: CARGOBAY_IT_ANDROID is not set\n",
         "test: ok (3 SKIPPED)\n",
         "\ntest          ok (3 SKIPPED)  ",
     ] {
@@ -4399,7 +4399,7 @@ fn ci_lists_and_counts_skipped_tests_and_still_passes() {
     );
     assert!(
         run.stderr
-            .contains("SKIPPED: needs_git: TIDEPOOL_IT_GIT is not set\n"),
+            .contains("SKIPPED: needs_git: CARGOBAY_IT_GIT is not set\n"),
         "{}",
         run.stderr
     );
@@ -4477,9 +4477,9 @@ fn a_relative_root_is_made_absolute() {
 
 /// The variables `site` reads the commit's facts from.
 const SITE_VARIABLES: [&str; 3] = [
-    "TIDEPOOL_SITE_COMMIT",
-    "TIDEPOOL_SITE_DATE",
-    "TIDEPOOL_SITE_SUBJECT",
+    "CARGOBAY_SITE_COMMIT",
+    "CARGOBAY_SITE_DATE",
+    "CARGOBAY_SITE_SUBJECT",
 ];
 
 /// The commit a fixture's page names.
@@ -4491,8 +4491,8 @@ fn example(text: &str) -> String {
 }
 
 impl Fixture {
-    /// The fixture with what `site` reads too: a `tidepool-codec` with
-    /// the example `formats` and the matrix row it needs, `tidepool-text`'s
+    /// The fixture with what `site` reads too: a `cargobay-codec` with
+    /// the example `formats` and the matrix row it needs, `cargobay-text`'s
     /// example `editing` and tests that print `SKIPPED:`
     /// ([`SKIPPING_TESTS`]), the real repository's `site/` and
     /// `rust-toolchain.toml`, and a `.git` whose HEAD is [`SITE_COMMIT`].
@@ -4506,8 +4506,8 @@ impl Fixture {
         self.write(
             "docs/01-architecture.md",
             &MATRIX.replace(
-                "| `tidepool-text` | `core` |\n",
-                "| `tidepool-text` | `core` |\n| `tidepool-codec` | — |\n",
+                "| `cargobay-text` | `core` |\n",
+                "| `cargobay-text` | `core` |\n| `cargobay-codec` | — |\n",
             ),
         );
         self.package(
@@ -4528,8 +4528,8 @@ impl Fixture {
             "rust-toolchain.toml",
             "site/index.html",
             "site/llms.txt",
-            "site/tidepool.css",
-            "site/tidepool.js",
+            "site/cargobay.css",
+            "site/cargobay.js",
         ] {
             let text = fs::read_to_string(real.join(file)).expect("the repository's file");
             write(&self.root.join(file), &text);
@@ -4576,9 +4576,9 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
     let fixture = Fixture::passing("site").with_ucd().with_site();
     let out = fixture.case.join("page");
     let live = [
-        ("TIDEPOOL_SITE_COMMIT", SITE_COMMIT),
-        ("TIDEPOOL_SITE_DATE", "2026-11-08"),
-        ("TIDEPOOL_SITE_SUBJECT", "site: the <page> & \"more\""),
+        ("CARGOBAY_SITE_COMMIT", SITE_COMMIT),
+        ("CARGOBAY_SITE_DATE", "2026-11-08"),
+        ("CARGOBAY_SITE_SUBJECT", "site: the <page> & \"more\""),
     ];
 
     // A live build: the workflow's facts.
@@ -4598,21 +4598,21 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
     assert_eq!(
         names,
         [
-            ".tidepool-site",
+            ".cargobay-site",
+            "cargobay.css",
+            "cargobay.js",
             "index.html",
-            "llms.txt",
-            "tidepool.css",
-            "tidepool.js"
+            "llms.txt"
         ]
     );
     let html = fs::read_to_string(out.join("index.html")).expect("the page");
     assert!(!html.contains("{{"), "a placeholder is left");
     for expected in [
-        "Live build <span class=\"kicker__sep\">//</span> <a class=\"tp-mono\" \
-         href=\"https://github.com/jabbott-iii/Tidepool/commit/\
+        "Live build <span class=\"kicker__sep\">//</span> <a class=\"cb-mono\" \
+         href=\"https://github.com/jabbott-iii/Cargobay/commit/\
          0123456789abcdef0123456789abcdef01234567\">0123456</a>",
         "<dd>2026-11-08</dd>",
-        "Latest change: <span class=\"tp-mono\">site: the &lt;page&gt; &amp; \
+        "Latest change: <span class=\"cb-mono\">site: the &lt;page&gt; &amp; \
          &quot;more&quot;</span>",
         // Four tests passed, three of which printed `SKIPPED:`: one pass.
         "<dd>1 passed</dd>",
@@ -4630,7 +4630,7 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
     }
     // Nothing that cargo or a test printed reaches the page: not the skip
     // reasons `ci` lists, nor libtest's lines.
-    for printed in ["needs_git", "TIDEPOOL_IT_GIT", "test result:", "Compiling"] {
+    for printed in ["needs_git", "CARGOBAY_IT_GIT", "test result:", "Compiling"] {
         assert!(!html.contains(printed), "{printed} is on the page");
     }
     let text = fs::read_to_string(out.join("llms.txt")).expect("the page as text");
@@ -4639,7 +4639,7 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
         "{text}"
     );
     assert!(!text.contains("needs_git"), "{text}");
-    for name in ["tidepool.css", "tidepool.js"] {
+    for name in ["cargobay.css", "cargobay.js"] {
         assert_eq!(
             fs::read(out.join(name)).expect("a copy"),
             fs::read(fixture.root.join("site").join(name)).expect("the original"),
@@ -4675,30 +4675,30 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
     assert_eq!(run.stdout, "");
     assert_eq!(
         run.stderr,
-        "xtask: `TIDEPOOL_SITE_DATE` is not set, but TIDEPOOL_SITE_COMMIT is: set all three of \
-         TIDEPOOL_SITE_COMMIT, TIDEPOOL_SITE_DATE and TIDEPOOL_SITE_SUBJECT, or none\n"
+        "xtask: `CARGOBAY_SITE_DATE` is not set, but CARGOBAY_SITE_COMMIT is: set all three of \
+         CARGOBAY_SITE_COMMIT, CARGOBAY_SITE_DATE and CARGOBAY_SITE_SUBJECT, or none\n"
     );
     let bad = [
         live[0],
         live[1],
-        ("TIDEPOOL_SITE_SUBJECT", "two\nlines ::error::x"),
+        ("CARGOBAY_SITE_SUBJECT", "two\nlines ::error::x"),
     ];
     let run = fixture.site(&out, &bad);
     run.expect_code(1);
     assert_eq!(run.stdout, "");
     assert!(
         run.stderr
-            .starts_with("xtask: `TIDEPOOL_SITE_SUBJECT` holds a control character"),
+            .starts_with("xtask: `CARGOBAY_SITE_SUBJECT` holds a control character"),
         "{}",
         run.stderr
     );
     assert!(!run.stderr.contains("::error::"), "{}", run.stderr);
-    let bad = [live[0], ("TIDEPOOL_SITE_DATE", "2026-02-30"), live[2]];
+    let bad = [live[0], ("CARGOBAY_SITE_DATE", "2026-02-30"), live[2]];
     let run = fixture.site(&out, &bad);
     run.expect_code(1);
     assert!(
         run.stderr
-            .starts_with("xtask: `TIDEPOOL_SITE_DATE` is not a date written YYYY-MM-DD"),
+            .starts_with("xtask: `CARGOBAY_SITE_DATE` is not a date written YYYY-MM-DD"),
         "{}",
         run.stderr
     );
@@ -4720,7 +4720,7 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
     // So is one `site` made that holds a directory where it writes a file:
     // before anything runs, and nothing in it is removed.
     let marked = fixture.case.join("marked");
-    write(&marked.join(".tidepool-site"), "x");
+    write(&marked.join(".cargobay-site"), "x");
     write(&marked.join("llms.txt"), "old");
     write(&marked.join("index.html").join("keep.txt"), "mine");
     let run = fixture.site(&marked, &[]);
@@ -4799,7 +4799,7 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
     // The gate's cargo output comes first on standard error.
     assert!(
         run.stderr
-            .contains("\nxtask: `cargo run --quiet -p tidepool-text --example editing` failed ("),
+            .contains("\nxtask: `cargo run --quiet -p cargobay-text --example editing` failed ("),
         "{}",
         run.stderr
     );

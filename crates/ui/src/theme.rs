@@ -15,11 +15,11 @@
 //! The theme: the tokens of a `themes/*.toml` file, read into a [`Theme`]
 //! (ADR-0047).
 //!
-//! New in Tidepool; not ported.
+//! New in Cargobay; not ported.
 //!
 //! The token set and its values are `docs/subsystems/ui-and-theme.md` →
-//! Tokens, which `themes/tidepool-dark.toml` writes down and
-//! [`Theme::tidepool_dark`] reads, from a copy compiled into the crate.
+//! Tokens, which `themes/cargobay-dark.toml` writes down and
+//! [`Theme::cargobay_dark`] reads, from a copy compiled into the crate.
 //! Widgets take their colors from a theme by [`Token`], never as literals.
 //!
 //! # The file
@@ -52,12 +52,12 @@
 //! not TOML, or breaks its [`Limits`], with [`UiError::ThemeSyntax`].
 //!
 //! ```
-//! use tidepool_core::color::Color;
-//! use tidepool_ui::metrics::Family;
-//! use tidepool_ui::theme::{Theme, Token};
+//! use cargobay_core::color::Color;
+//! use cargobay_ui::metrics::Family;
+//! use cargobay_ui::theme::{Theme, Token};
 //!
-//! let theme = Theme::tidepool_dark();
-//! assert_eq!(theme.name(), "tidepool-dark");
+//! let theme = Theme::cargobay_dark();
+//! assert_eq!(theme.name(), "cargobay-dark");
 //! assert_eq!(theme.color(Token::Teal), Color::rgb(0x5c, 0xcb, 0xcb));
 //! // A translucent token, and the solid color it makes over `bg`.
 //! assert_eq!(theme.color(Token::Panel), Color::rgba(16, 19, 21, 199));
@@ -70,9 +70,9 @@
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use tidepool_codec::Limits;
-use tidepool_codec::toml::{self, Span, Table, Value, ValueKind};
-use tidepool_core::color::Color;
+use cargobay_codec::Limits;
+use cargobay_codec::toml::{self, Span, Table, Value, ValueKind};
+use cargobay_core::color::Color;
 
 use crate::error::UiError;
 use crate::metrics::Family;
@@ -86,7 +86,7 @@ pub const MAX_CUT: f32 = 64.0;
 /// The longest name or font a theme may give, in bytes.
 pub const MAX_TEXT_BYTES: usize = 64;
 
-/// The limits [`Theme::tidepool_dark`] parses with, which suit any theme
+/// The limits [`Theme::cargobay_dark`] parses with, which suit any theme
 /// file: 1 MiB of input, 8 levels, strings of 4 KiB, numbers of 64 bytes
 /// and 1,024 entries in a table or array. The bundled file is about 9.5 KiB,
 /// and 4 levels deep at `contrast.use[i].on[j]`.
@@ -99,8 +99,8 @@ pub const LIMITS: Limits = Limits {
     ..Limits::DEFAULT
 };
 
-/// The text of `themes/tidepool-dark.toml`, compiled in.
-pub const TIDEPOOL_DARK_TOML: &str = include_str!("../../../themes/tidepool-dark.toml");
+/// The text of `themes/cargobay-dark.toml`, compiled in.
+pub const CARGOBAY_DARK_TOML: &str = include_str!("../../../themes/cargobay-dark.toml");
 
 /// A color token of the theme, named as the spec and the file name it.
 ///
@@ -405,26 +405,26 @@ impl Theme {
         Reader { text }.theme(&root)
     }
 
-    /// The bundled `tidepool-dark` theme, jabbott.dev's tokens
-    /// ([`TIDEPOOL_DARK_TOML`]), read again at each call.
-    pub fn tidepool_dark() -> Self {
-        Self::parse(TIDEPOOL_DARK_TOML, LIMITS)
+    /// The bundled `cargobay-dark` theme, jabbott.dev's tokens
+    /// ([`CARGOBAY_DARK_TOML`]), read again at each call.
+    pub fn cargobay_dark() -> Self {
+        Self::parse(CARGOBAY_DARK_TOML, LIMITS)
             .expect("the bundled theme is valid: `ui`'s tests read it")
     }
 
-    /// The bundled `tidepool-dark` theme, read once for the process and
+    /// The bundled `cargobay-dark` theme, read once for the process and
     /// shared: what a new [`Tree`](crate::Tree) paints with (ADR-0049).
     ///
     /// ```
     /// use std::sync::Arc;
-    /// use tidepool_ui::theme::Theme;
+    /// use cargobay_ui::theme::Theme;
     ///
     /// assert!(Arc::ptr_eq(&Theme::bundled(), &Theme::bundled()));
-    /// assert_eq!(*Theme::bundled(), Theme::tidepool_dark());
+    /// assert_eq!(*Theme::bundled(), Theme::cargobay_dark());
     /// ```
     pub fn bundled() -> Arc<Self> {
         static BUNDLED: OnceLock<Arc<Theme>> = OnceLock::new();
-        Arc::clone(BUNDLED.get_or_init(|| Arc::new(Self::tidepool_dark())))
+        Arc::clone(BUNDLED.get_or_init(|| Arc::new(Self::cargobay_dark())))
     }
 
     /// The theme's name.
@@ -725,7 +725,7 @@ impl Reader<'_> {
         };
         Color::parse(text).map_err(|error| {
             let kind = match error {
-                tidepool_core::error::CoreError::InvalidColor { offset, expected } => {
+                cargobay_core::error::CoreError::InvalidColor { offset, expected } => {
                     ThemeErrorKind::Color { offset, expected }
                 }
                 // `Color::parse` returns no other error; this keeps the
@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn the_bundled_theme_is_the_spec_token_table() {
-        let theme = Theme::tidepool_dark();
+        let theme = Theme::cargobay_dark();
         let rows = spec_rows();
         let mut seen = std::collections::BTreeSet::new();
         for (name, value, solid, ansi) in &rows {
@@ -937,7 +937,7 @@ mod tests {
 
     #[test]
     fn solid_is_the_value_the_written_solid_or_the_composite() {
-        let theme = Theme::tidepool_dark();
+        let theme = Theme::cargobay_dark();
         // Opaque: the value.
         assert_eq!(theme.solid(Token::Slate), theme.color(Token::Slate));
         // Translucent with a solid written: that solid, which for `line`
@@ -970,8 +970,8 @@ mod tests {
 
     /// The bundled file with `from` replaced by `to`, which must be there.
     fn edited(from: &str, to: &str) -> String {
-        assert!(TIDEPOOL_DARK_TOML.contains(from), "the file has {from:?}");
-        TIDEPOOL_DARK_TOML.replacen(from, to, 1)
+        assert!(CARGOBAY_DARK_TOML.contains(from), "the file has {from:?}");
+        CARGOBAY_DARK_TOML.replacen(from, to, 1)
     }
 
     fn theme_error(text: &str) -> ThemeError {
@@ -983,8 +983,8 @@ mod tests {
 
     /// The line of the first `needle` in the bundled file.
     fn line_of(needle: &str) -> usize {
-        let at = TIDEPOOL_DARK_TOML.find(needle).expect("the file has it");
-        TIDEPOOL_DARK_TOML[..at].matches('\n').count() + 1
+        let at = CARGOBAY_DARK_TOML.find(needle).expect("the file has it");
+        CARGOBAY_DARK_TOML[..at].matches('\n').count() + 1
     }
 
     #[test]
@@ -1012,28 +1012,28 @@ mod tests {
                 ThemeErrorKind::Missing,
             ),
             (
-                edited("name = \"tidepool-dark\"", "name = \"\""),
+                edited("name = \"cargobay-dark\"", "name = \"\""),
                 "name",
-                Some(line_of("name = \"tidepool-dark\"")),
+                Some(line_of("name = \"cargobay-dark\"")),
                 ThemeErrorKind::Text,
             ),
             (
-                edited("name = \"tidepool-dark\"", "name = \"a\\nb\""),
+                edited("name = \"cargobay-dark\"", "name = \"a\\nb\""),
                 "name",
-                Some(line_of("name = \"tidepool-dark\"")),
+                Some(line_of("name = \"cargobay-dark\"")),
                 ThemeErrorKind::Text,
             ),
             (
-                edited("name = \"tidepool-dark\"", "name = \"a\\u202Eb\""),
+                edited("name = \"cargobay-dark\"", "name = \"a\\u202Eb\""),
                 "name",
-                Some(line_of("name = \"tidepool-dark\"")),
+                Some(line_of("name = \"cargobay-dark\"")),
                 ThemeErrorKind::Text,
             ),
             // Blank: only white space, a no-break space included.
             (
-                edited("name = \"tidepool-dark\"", "name = \"   \""),
+                edited("name = \"cargobay-dark\"", "name = \"   \""),
                 "name",
-                Some(line_of("name = \"tidepool-dark\"")),
+                Some(line_of("name = \"cargobay-dark\"")),
                 ThemeErrorKind::Text,
             ),
             (
@@ -1045,11 +1045,11 @@ mod tests {
             // One byte over the length.
             (
                 edited(
-                    "name = \"tidepool-dark\"",
+                    "name = \"cargobay-dark\"",
                     &format!("name = \"{}\"", "n".repeat(MAX_TEXT_BYTES + 1)),
                 ),
                 "name",
-                Some(line_of("name = \"tidepool-dark\"")),
+                Some(line_of("name = \"cargobay-dark\"")),
                 ThemeErrorKind::Text,
             ),
             // A line separator, a paragraph separator and the other
@@ -1246,7 +1246,7 @@ mod tests {
         assert_eq!(theme.cut(), 12.5);
         // A name of exactly the most bytes, with white space inside it.
         let longest = format!("{} x", "n".repeat(MAX_TEXT_BYTES - 2));
-        let text = edited("name = \"tidepool-dark\"", &format!("name = \"{longest}\""));
+        let text = edited("name = \"cargobay-dark\"", &format!("name = \"{longest}\""));
         assert_eq!(
             Theme::parse(&text, LIMITS).map(|theme| theme.name().to_owned()),
             Ok(longest)
@@ -1262,7 +1262,7 @@ mod tests {
             Ok(Some(255))
         );
         // A translucent token with no solid, and one with no index.
-        let theme = Theme::tidepool_dark();
+        let theme = Theme::cargobay_dark();
         assert_eq!(theme.token(Token::TealGlow).solid, None);
         assert_eq!(theme.ansi(Token::TealGlow), None);
     }
@@ -1278,7 +1278,7 @@ mod tests {
             ..LIMITS
         };
         assert!(matches!(
-            Theme::parse(TIDEPOOL_DARK_TOML, small),
+            Theme::parse(CARGOBAY_DARK_TOML, small),
             Err(UiError::ThemeSyntax(_))
         ));
     }

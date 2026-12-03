@@ -16,7 +16,7 @@
 //! its scale.
 //!
 //! Ported from nadir-platform `linux/xresources.rs`, with its tests. Adapted
-//! for Tidepool: the lookup reads bytes, not UTF-8 text, since the
+//! for Cargobay: the lookup reads bytes, not UTF-8 text, since the
 //! resources are a property any client of the display can set to
 //! anything; the scale is a [`Scale`]; and a property test checks that no
 //! bytes make it panic or give a scale outside the range.
@@ -35,7 +35,7 @@
 
 use core::ops::RangeInclusive;
 
-use tidepool_core::geom::Scale;
+use cargobay_core::geom::Scale;
 
 /// The density at which the scale is 1.
 const STANDARD_DPI: f32 = 96.0;
@@ -72,8 +72,8 @@ fn xft_dpi(resources: &[u8]) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use tidepool_core::rng::Pcg32;
-    use tidepool_core::testing::check;
+    use cargobay_core::rng::Pcg32;
+    use cargobay_core::testing::check;
 
     use super::*;
 
