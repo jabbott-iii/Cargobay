@@ -29,7 +29,7 @@ use cargobay_core::geom::{DeviceRect, DeviceSize, Scale};
 use crate::Error;
 use crate::clipboard::Selection;
 use crate::events::Event;
-use crate::file::{Metadata, Owner};
+use crate::file::{Acl, Metadata, Owner};
 use crate::paths::UserDirs;
 use crate::surface::Pixels;
 use crate::window::{CursorShape, WindowConfig};
@@ -69,6 +69,17 @@ pub(crate) fn new_file_owner(_folder: &Path) -> Result<Owner, Error> {
 
 /// Fails: this system has no file metadata yet.
 pub(crate) fn open_file_metadata(_file: &std::fs::File) -> Result<Metadata, Error> {
+    Err(unsupported("file metadata"))
+}
+
+/// Fails: this system has no file metadata, and so no owners, yet.
+pub(crate) fn process_owner() -> Result<Owner, Error> {
+    Err(unsupported("file metadata"))
+}
+
+/// Fails: this system has no file metadata, and so no access control
+/// lists, yet.
+pub(crate) fn file_acl(_path: &Path) -> Result<Option<Acl>, Error> {
     Err(unsupported("file metadata"))
 }
 
@@ -191,6 +202,16 @@ mod tests {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let opened = std::fs::File::open(manifest).expect("open a file to read");
         let found = open_file_metadata(&opened);
+        assert!(
+            matches!(found, Err(Error::Unsupported { what: "file metadata", os: o }) if o == os),
+            "{found:?}"
+        );
+        let found = process_owner();
+        assert!(
+            matches!(found, Err(Error::Unsupported { what: "file metadata", os: o }) if o == os),
+            "{found:?}"
+        );
+        let found = file_acl(here);
         assert!(
             matches!(found, Err(Error::Unsupported { what: "file metadata", os: o }) if o == os),
             "{found:?}"

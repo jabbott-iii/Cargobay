@@ -20,19 +20,25 @@
 //! count, owner, group, mode, device and inode number through
 //! `std::os::unix::fs::MetadataExt`, and the birth time through
 //! `Metadata::created`, which is an error where `statx` reported none;
-//! `cargobay-sys` gives the process's effective user and group, which
-//! `std` does not. The rule for a new file's group is [`creator`], tested
-//! on its own.
+//! `cargobay-sys` gives the process's effective user and group, and the
+//! extended attributes that hold a file's access control list
+//! (`getxattr(2)`, M4.14, ADR-0078), which `std` does not. The rule for a
+//! new file's group is [`creator`], and the reading of `getxattr`'s answer
+//! is [`present`], each tested on its own.
 
+use std::ffi::{CStr, CString};
 use std::fs;
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use cargobay_sys::linux::libc::{ALLPERMS, S_ISGID, getegid, geteuid};
+use cargobay_sys::linux::libc::{
+    ALLPERMS, E2BIG, ENODATA, EOPNOTSUPP, S_ISGID, getegid, geteuid, getxattr,
+};
 
 use crate::Error;
-use crate::file::{FileId, Metadata, Owner};
+use crate::file::{Acl, FileId, Metadata, Owner};
 
 /// Reads `path`'s metadata, following links.
 fn stat(path: &Path) -> Result<fs::Metadata, Error> {
@@ -85,11 +91,67 @@ pub(crate) fn new_file_owner(folder: &Path) -> Result<Owner, Error> {
             source: io::Error::from(io::ErrorKind::NotADirectory),
         });
     }
-    let process = Owner {
+    Ok(creator(process_owner()?, found.gid(), found.mode()))
+}
+
+/// The process's effective user and group. `geteuid(2)` and `getegid(2)`
+/// are always successful, so it never fails on Linux.
+pub(crate) fn process_owner() -> Result<Owner, Error> {
+    Ok(Owner {
         user: geteuid(),
         group: getegid(),
-    };
-    Ok(creator(process, found.gid(), found.mode()))
+    })
+}
+
+/// The extended attribute that holds each kind of [`Acl`], in the order
+/// [`file_acl`] asks for them. The names are the kernel's:
+/// `XATTR_NAME_POSIX_ACL_ACCESS` in `<linux/xattr.h>`,
+/// `XATTR_NAME_NFSV4_ACL` in `fs/nfs/nfs4proc.c` and `CIFS_XATTR_CIFS_ACL`
+/// in `fs/smb/client/xattr.c` (read 2026-12-04).
+const ACL_ATTRIBUTES: [(&CStr, Acl); 3] = [
+    (c"system.posix_acl_access", Acl::Posix),
+    (c"system.nfs4_acl", Acl::Nfs4),
+    (c"system.cifs_acl", Acl::Smb),
+];
+
+/// The access control list of the file at `path`, links followed: the
+/// first of [`ACL_ATTRIBUTES`] that the file has.
+pub(crate) fn file_acl(path: &Path) -> Result<Option<Acl>, Error> {
+    let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| Error::Io {
+        call: "getxattr",
+        source: io::Error::from(io::ErrorKind::InvalidInput),
+    })?;
+    for (name, acl) in ACL_ATTRIBUTES {
+        // SAFETY: `path` and `name` are NUL-terminated strings that live
+        // through the call, and a size of 0 asks only for the value's
+        // length, so the null value is never written.
+        let length = unsafe { getxattr(path.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0) };
+        if present(length, io::Error::last_os_error)? {
+            return Ok(Some(acl));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether `getxattr` found the attribute, from the `length` it returned
+/// and, when that is -1, the error it left in `errno`: there when it gave
+/// a length, or failed with [`E2BIG`] (too large to read, getxattr(2));
+/// not there when it failed with [`ENODATA`] (no such attribute) or
+/// [`EOPNOTSUPP`] (none of that kind on this file system); an error
+/// otherwise, since then nothing is known.
+fn present(length: isize, error: impl FnOnce() -> io::Error) -> Result<bool, Error> {
+    if length >= 0 {
+        return Ok(true);
+    }
+    let source = error();
+    match source.raw_os_error() {
+        Some(E2BIG) => Ok(true),
+        Some(ENODATA | EOPNOTSUPP) => Ok(false),
+        _ => Err(Error::Io {
+            call: "getxattr",
+            source,
+        }),
+    }
 }
 
 /// The owner and group of a file that `process` (its effective user and
@@ -270,6 +332,40 @@ mod tests {
         assert_eq!(found.owner, new_file_owner(&dir).expect("the folder's"));
     }
 
+    /// The effective id on a `Uid:` or `Gid:` line of `/proc/self/status`,
+    /// which lists the real, effective, saved and file system ids in that
+    /// order (proc_pid_status(5)).
+    fn effective_id(status: &str, line: &str) -> Option<u32> {
+        let ids = status.lines().find_map(|l| l.strip_prefix(line))?;
+        ids.split_whitespace().nth(1)?.parse().ok()
+    }
+
+    #[test]
+    fn the_process_owner_is_the_effective_user_and_group_the_kernel_reports() {
+        // `/proc/self/status` is the kernel's own account of the process's
+        // ids, read without `geteuid` or `getegid`.
+        let Ok(status) = fs::read_to_string("/proc/self/status") else {
+            skipped(
+                "the_process_owner_is_the_effective_user_and_group_the_kernel_reports",
+                "/proc is not mounted",
+            );
+            return;
+        };
+        let owner = process_owner().expect("Linux reads the process's ids");
+        assert_eq!(Some(owner.user), effective_id(&status, "Uid:"));
+        assert_eq!(Some(owner.group), effective_id(&status, "Gid:"));
+    }
+
+    #[test]
+    fn a_new_file_in_a_folder_without_setgid_belongs_to_the_process_owner() {
+        let dir = scratch("process");
+        fs::set_permissions(&*dir, fs::Permissions::from_mode(0o700)).expect("chmod the folder");
+        let file = dir.join("made.txt");
+        write(&file, "text\n");
+        let found = file_metadata(&file).expect("read");
+        assert_eq!(found.owner, process_owner().expect("Linux reads it"));
+    }
+
     #[test]
     fn the_permission_bits_are_the_mode_s_without_its_type() {
         let dir = scratch("permissions");
@@ -341,6 +437,142 @@ mod tests {
                 matches!(new_file_owner(&path), Err(Error::Io { call: "stat", .. })),
                 "{name}"
             );
+        }
+    }
+
+    /// A POSIX access control list as Linux keeps it in
+    /// `system.posix_acl_access`: a version, then entries of a tag,
+    /// permissions and an id, each little-endian, in the order of their
+    /// tags. This one gives the owner `rwx`, the user `user` `rwx`, the
+    /// folder's group nothing, a mask of `rwx` and others nothing, as
+    /// `setfacl -m u:<user>:rwx` does to a folder of mode 700. A named
+    /// entry keeps the list, even one naming the owner. The values
+    /// are `<linux/posix_acl_xattr.h>`'s (`POSIX_ACL_XATTR_VERSION` 2,
+    /// `ACL_UNDEFINED_ID` -1) and `<linux/posix_acl.h>`'s (`ACL_USER_OBJ`
+    /// 0x01, `ACL_USER` 0x02, `ACL_GROUP_OBJ` 0x04, `ACL_MASK` 0x10,
+    /// `ACL_OTHER` 0x20; read 4, write 2, run 1).
+    fn acl_letting(user: u32) -> Vec<u8> {
+        let undefined = u32::MAX;
+        let mut bytes = 2_u32.to_le_bytes().to_vec();
+        for (tag, permissions, id) in [
+            (0x01_u16, 7_u16, undefined),
+            (0x02, 7, user),
+            (0x04, 0, undefined),
+            (0x10, 7, undefined),
+            (0x20, 0, undefined),
+        ] {
+            bytes.extend(tag.to_le_bytes());
+            bytes.extend(permissions.to_le_bytes());
+            bytes.extend(id.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_folder_given_a_posix_acl_has_one_and_its_mask_shows_as_the_group_bits() {
+        use cargobay_sys::linux::libc::setxattr;
+
+        let test = "a_folder_given_a_posix_acl_has_one_and_its_mask_shows_as_the_group_bits";
+        let dir = scratch("acl");
+        let folder = dir.join("shared");
+        fs::create_dir(&folder).expect("make a folder");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))
+            .expect("make it the owner's alone");
+        assert_eq!(file_acl(&folder).expect("read its list"), None);
+
+        // The entry names this process's own user: a user namespace that
+        // maps one user (`unshare -r`, a build sandbox) refuses a list
+        // naming any other with `EINVAL`.
+        let value = acl_letting(geteuid());
+        let path = CString::new(folder.as_os_str().as_bytes()).expect("no NUL");
+        // SAFETY: both strings are NUL-terminated and live through the
+        // call, and `value` holds the `value.len()` bytes it reads.
+        let set = unsafe {
+            setxattr(
+                path.as_ptr(),
+                c"system.posix_acl_access".as_ptr(),
+                value.as_ptr().cast(),
+                value.len(),
+                0,
+            )
+        };
+        if set != 0 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(EOPNOTSUPP) {
+                skipped(test, "the temporary folder's file system keeps no ACLs");
+                return;
+            }
+            panic!("setxattr: {error}");
+        }
+        assert_eq!(file_acl(&folder).expect("read its list"), Some(Acl::Posix));
+        assert_eq!(
+            file_metadata(&folder).expect("read its mode").permissions,
+            0o770,
+            "the group bits are the mask"
+        );
+
+        // A link to it reaches its list; a file made in it has none.
+        let link = dir.join("link");
+        symlink(&folder, &link).expect("make a link");
+        assert_eq!(
+            file_acl(&link).expect("read through the link"),
+            Some(Acl::Posix)
+        );
+        let inside = folder.join("inside.txt");
+        write(&inside, "text\n");
+        assert_eq!(file_acl(&inside).expect("read the file's list"), None);
+    }
+
+    #[test]
+    fn a_missing_file_a_dangling_link_a_loop_and_a_nul_are_errors_at_getxattr() {
+        let dir = scratch("acl-missing");
+        symlink("nowhere", dir.join("dangling")).expect("make a dangling link");
+        symlink("loop-b", dir.join("loop-a")).expect("make a loop");
+        symlink("loop-a", dir.join("loop-b")).expect("close the loop");
+        // `io::ErrorKind::FilesystemLoop` is not stable, so the loop's kind
+        // is not checked.
+        for (name, kind) in [
+            ("absent.txt", Some(io::ErrorKind::NotFound)),
+            ("dangling", Some(io::ErrorKind::NotFound)),
+            ("loop-a", None),
+            ("nul\0byte", Some(io::ErrorKind::InvalidInput)),
+        ] {
+            match file_acl(&dir.join(name)) {
+                Err(Error::Io {
+                    call: "getxattr",
+                    source,
+                }) => {
+                    if let Some(kind) = kind {
+                        assert_eq!(source.kind(), kind, "{name:?}: {source}");
+                    }
+                }
+                other => panic!("{name:?}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn getxattr_s_answer_is_read_from_its_length_and_its_error() {
+        let errno = |number| move || io::Error::from_raw_os_error(number);
+        let none = || -> io::Error { panic!("a length needs no error") };
+        assert!(matches!(present(0, none), Ok(true)));
+        assert!(matches!(present(44, none), Ok(true)));
+        assert!(matches!(present(-1, errno(E2BIG)), Ok(true)));
+        assert!(matches!(present(-1, errno(ENODATA)), Ok(false)));
+        assert!(matches!(present(-1, errno(EOPNOTSUPP)), Ok(false)));
+        // Any other error says nothing about the attribute: `EACCES` (13 in
+        // `<asm-generic/errno-base.h>`), and an error with no number.
+        for error in [
+            io::Error::from_raw_os_error(13),
+            io::Error::from(io::ErrorKind::PermissionDenied),
+        ] {
+            match present(-1, || error) {
+                Err(Error::Io {
+                    call: "getxattr",
+                    source,
+                }) => assert_eq!(source.kind(), io::ErrorKind::PermissionDenied),
+                other => panic!("{other:?}"),
+            }
         }
     }
 

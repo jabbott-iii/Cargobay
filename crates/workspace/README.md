@@ -36,6 +36,20 @@ Built, with the roadmap task that built it:
   user data folder; a grant trusts its folder and every folder inside it,
   a folder is untrusted until then, and a trust file that cannot be used
   grants nothing and is never overwritten — M4.7.
+- the folders `trust` never trusts: the root folder, the home folder,
+  which the store learns when it is loaded and compares as given and by
+  canonical path, and a folder that holds it. Trusting one fails with
+  `WorkspaceError::TrustRefused` and writes nothing, and a grant of one
+  written into the file by hand trusts nothing, is logged at each read
+  and can be revoked. `trust::check` gives the trust prompt its verdict
+  on a folder: refused, or allowed with a warning for each folder from
+  it up to the root that someone else may change (others may write it,
+  an access control list may let others write it, a group other than
+  the user's own private one may write it, another user owns it, its
+  owner or group is the overflow id, or its metadata cannot be read),
+  read through `platform::file`. Only an absolute home folder counts.
+  The check compares paths and looks once, so a bind mount of the home
+  folder is not refused — M4.14 (ADR-0070, ADR-0077, ADR-0078).
 - `settings`: typed settings that each part of Cargobay declares in a
   `Schema` (a boolean, a whole number in a range, a string from a list of
   choices, or a table), in layers: the defaults, the user's
@@ -166,7 +180,8 @@ assert_eq!(settings.source("editor.tab_size"), Some(Source::User));
   in the user data folder; a save that would change a file's links, owner
   or group asks; large files load whole and open read-only); ADR-0069 (the
   save compares its own temporary file with the file just before the
-  rename); ADR-0014
+  rename); ADR-0070, ADR-0077 and ADR-0078 (the folders never trusted,
+  and the check of a folder before it is trusted); ADR-0014
   (untrusted until trusted); ADR-0013 (settings are TOML); ADR-0031
   (the document model keeps the text it does not change); ADR-0025 (the
   atomic save follows links).
@@ -181,6 +196,8 @@ assert_eq!(settings.source("editor.tab_size"), Some(Source::User));
   untrusted input: they take limits, never panic, and have fuzz targets
   (ADR-0027). A workspace's own settings are read only once it is trusted
   (ADR-0014).
+- The root folder, the home folder and a folder holding it are never
+  trusted, whatever a caller or the trust file asks (ADR-0077).
 - Reading and writing files blocks, so it runs on workers, never on the
   main thread (`AGENTS.md` rule 6): `buffers` and `files` hand out jobs
   for that, and never touch the file system themselves.

@@ -45,6 +45,36 @@ rustdoc is authoritative for the rules, names and limits; in short:
   folder already runs the build scripts of the folders in it; declining
   the prompt stores nothing. A trust file that cannot be used grants
   nothing and is never overwritten.
+- **Some folders are never trusted** (M4.14, ADR-0077): the root folder,
+  the home folder and a folder that holds it, since a grant of one would
+  trust nearly everything the user has. The store learns the home folder
+  when it is loaded, keeps it only when it is an absolute path, and
+  compares a folder with it both as given and as `core::path::resolve`
+  gives it (ADR-0078). `trust` refuses such a folder with
+  `WorkspaceError::TrustRefused` and writes nothing; a grant of one that
+  someone wrote into the file by hand trusts nothing, is logged at each
+  read, and can still be revoked.
+- **A folder is checked before it is trusted** (M4.14, ADR-0070,
+  ADR-0077). A grant is a path, so whoever may change a folder on that
+  path can later put a folder of their own under the trusted name.
+  `trust::check` reads the folder and every folder above it, up to `/`,
+  through `platform::file`, and gives a `Verdict`: refused, as above, or
+  allowed with a warning for each folder that others may write; that an
+  access control list may let others write (a POSIX list whose mask
+  allows writing, or any NFSv4 or SMB list); that a group may write other
+  than the process's own private group, its effective group when that is
+  numbered as its user (ADR-0078); that a user other than the process's
+  and root owns; whose owner or group is the overflow id; or whose
+  metadata or list cannot be read. Where the system cannot read them yet
+  (macOS until M11.8, Windows until M12.2), it warns once. A warning
+  never refuses: the prompt shows it and the user decides. The check
+  compares paths and looks once: another path to the home folder (a
+  bind mount) is not refused, and a change to the path after the check
+  is seen when the folder next opens. It reads whether a folder has an
+  access control list, not what the list says, so a list that lets
+  others only read a group-writable folder warns; and on a network or
+  FUSE file system the server decides, so a list it enforces may go
+  unseen (ADR-0078).
 - **Settings are typed and layered.** Each part of Cargobay declares its
   settings in a `Schema`: a boolean, a whole number in a range, a string
   from a list of choices, or a table its owner reads (the keymap). A value
@@ -65,11 +95,12 @@ rustdoc is authoritative for the rules, names and limits; in short:
   a constructor that asks the trust store made it.
 
 The binary reads its panel settings and `[keymap]` through `settings`
-(M4.7). M4.13 builds the trust prompt, which refuses `/` and the home
-folder and warns about a folder others may change (ADR-0070); M4.3 opens
-folders from the command line, shows the prompt, declares the editor's
-settings and gives the keymap a trusted folder's `[keymap]` layer; M4.5
-reloads settings when the file changes.
+(M4.7). M4.13 builds the trust prompt, which shows `trust::check`'s
+verdict and the check's limits (ADR-0077, ADR-0078); M4.3 opens folders
+from the command line, passes the home folder to `TrustStore::load`,
+runs the check on a worker, shows the prompt, runs the check again each
+time a trusted folder opens, declares the editor's settings and gives the keymap a trusted
+folder's `[keymap]` layer; M4.5 reloads settings when the file changes.
 
 Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
 `files`, and `session`. Their rustdoc is authoritative; in short:
@@ -428,7 +459,20 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   unread, and hostile patterns in linear time;
   `trust.rs` the untrusted default, grants that persist and cover their
   subfolders, revoking, another store's grant kept, unusable files never
-  overwritten, the limits, and a link out of a trusted folder; and
+  overwritten, the limits, and a link out of a trusted folder; since
+  M4.14 the root, the home folder and a folder holding it refused, the
+  home folder reached through a link refused by its canonical path, only
+  the root refused with no home folder known, a hand-written grant of a
+  refused folder that trusts nothing, is logged and can be revoked, the
+  check refusing what the store refuses, the check's warning about a
+  folder others may write on the real file system, a home folder through
+  a missing name and `..` refused where it leads, and one that is not
+  absolute refusing only the root and logged (unit tests in `trust.rs`
+  give each concern on a made-up path up to the root, the process's own
+  group exempt only when numbered as its user, each kind of access
+  control list with and without a mask that allows writing, a list that
+  cannot be read, an unreadable folder, an unsupported system, and the
+  sentences each shows); and
   `settings.rs` the layers, each kind's fallback and its logged warning,
   unusable files, an untrusted workspace's file never read, writing back
   with comments and unknown keys kept, writes refused unchanged, a

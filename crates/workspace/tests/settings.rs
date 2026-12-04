@@ -69,7 +69,7 @@ impl Scratch {
     /// A store that trusts the workspace folder, or one that trusts
     /// nothing.
     fn trust(&self, trusted: bool) -> TrustStore {
-        let mut store = TrustStore::load(&self.0.join("data"));
+        let mut store = TrustStore::load(&self.0.join("data"), None);
         if trusted {
             store.trust(&self.folder()).expect("trust the work folder");
         }

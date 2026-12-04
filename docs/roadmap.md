@@ -2961,8 +2961,80 @@ jabbott.dev, reads as the same design (human review).
     and rename, so a file renamed over the path during that sync is not
     seen; and a path swapped for a FIFO before `open` blocks a worker.
 
+- [x] **M4.14 — platform: the process's user and group; workspace: the trust check and the store's refusals**
+  - Depends: M4.7, M4.12
+  - Do: per ADR-0077 and ADR-0070:
+    - in `cargobay-platform`, `file::process_owner`: the process's
+      effective user and group, `geteuid` and `getegid` on Linux through
+      the declarations `cargobay-sys` has, `Unsupported` elsewhere;
+    - in `cargobay-workspace`, `trust::check(folder, home)`: refused for
+      `/`, the home folder and a folder that holds it; else allowed, with
+      a warning for each folder on the path from the folder up to `/`
+      that others may write (sticky or not), that a group other than the
+      process's effective group may write, that a user other than the
+      process's effective user and root owns, whose owner or group is the
+      overflow id 65534, or whose metadata cannot be read, and one
+      warning where the system's metadata or the process's identity
+      cannot be read;
+    - `TrustStore::load(data_dir, home)`, the store refusing to trust
+      such a folder (`WorkspaceError::TrustRefused`, nothing written), and
+      a grant of one in `trust.toml` trusting nothing, with a warning in
+      the log each time the file is read, and still revocable;
+    - `docs/subsystems/editor.md`, `docs/subsystems/sys-and-platform.md`,
+      both crates' READMEs and the diagrams that draw trust.
+  - Accept: the process's owner is the effective user and group; `/`,
+    the home folder (as given, and by its canonical path through a link)
+    and `/home` are refused by `check` and by `trust`, and a grant of
+    each in the file trusts nothing, logs a warning and can be revoked;
+    with no home folder known, only `/` is refused; a folder in the
+    home folder is allowed; a folder that others may write, one that a
+    foreign group may write, one owned by another user, one under such a
+    folder, an overflow id, and a folder whose metadata cannot be read
+    each warn, naming the folder and the reason, while a folder its own
+    group (the process's) may write does not; unit tests judge each rule
+    on given metadata, and each look that fails.
+  - Verify: `cargo test -p cargobay-platform -p cargobay-workspace`
+  - Note (2026-12-04): ADR-0077 records this task, split from M4.13 as
+    the user chose that day, since the views also need `ui` and the
+    warning needs the process's user and group from `platform`.
+  - Note (2026-12-04): the security review found two medium gaps, each
+    shown with a probe: a folder shared through a POSIX access control
+    list, whose mode shows only the list's mask, and a shared effective
+    group, which ADR-0070 exempted; and three low ones. The user chose
+    that day, each the recommended option, what ADR-0078 records, which
+    this task also builds: in `cargobay-sys`, `getxattr` and `setxattr`
+    (the second for `platform`'s tests) with `ENODATA`, `EOPNOTSUPP` and
+    `E2BIG`; in `cargobay-platform`, `file::Acl` and `file::acl`; in
+    `trust::check`, `Concern::Acl` for a POSIX list whose mask allows
+    writing or any NFSv4 or SMB list, and the process's own group exempt
+    only when numbered as its user; a home folder kept only when
+    absolute, and resolved with `core::path::resolve`; and the check's
+    limits (paths compared, one look) stated in the docs. So `cargo test
+    -p cargobay-sys` joins this task's checks, and `sys` makes three
+    crates.
+  - Note (2026-12-04): done. `cargo test -p cargobay-sys -p
+    cargobay-platform -p cargobay-workspace` passes: `sys` 23 unit tests,
+    `platform` 139, `workspace` 48 and 78 in `tests/` (16 in
+    `trust.rs`), none skipped on the Linux machine it was built on, whose
+    `/tmp` is ext4 with ACLs. `CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci` passes,
+    13 of 13 steps, 2,749 tests. Thirteen hand mutations of the new rules
+    (the refusals, the group rule, each kind of ACL, an unreadable list,
+    the home folder's forms, `getxattr`'s errors) were each caught, and
+    the code restored. The `security-reviewer` subagent reviewed it twice:
+    the first review's findings became ADR-0078; the second found no
+    medium or higher problem and three low ones, of which the ACL test
+    now names the process's own user, so it passes inside `unshare -r`,
+    and the other two, a read-only list on a group-writable folder that
+    warns and a network or FUSE server's list the check cannot see, are
+    stated in the trust module's documentation and ADR-0078. The
+    `getxattr` declarations' values are x86_64's headers (verify on
+    aarch64); clippy is clean for x86_64 and aarch64 Linux, macOS and
+    Windows. The `workspace` fuzz target `settings` reads trust files
+    through `TrustStore::load` with no home folder, so it does not reach
+    the refusals.
+
 - [ ] **M4.13 — editor: explorer, open editors, tabs, splits, the trust prompt and the save's question**
-  - Depends: M4.11, M4.7, M4.2
+  - Depends: M4.11, M4.7, M4.2, M4.14
   - Do: per ADR-0070, ADR-0068 and `docs/subsystems/editor.md`:
     - in `cargobay-editor`, the explorer over `workspace::files`, every
       entry shown and ignored ones dimmed, in every folder, folders
@@ -2975,17 +3047,20 @@ jabbott.dev, reads as the same design (human review).
       editors and later ones given to the fourth; the trust prompt, a
       modal dialog that says trusting a folder trusts every folder inside
       it, refuses `/`, the home folder and a folder that contains it, and
-      warns, then allows, as ADR-0070 says; and the save's question as a
-      modal dialog with its three answers (ADR-0068);
-    - in `cargobay-workspace`, `trust`'s check of a folder from the
-      metadata of it and every folder above it, and the store refusing
-      to grant `/`, the home folder or a folder that contains it, a grant
-      of one in `trust.toml` trusting nothing, with a warning;
+      warns, then allows, as ADR-0070 says, from M4.14's
+      `trust::check`; and the save's question as a modal dialog with its
+      three answers (ADR-0068);
+    - editors over `workspace::buffers`, each command editing the
+      buffer's rope and `History`, the other editors of the buffer
+      following it (ADR-0077);
+    - in `cargobay-ui`, a dimmed `Row`, its text `text-3`, and `text-2`
+      when selected, with their two contrast pairs in the theme
+      (ADR-0077);
     - golden scenes of the shell with the explorer, two groups, the trust
       prompt and the save's question, drawn by the binary's
       `tests/golden.rs`;
-    - `docs/subsystems/editor.md`, both crates' READMEs and the diagrams
-      that draw the views.
+    - `docs/subsystems/editor.md`, `docs/subsystems/ui-and-theme.md`,
+      both crates' READMEs and the diagrams that draw the views.
   - Accept: headless tests open a folder's entries in the explorer, with
     ignored ones dimmed and shown in trusted and untrusted folders;
     tabs open, switch and close; groups split, focus and close, at most
@@ -2994,8 +3069,22 @@ jabbott.dev, reads as the same design (human review).
     names, and says that subfolders are trusted too; each of the save
     question's answers is reported to the owner; the golden scenes
     compare.
-  - Verify: `cargo test -p cargobay-editor -p cargobay-workspace`;
-    `cargo xtask golden`
+  - Verify: `cargo test -p cargobay-editor -p cargobay-workspace
+    -p cargobay-ui`; `cargo xtask golden`; `cargo xtask theme`
+  - Note (2026-12-04): ADR-0077 splits this task, as the user chose that
+    day: M4.14 builds `workspace::trust`'s check and the store's
+    refusals, with `platform::file::process_owner`, and this task keeps
+    the views, in `editor` and now `ui`, for the dimmed row; its
+    `workspace` line moved to M4.14. The user also chose that an open
+    file's text and history live in its buffer, which every editor of it
+    edits, changing `editor::edit`'s API, and that ignored entries are
+    `text-3`, `text-2` when selected; `cargobay-ui`'s tests and `cargo
+    xtask theme` joined its `Verify` line.
+  - Note (from M4.14): the prompt shows each `trust::Warning` as its
+    `Display` gives it, `Concern::Acl` among them, and says what the
+    check does not see: it compares paths, so another path to the home
+    folder, a bind mount, is not refused, and it describes the path when
+    it runs (ADR-0078).
 
 - [ ] **M4.3 — app: folders, trust, settings, the clipboard and sessions in the window**
   - Depends: M4.12, M4.13, M4.11, M4.7, M4.2
@@ -3080,6 +3169,13 @@ jabbott.dev, reads as the same design (human review).
     entries dimmed in every folder; editor groups sit side by side, at
     most 4. The last three answers shape M4.13, and the device and inode
     of the save's question, from M4.11's review, is M4.12's.
+  - Note (from M4.14): `TrustStore::load(data_dir, home)` and
+    `trust::check(folder, home)` take the home folder, which the binary
+    finds as `platform::paths` does and passes as an absolute path; a
+    relative one refuses only the root and is logged (ADR-0078). Run the
+    check on a worker before the prompt, and again each time a trusted
+    folder opens, showing its warnings, since it looks only when it runs
+    and nothing repeats it while a grant lasts (ADR-0078).
 
 - [ ] **M4.8 — regex: the engine and Unicode classes**
   - Depends: M0.2, M1.6

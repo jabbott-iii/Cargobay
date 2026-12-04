@@ -40,7 +40,8 @@ from a default keymap and your bindings in `settings.toml`, and the
 editing commands, which move, type, delete, indent, undo, copy and paste
 at many cursors at once, and workspace folders, whose `.gitignore` and
 `.cargobayignore` files are read as Git reads them, workspace trust,
-untrusted until you trust a folder, layered settings, checked and
+untrusted until you trust a folder and never given to the root or home
+folder, layered settings, checked and
 written back with their comments kept, open buffers, loaded and saved on
 worker threads, which ask before a save would split a hard link or change
 a file's owner or group, and take an answer only for the file and the

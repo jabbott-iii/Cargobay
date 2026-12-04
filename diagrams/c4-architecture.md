@@ -343,9 +343,11 @@ uses.
 ### 2.1 Layers 0 and 1: foundations, OS behavior, formats and engines
 
 `core`, `codec` and `text` are built, `sys` has its Linux declarations
-(M2.1, M2.2, M2.7, M4.10), and `platform` its Linux window over X11
-(M2.2), its clipboard and the user's and tools' folders (M2.7), and the
-file metadata a save checks (M4.10). Those two
+(M2.1, M2.2, M2.7, M4.10, M4.14), and `platform` its Linux window over X11
+(M2.2), its clipboard and the user's and tools' folders (M2.7), the
+file metadata a save checks (M4.10), and the process's effective user
+and group and a file's access control list, which the check of a folder
+before it is trusted reads (M4.14). Those two
 allow `unsafe_code`. `gfx` has its CPU rasterizer and the backdrop (M2.3),
 and its golden scenes (M2.4). `font` has its TrueType parser and glyph
 rasterizer (M2.8), and the bundled faces, fallback, layout, the glyph
@@ -354,7 +356,7 @@ atlas and its golden scenes (M2.5). The other two crates are empty.
 ```mermaid
 flowchart LR
     subgraph L1["Layer 1"]
-        k_platform["cargobay-platform<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>window, events with the<br/>Waker, surface, on X11<br/>over a Unix socket (M2.2)<br/>clipboard, paths,<br/>dirs (M2.7)<br/>file metadata (M4.10)<br/>planned: watch M4.5,<br/>process M5.7, pty M5.9,<br/>terminal M7.1, macOS<br/>M11.7, M11.8, M11.1,<br/>Windows M12.1, M12.2"]
+        k_platform["cargobay-platform<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>window, events with the<br/>Waker, surface, on X11<br/>over a Unix socket (M2.2)<br/>clipboard, paths,<br/>dirs (M2.7)<br/>file metadata (M4.10)<br/>process owner, ACLs (M4.14)<br/>planned: watch M4.5,<br/>process M5.7, pty M5.9,<br/>terminal M7.1, macOS<br/>M11.7, M11.8, M11.1,<br/>Windows M12.1, M12.2"]
         k_codec["cargobay-codec<br/>json: JSON and JSONC,<br/>compact and pretty<br/>writers (M1.4)<br/>toml: the TOML 1.1<br/>parser with spans (M1.7)<br/>and Document, which<br/>edits it (M1.5)<br/>Limits, CodecError<br/>qoi: QOI images, decoded<br/>and encoded (M2.4)<br/>planned M10.7,<br/>M10.2, M11.3"]
         k_text["cargobay-text<br/>rope, pos with grapheme<br/>tables (M1.1)<br/>selection, transaction,<br/>history (M1.2)<br/>encoding, file with<br/>the atomic save (M1.3)<br/>the save's two steps,<br/>write_in_place (M4.11)"]
         k_regex["cargobay-regex<br/>planned M4.8: parser,<br/>NFA, Pike VM,<br/>Unicode classes"]
@@ -364,7 +366,7 @@ flowchart LR
     end
     subgraph L0["Layer 0: foundations"]
         k_core["cargobay-core<br/>error, log, testing, rng,<br/>hash with sha256, cli,<br/>civil, input, geom,<br/>color, cancel (M0.2)<br/>testing::fuzz (M1.6)<br/>path (M1.8)"]
-        k_sys["cargobay-sys<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>dynlib, linux::libc,<br/>linux::x11 and its<br/>Xlib table (M2.1)<br/>write(2), setlocale,<br/>linux::evdev, typed<br/>text (M2.2)<br/>selections and<br/>properties (M2.7)<br/>geteuid, getegid,<br/>mode bits (M4.10)<br/>planned: inotify M4.5,<br/>processes and PTY<br/>M5.7, M5.9, terminal<br/>M7.1, macOS M11.7,<br/>M11.8, Windows<br/>M12.1, M12.2"]
+        k_sys["cargobay-sys<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>dynlib, linux::libc,<br/>linux::x11 and its<br/>Xlib table (M2.1)<br/>write(2), setlocale,<br/>linux::evdev, typed<br/>text (M2.2)<br/>selections and<br/>properties (M2.7)<br/>geteuid, getegid,<br/>mode bits (M4.10)<br/>getxattr, setxattr (M4.14)<br/>planned: inotify M4.5,<br/>processes and PTY<br/>M5.7, M5.9, terminal<br/>M7.1, macOS M11.7,<br/>M11.8, Windows<br/>M12.1, M12.2"]
     end
 
     k_platform -->|"input, geom, log"| k_core
@@ -403,7 +405,11 @@ files, trust and settings (M4.7, ADR-0067), reading TOML with `codec`
 and saving settings with `text::file`, and its buffers, file tree model
 and sessions (M4.11, ADR-0068), which load and save through `text::file`
 and read a file's links, owner and group through `platform::file` before
-a save replaces it (ADR-0069); the other four service crates are
+a save replaces it (ADR-0069); and trust's check of a folder, which
+reads the metadata and access control list of the folder and every
+folder above it and the process's user and group through
+`platform::file` (M4.14, ADR-0077, ADR-0078);
+the other four service crates are
 empty. Each arrow is labelled with the task whose module first needs that
 crate.
 
@@ -437,7 +443,7 @@ flowchart LR
     k_term -.->|"planned M5.8"| k_core
     k_term -.->|"planned M5.4"| k_platform
     k_workspace -->|"path, log (M4.7);<br/>sha256 (M4.11)"| k_core
-    k_workspace -->|"file::metadata<br/>before a save (M4.11)"| k_platform
+    k_workspace -->|"file::metadata<br/>before a save (M4.11);<br/>of a folder and those above,<br/>file::acl, process_owner (M4.14)"| k_platform
     k_workspace -->|"toml (M4.7)"| k_codec
     k_workspace -->|"file::save, Rope (M4.7);<br/>load, prepare, write_in_place,<br/>History, Selection (M4.11)"| k_text
     k_workspace -.->|"planned M4.4"| k_regex
@@ -1166,8 +1172,8 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
 | Package | Path | Layer | `unsafe` | Built (task) | Planned (tasks) | Declared workspace dependencies |
 | :- | :- | :- | :- | :- | :- | :- |
 | `cargobay-core` | `crates/core` | 0, foundations | deny | `error`, `log`, `testing`, `rng`, `hash`, `cli`, `civil`, `input`, `geom`, `color`, `cancel` (M0.2); `testing::fuzz` (M1.6); `path` (M1.8) | — | none |
-| `cargobay-sys` | `crates/sys` | 0, foundations | allowed | the crate root (M0.1); `dynlib`, `linux::libc`, `linux::x11` with the `Xlib` table (M2.1); `write(2)`, `setlocale`, `linux::evdev`, typed text and variadic tables (M2.2); the selections and properties the clipboard calls (M2.7); `geteuid`, `getegid` and the mode bits (M4.10) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M12.1, M12.2 | none |
-| `cargobay-platform` | `crates/platform` | 1, OS behavior, formats, engines | allowed | the crate root (M0.1); `window`, `events` with the `Waker`, `surface` and the error, on Linux through X11 (M2.2); `clipboard`, `paths` and `dirs` on Linux (M2.7); `file` on Linux (M4.10); the identity in `file::Metadata`, `file::FileId`, and `file::metadata_of` (M4.12) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M11.1, M12.1, M12.2 | `core`, `sys` |
+| `cargobay-sys` | `crates/sys` | 0, foundations | allowed | the crate root (M0.1); `dynlib`, `linux::libc`, `linux::x11` with the `Xlib` table (M2.1); `write(2)`, `setlocale`, `linux::evdev`, typed text and variadic tables (M2.2); the selections and properties the clipboard calls (M2.7); `geteuid`, `getegid` and the mode bits (M4.10); `getxattr`, `setxattr` and their errors (M4.14) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M12.1, M12.2 | none |
+| `cargobay-platform` | `crates/platform` | 1, OS behavior, formats, engines | allowed | the crate root (M0.1); `window`, `events` with the `Waker`, `surface` and the error, on Linux through X11 (M2.2); `clipboard`, `paths` and `dirs` on Linux (M2.7); `file` on Linux (M4.10); the identity in `file::Metadata`, `file::FileId`, and `file::metadata_of` (M4.12); `file::process_owner`, `file::Acl` and `file::acl` (M4.14) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M11.1, M12.1, M12.2 | `core`, `sys` |
 | `cargobay-codec` | `crates/codec` | 1, OS behavior, formats, engines | deny | `json` (M1.4), `toml` (M1.7) and its `Document` (M1.5), fuzz targets `json` and `toml` (M1.6); `qoi` and its fuzz target (M2.4) | M10.7, M10.2, M11.3 | `core`, dev only |
 | `cargobay-text` | `crates/text` | 1, OS behavior, formats, engines | deny | `rope`, `pos` (M1.1); `selection`, `transaction`, `history` (M1.2); `encoding`, `file` (M1.3); fuzz target `encoding` (M1.6); `file::prepare`, `PreparedSave` and `file::write_in_place` (M4.11, ADR-0069); `file::write_in_place_if` and `InPlace` (M4.12) | none: every planned module exists | `core`, dev only |
 | `cargobay-regex` | `crates/regex` | 1, OS behavior, formats, engines | deny | nothing | M4.8 | none |
@@ -1178,7 +1184,7 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
 | `cargobay-toolchain` | `crates/toolchain` | 2, services | deny | nothing | M5.1, M5.2, M5.3, M5.5, M10.1, M11.2, M12.3, M15.8 | none |
 | `cargobay-syntax` | `crates/syntax` | 2, services | deny | nothing | M6.2, M13.2, M13.3, M15.8 | none |
 | `cargobay-term` | `crates/term` | 2, services | deny | nothing | M5.8, M5.4 | none |
-| `cargobay-workspace` | `crates/workspace` | 2, services | deny | `folder` with its ignore files, `trust`, `settings` and the error, and fuzz targets `ignore` and `settings` (M4.7); `buffers`, the file tree model of `files`, `session`, the error's variants for them, and fuzz target `session` (M4.11); answers bound to one question, `buffers::Answer`, `Buffer::asked` and `WorkspaceError::AnswerToAnotherBuffer` (M4.12) | M4.4, M4.5 | `core`, `platform`, `codec`, `text` |
+| `cargobay-workspace` | `crates/workspace` | 2, services | deny | `folder` with its ignore files, `trust`, `settings` and the error, and fuzz targets `ignore` and `settings` (M4.7); `buffers`, the file tree model of `files`, `session`, the error's variants for them, and fuzz target `session` (M4.11); answers bound to one question, `buffers::Answer`, `Buffer::asked` and `WorkspaceError::AnswerToAnotherBuffer` (M4.12); the folders `trust` never trusts, `trust::check` and `WorkspaceError::TrustRefused` (M4.14) | M4.4, M4.5 | `core`, `platform`, `codec`, `text` |
 | `cargobay-ui` | `crates/ui` | 2, services | deny | `tree`, `layout`, `focus`, `input`, `metrics`, `draw`, `a11y` and the error (M3.1); `theme`, with the bundled `themes/cargobay-dark.toml`, the error's theme variants and fuzz target `theme` (M3.2); `widgets`, the controls, the theme the tree holds and `UiError::WrongWidget` (M3.6); `widgets`' collections (list, tree view, table), tab strip, splitter, card and code block, which each layout binds (M3.7); `overlay`, `widgets`' modal dialog, tooltip, toast, and command palette, `Row::matched`, `Response::blocked`, the accessibility tree's `modal`, `description`, and `active`, `TextMetrics::scale`, `input::PRESS_SLOP`, and the error's overlay variants (M3.3); the `current-line` token, and `widgets::is_hidden` and `widgets::flag_at` made public for the editor view (M4.1) | none: `anim` has no task yet | `core`, `codec`, `text` |
 | `cargobay-lang` | `crates/lang` | 3, language and tool features | deny | nothing | M6.7, M6.8, M6.3, M6.4, M6.6, M13.1 | none |
 | `cargobay-vcs` | `crates/vcs` | 3, language and tool features | deny | nothing | M8.1, M8.3 | none |

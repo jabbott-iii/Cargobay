@@ -696,7 +696,7 @@ fn trusted_folder() -> &'static (Folder, TrustStore) {
         let dir = std::env::temp_dir().join("cargobay-fuzz-settings");
         std::fs::create_dir_all(dir.join("work")).expect("make the scratch folder");
         let folder = Folder::open(dir.join("work")).expect("open the scratch folder");
-        let mut store = TrustStore::load(&dir.join("data"));
+        let mut store = TrustStore::load(&dir.join("data"), None);
         store.trust(&folder).expect("trust the scratch folder");
         (folder, store)
     })

@@ -15,7 +15,12 @@
 //! What a save checks about a file before it replaces it: the file's
 //! [`metadata`] (its link count, owner, group, permission bits and
 //! identity), and the owner and group a new file in its folder would get
-//! ([`new_file_owner`]) (M4.10, ADR-0068; the identity, M4.12, ADR-0070).
+//! ([`new_file_owner`]) (M4.10, ADR-0068; the identity, M4.12, ADR-0070);
+//! and who this process is to the file system, its effective user and
+//! group ([`process_owner`]), which the check of a folder before it is
+//! trusted compares folders' owners and groups with (M4.14, ADR-0077),
+//! and the access control list a file has beside its permission bits
+//! ([`acl`]), which that check also reads (M4.14, ADR-0078).
 //!
 //! New in Cargobay.
 //!
@@ -51,10 +56,11 @@
 //!
 //! # Systems
 //!
-//! Linux reads them with `stat(2)` through `std`, and the process's
-//! effective user and group with `geteuid(2)` and `getegid(2)`. Every
-//! other system fails with [`Error::Unsupported`] until macOS (M11.8) and
-//! Windows (M12.2) add theirs.
+//! Linux reads them with `stat(2)` through `std`, the process's
+//! effective user and group with `geteuid(2)` and `getegid(2)`, which
+//! cannot fail, and access control lists with `getxattr(2)`, which `std`
+//! does not have. Every other system fails with [`Error::Unsupported`] until
+//! macOS (M11.8) and Windows (M12.2) add theirs.
 
 use std::fs::File;
 use std::path::Path;
@@ -221,4 +227,75 @@ pub fn metadata_of(file: &File) -> Result<Metadata, Error> {
 ///   and Windows (M12.2).
 pub fn new_file_owner(folder: &Path) -> Result<Owner, Error> {
     backend::new_file_owner(folder)
+}
+
+/// This process's effective user and group: who the file system takes it
+/// to be when it checks whether the process may read, write or make a
+/// file (credentials(7)).
+///
+/// `workspace::trust` compares a folder's owner and group with it before
+/// the folder is trusted: a folder that another user owns, or that a
+/// group other than this one may write, is one someone else can change
+/// (M4.14, ADR-0070, ADR-0077). Only the effective group counts, not the
+/// supplementary groups a user is also in.
+///
+/// Inside a user namespace the numbers are the namespace's own, and a
+/// user or group it does not map reads as the overflow id, 65534 by
+/// default ([`Owner`]).
+///
+/// It reads no file and never blocks.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] on every system but Linux, until macOS (M11.8)
+/// and Windows (M12.2).
+pub fn process_owner() -> Result<Owner, Error> {
+    backend::process_owner()
+}
+
+/// An access control list (ACL) that a file has beside its permission
+/// bits: users and groups it names, each with what it may do, which
+/// [`Metadata::permissions`] alone does not show (M4.14, ADR-0078).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Acl {
+    /// A POSIX ACL (acl(5)), kept in the file's `system.posix_acl_access`
+    /// attribute, which Linux keeps only while the list names more than
+    /// the owner, the group and others. The group bits of
+    /// [`Metadata::permissions`] are then the list's mask: the most that
+    /// the file's group, and any user or group the list names, may do. So
+    /// a mask without the write bit lets none of them write.
+    Posix,
+    /// An NFSv4 ACL (`system.nfs4_acl`), which the file's NFS server keeps
+    /// and enforces, whatever its permission bits say.
+    Nfs4,
+    /// The Windows ACL of a file on an SMB share (`system.cifs_acl`), which
+    /// the share's server enforces, whatever bits the mount shows.
+    Smb,
+}
+
+/// The access control list that the file at `path` has beside its
+/// permission bits, if any, following symbolic links as [`metadata`]
+/// does.
+///
+/// On Linux it asks for the length of three extended attributes, in this
+/// order, and reads none of their values: `system.posix_acl_access`
+/// ([`Acl::Posix`]), `system.nfs4_acl` ([`Acl::Nfs4`]) and
+/// `system.cifs_acl` ([`Acl::Smb`]). A file without one, or on a file
+/// system that keeps none of that kind, has none; one too large to read
+/// is there. An NFSv4 or SMB server that keeps ACLs gives every file one,
+/// so on such a mount every file has one.
+///
+/// This blocks on the file system, so call it on a worker, never on the
+/// main thread (`AGENTS.md` rule 6).
+///
+/// # Errors
+///
+/// - [`Error::Io`] at `getxattr` on Linux when the file cannot be reached:
+///   it does not exist, a folder on the way cannot be searched, or a link
+///   leads nowhere or round in a loop; or when `path` holds a NUL byte,
+///   which no file's name can ([`std::io::ErrorKind::InvalidInput`]).
+/// - [`Error::Unsupported`] on every other system, until macOS (M11.8)
+///   and Windows (M12.2).
+pub fn acl(path: &Path) -> Result<Option<Acl>, Error> {
+    backend::file_acl(path)
 }

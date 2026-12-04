@@ -189,7 +189,20 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   only the question makes, naming its buffer and save, used once, a
   write in place only into the file asked about and a save as a new
   file only when the question asked again is the one answered (M4.12,
-  ADR-0070).
+  ADR-0070); and folders never trusted and the check before trust: in
+  `cargobay-platform` the process's effective user and group
+  (`file::process_owner`); in `workspace::trust` the root folder, the
+  home folder and a folder holding it never trusted, `TrustStore::load`
+  taking the home folder, which it compares as given and by canonical
+  path, `trust` refusing one with `WorkspaceError::TrustRefused` and a
+  grant of one in the file trusting nothing, and `trust::check`, the
+  trust prompt's verdict on a folder: refused, or allowed with a warning
+  for each folder from it up to the root that others may write, that an
+  access control list may let others write (read through `getxattr`,
+  declared in `cargobay-sys`, by `platform::file::acl`), that a group
+  other than the user's own private one may write, that another user
+  owns, that has the overflow id as owner or group, or that cannot be
+  read (M4.14, ADR-0077, ADR-0078).
 - **Not built:** everything else. 12 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

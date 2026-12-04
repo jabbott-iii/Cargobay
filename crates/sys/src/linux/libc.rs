@@ -17,7 +17,10 @@
 //! from; `write`, with which the waker writes to it; and `setlocale`, with
 //! which the window takes the character locale for typed text (M2.2); and
 //! `geteuid`, `getegid` and the mode bits with which `platform` tells the
-//! owner and group a new file gets, which a save checks (M4.10, ADR-0068).
+//! owner and group a new file gets, which a save checks (M4.10, ADR-0068);
+//! and `getxattr`, with which `platform` finds a folder's access control
+//! list for the trust check, and `setxattr`, with which its tests give one
+//! (M4.14, ADR-0078).
 //!
 //! Ported in part from nadir-sys `linux/libc.rs`: the loader, its flags and
 //! its tests, with Cargobay's names and reworded comments (the header
@@ -26,7 +29,8 @@
 //! `setlocale`, `LC_CTYPE` and the test that the locale has a name, with
 //! Nadir's documentation reworded. Nadir's error numbers for ALSA and its
 //! `ioctl` are left out; `poll`, `pipe2`, `write` and their tests are new,
-//! and so, in M4.10, are the users and groups and their tests.
+//! and so, in M4.10, are the users and groups and their tests, and in
+//! M4.14 the extended attributes and theirs.
 //!
 //! Sources: `<dlfcn.h>`, and `<bits/dlfcn.h>` for the flag values;
 //! `<sys/poll.h>` (which `<poll.h>` includes), and `<bits/poll.h>` for the
@@ -37,7 +41,11 @@
 //! `LC_CTYPE`; `<unistd.h>` for `geteuid` and `getegid`,
 //! `<bits/types.h>` and `<bits/typesizes.h>` for the widths of `uid_t`,
 //! `gid_t` and `mode_t`, and `<sys/stat.h>` and `<bits/stat.h>` for the
-//! mode bits. Each item gives its declaration there, without glibc's
+//! mode bits; `<sys/xattr.h>` for `getxattr` and `setxattr`, and the
+//! kernel's `<asm-generic/errno.h>` and `<asm-generic/errno-base.h>`,
+//! which x86_64's `<asm/errno.h>` includes, for their errors (verify on
+//! aarch64, whose kernel headers were not at hand, though its errors are
+//! the generic ones too). Each item gives its declaration there, without glibc's
 //! attribute macros (`__THROW`, `__wur` and the like). x86_64 and aarch64
 //! both use glibc's generic `bits/` headers for the loader, `poll`,
 //! `pipe2`, `write` and the locale, and the kernel's generic flags. For
@@ -328,6 +336,84 @@ unsafe extern "C" {
     /// cannot fail, as getgid(2) of Linux man-pages 6.7 says. So it is
     /// declared `safe`, as [`geteuid`] is.
     pub safe fn getegid() -> gid_t;
+}
+
+// ---------------------------------------------------------------------------
+// Extended attributes
+// ---------------------------------------------------------------------------
+
+/// The error of [`getxattr`] when the file has no attribute of that name,
+/// or the process may not read it.
+/// `asm-generic/errno.h`: `#define ENODATA 61 /* No data available */`.
+pub const ENODATA: c_int = 61;
+
+/// The error of [`getxattr`] and [`setxattr`] when the file system keeps
+/// no extended attributes, or none of that name's kind. glibc's `ENOTSUP`
+/// is the same number (`bits/errno.h`: `# define ENOTSUP EOPNOTSUPP`).
+/// `asm-generic/errno.h`: `#define EOPNOTSUPP 95`.
+pub const EOPNOTSUPP: c_int = 95;
+
+/// The error of [`getxattr`] when the attribute exists but is larger than
+/// the kernel lets anyone read, which getxattr(2) says file systems with
+/// very large values, such as NFSv4, can give.
+/// `asm-generic/errno-base.h`: `#define E2BIG 7`.
+pub const E2BIG: c_int = 7;
+
+unsafe extern "C" {
+    /// Reads the extended attribute `name` of the file at `path`, links
+    /// followed, into the `size` bytes at `value`, and returns the value's
+    /// length, or -1 with `errno` set: [`ENODATA`] when the file has no
+    /// such attribute, [`EOPNOTSUPP`] when its file system keeps none of
+    /// that kind, [`E2BIG`] when the value is too large to read,
+    /// `ERANGE` when `size` is too small for it, and the errors of
+    /// `stat` for the path (getxattr(2)). With `size` 0 it reads nothing
+    /// and returns the value's length, so `value` may be null. Read
+    /// `errno` with `std::io::Error::last_os_error`.
+    /// `sys/xattr.h`: `extern ssize_t getxattr (const char *__path, const
+    /// char *__name, void *__value, size_t __size)`, where `size_t` is
+    /// `usize` and `ssize_t` is `isize` on these targets.
+    ///
+    /// A file's access control list is an extended attribute
+    /// (`system.posix_acl_access`, acl(5)), and `std` reads none, so it is
+    /// declared (ADR-0074, ADR-0078).
+    ///
+    /// # Safety
+    ///
+    /// - `path` and `name` point to NUL-terminated strings that stay valid
+    ///   during the call.
+    /// - `value` points to `size` bytes that may be written during the
+    ///   call, or is null when `size` is 0.
+    pub fn getxattr(
+        path: *const c_char,
+        name: *const c_char,
+        value: *mut c_void,
+        size: usize,
+    ) -> isize;
+
+    /// Sets the extended attribute `name` of the file at `path`, links
+    /// followed, to the `size` bytes at `value`, and returns 0, or -1 with
+    /// `errno` set (setxattr(2)). With `flags` 0 it makes the attribute or
+    /// replaces it.
+    /// `sys/xattr.h`: `extern int setxattr (const char *__path, const char
+    /// *__name, const void *__value, size_t __size, int __flags)`.
+    ///
+    /// Cargobay itself writes no extended attribute. It is declared so
+    /// that `cargobay-platform`'s tests can give a folder an access control
+    /// list, which nothing in `std` can, and check what [`getxattr`] then
+    /// finds (M4.14, ADR-0078).
+    ///
+    /// # Safety
+    ///
+    /// - `path` and `name` point to NUL-terminated strings that stay valid
+    ///   during the call.
+    /// - `value` points to `size` bytes that may be read during the call.
+    pub fn setxattr(
+        path: *const c_char,
+        name: *const c_char,
+        value: *const c_void,
+        size: usize,
+        flags: c_int,
+    ) -> c_int;
 }
 
 // ---------------------------------------------------------------------------
@@ -724,6 +810,120 @@ mod tests {
             fs::metadata(&dir).expect("read the folder").gid(),
             "a file in a setgid folder takes the folder's group"
         );
+    }
+
+    /// A fresh folder in the temporary folder, removed when the test
+    /// passes; a failing test leaves it behind to look at.
+    struct Scratch(std::path::PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Scratch {
+            let since = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("the clock is after 1970");
+            let dir = std::env::temp_dir().join(format!(
+                "cargobay-sys-libc-{name}-{}-{}",
+                std::process::id(),
+                since.as_nanos()
+            ));
+            fs::create_dir(&dir).expect("create a fresh test directory");
+            Scratch(dir)
+        }
+
+        /// `name` inside the folder, as a C string.
+        fn c_path(&self, name: &str) -> std::ffi::CString {
+            use std::os::unix::ffi::OsStrExt;
+            std::ffi::CString::new(self.0.join(name).as_os_str().as_bytes())
+                .expect("a test path holds no NUL")
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            if !std::thread::panicking() {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+
+    /// The length `getxattr` gives for `name` of `path`, or its `errno`.
+    fn attribute_length(path: &CStr, name: &CStr) -> Result<isize, Option<i32>> {
+        // SAFETY: both are C strings that live through the call, and a
+        // size of 0 asks only for the length, so the null value is never
+        // written.
+        let length = unsafe { getxattr(path.as_ptr(), name.as_ptr(), core::ptr::null_mut(), 0) };
+        if length < 0 {
+            Err(io::Error::last_os_error().raw_os_error())
+        } else {
+            Ok(length)
+        }
+    }
+
+    #[test]
+    fn a_missing_attribute_is_enodata_or_eopnotsupp_and_a_missing_file_enoent() {
+        let scratch = Scratch::new("xattr-missing");
+        File::create(scratch.0.join("file")).expect("create a file");
+        let found = attribute_length(&scratch.c_path("file"), c"user.cargobay-sys-absent");
+        assert!(
+            matches!(found, Err(Some(ENODATA | EOPNOTSUPP))),
+            "{found:?}"
+        );
+        // A POSIX access control list is kept only while it says more
+        // than the mode bits, so a new file has none.
+        let acl = attribute_length(&scratch.c_path("file"), c"system.posix_acl_access");
+        assert!(matches!(acl, Err(Some(ENODATA | EOPNOTSUPP))), "{acl:?}");
+        let missing = attribute_length(&scratch.c_path("absent"), c"user.cargobay-sys-absent");
+        let kind = missing
+            .err()
+            .flatten()
+            .map(|errno| io::Error::from_raw_os_error(errno).kind());
+        assert_eq!(kind, Some(ErrorKind::NotFound), "{missing:?}");
+    }
+
+    #[test]
+    fn an_attribute_set_reads_back_its_length_and_value() {
+        let test = "an_attribute_set_reads_back_its_length_and_value";
+        let scratch = Scratch::new("xattr-set");
+        File::create(scratch.0.join("file")).expect("create a file");
+        let path = scratch.c_path("file");
+        let name = c"user.cargobay-sys-test";
+        let value = *b"cargobay";
+        // SAFETY: both are C strings that live through the call, and
+        // `value` holds the 8 bytes the call reads.
+        let set = unsafe {
+            setxattr(
+                path.as_ptr(),
+                name.as_ptr(),
+                value.as_ptr().cast(),
+                value.len(),
+                0,
+            )
+        };
+        if set != 0 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(EOPNOTSUPP) {
+                skipped(
+                    test,
+                    "the temporary folder's file system keeps no user attributes",
+                );
+                return;
+            }
+            panic!("setxattr failed: {error}");
+        }
+        assert_eq!(attribute_length(&path, name), Ok(8));
+        let mut read = [0_u8; 8];
+        // SAFETY: as above, and `read` holds the 8 bytes the call may
+        // write.
+        let length = unsafe {
+            getxattr(
+                path.as_ptr(),
+                name.as_ptr(),
+                read.as_mut_ptr().cast(),
+                read.len(),
+            )
+        };
+        assert_eq!(length, 8);
+        assert_eq!(read, value);
     }
 
     #[test]

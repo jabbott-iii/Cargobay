@@ -4622,7 +4622,7 @@ to its new name.
 
 ## ADR-0065 — M4.2's editing commands live in `editor::edit`; Up and Down move by line with a goal column; long lines are read in a 10,000-byte window; `text`'s in-leaf edit is counted incrementally; the editor asks its owner for the clipboard; the default keymap follows VS Code's Linux defaults, Tab as 4 spaces
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0077 answers what it left to M4.3: an open file's rope and history live in its `workspace::buffers::Buffer`, which every editor of it edits (M4.13)
 - **Date:** 2026-11-23
 - **Context:**
   - M4.2 builds motions by grapheme cluster (what a reader sees as one
@@ -5331,7 +5331,7 @@ to its new name.
 
 ## ADR-0070 — M4.3 splits in three: M4.12 ties a save's answer to its file by device and inode, M4.13 builds the editor's views, M4.3 keeps the binary; folders open from the command line; the trust prompt refuses `/` and the home folder and warns about folders others may change; the explorer shows ignored entries dimmed; editor groups sit side by side, at most 4
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0077 splits M4.13 again, into M4.14 (the check of a folder before it is trusted, and the store's refusals, in `platform` and `workspace`) and M4.13 (the views, in `editor` and `ui`); ADR-0078 narrows the exemption of the process's own group to a group numbered as its user, and adds a warning about access control lists
 - **Date:** 2026-11-23
 - **Context:**
   - After ADR-0068's split, M4.3 kept the views (explorer, open editors,
@@ -6418,3 +6418,263 @@ to its new name.
   crate compiles in another one from outside its folder; crates.io changes
   its limits or offers trusted publishing for a crate's first version; or
   M14.4 adds jobs to `release.yml`.
+
+## ADR-0077 — M4.13 splits again: M4.14 builds `workspace::trust`'s check of a folder and the store's refusals, with the process's user and group from `platform`; M4.13 keeps the views and gives `ui` a dimmed row; an open file's text and history live in its buffer, which every editor of it edits
+
+- **Status:** Accepted; ADR-0078 changes its check after the security review: the process's own group is exempt only when its number is the user's, an access control list warns, a malformed home folder is handled, and the check's limits are stated
+- **Date:** 2026-12-04
+- **Context:**
+  - ADR-0070 gave M4.13 (`editor: explorer, open editors, tabs, splits,
+    the trust prompt and the save's question`) the views, in `editor`,
+    and the check of a folder before it is trusted, in `workspace`, with
+    golden scenes drawn by the binary's `tests/golden.rs`. Reading the
+    code on 2026-12-04 to start it showed three things it did not settle:
+    - `ui`'s collections have no dimmed row: a `Row` has a label, a
+      level, an expansion, a parent and matched ranges, and every row's
+      text paints in `text`. ADR-0070 shows ignored entries dimmed.
+    - The trust warning compares a folder's group and owner with the
+      process's effective group and user. `platform` reads them
+      (`geteuid` and `getegid`, which `cargobay-sys` declares `safe`,
+      ADR-0074) only inside `file::new_file_owner`, which gives a
+      folder's group instead when the folder has the setgid bit; nothing
+      public returns them.
+    - `editor::edit::Editor` (M4.2) owns a rope and its `History`, and
+      ADR-0065 left to M4.3 whether they move into `workspace::buffers`.
+      M4.11 then gave `workspace::buffers::Buffer` a rope and a `History`
+      of its own, which its saves serialize through. Ctrl+\ splits the
+      active editor into a new group (ADR-0070), so two editors can show
+      one file, and with a rope each they would edit two texts.
+  - With `ui` and `platform`, M4.13 would reach four crates and the
+    binary's test file; `CLAUDE.md` asks that a change past three crates
+    be raised.
+  - Contrast on the theme's values, composited over `bg` as `cargo xtask
+    theme` composites a translucent surface: `text-3` is 5.25:1 on
+    `panel`, 5.21:1 on `row-hover` and 2.52:1 on `teal-glow`; `text-2`
+    is 4.73:1 on `teal-glow`. WCAG AA asks 4.5:1 of body text.
+  - On 2026-12-04 the user chose the recommended option of each of three
+    questions: "Split off the trust check"; "The buffer holds them"; and
+    "text-3, text-2 if selected".
+- **Decision** (the user chose all three on 2026-12-04):
+  - **The split** (ADR-0024). A new task, **M4.14** (`platform: the
+    process's user and group; workspace: the trust check and the store's
+    refusals`), in `platform` and `workspace`, is listed before M4.13 and
+    done first; M4.13 depends on it and keeps the views, in `editor` and
+    `ui`, with the binary's `tests/golden.rs`.
+    - `platform::file::process_owner` returns the process's effective
+      user and group as an `Owner`: `geteuid` and `getegid` on Linux,
+      through the declarations `cargobay-sys` has, and
+      `Error::Unsupported` elsewhere until M11.8 and M12.2.
+    - `workspace::trust::check(folder, home)` gives a `Verdict`: refused,
+      with why (the root folder, the home folder, or a folder that holds
+      the home folder), or allowed, with a warning for each reason
+      ADR-0070 gives, naming the folder on the path it is about. It reads
+      the metadata of the folder and of every folder above it, up to `/`,
+      through `platform::file::metadata`; a folder's root is canonical,
+      so none of them is a link. A folder whose metadata cannot be
+      read warns; a system whose metadata `platform` cannot read yet
+      warns once, about the folder itself; so does a process owner
+      `platform` cannot read.
+    - The store knows the home folder: `TrustStore::load(data_dir, home)`
+      keeps it as given and as its canonical path, when that can be read,
+      and a folder is refused when it is, or holds, either. With no home
+      folder known, only `/` is refused. `TrustStore::trust` refuses such
+      a folder with `WorkspaceError::TrustRefused` and writes nothing; a grant
+      of one found in the file stays in `grants`, so `revoke` can remove
+      it, but `is_trusted` and `grant_for` skip it, and each read of the
+      file logs a warning naming it.
+  - **A dimmed row** (M4.13): `ui`'s `Row` gains a dimmed look, which the
+    explorer gives ignored entries: its text in `text-3` at rest and
+    hovered, and `text-2` when selected, on `teal-glow`. The theme lists
+    the two new pairs, `text-3` on `row-hover` and `text-2` on
+    `teal-glow`, for `cargo xtask theme` to check.
+  - **An open file's text and history live in its buffer** (M4.13; the
+    question ADR-0065 left open). An `Editor` keeps its view and what its
+    commands keep between keys (goal columns, a drag, the last
+    whole-line copy, the line break); each command edits the buffer's
+    rope and `History` through `Buffer::edit`, so every edit raises the
+    buffer's version and goes through the one history its saves use.
+    The other editors of the same buffer take the new text, their
+    selections mapped through the change (`Selection::map`).
+    `editor::edit`'s API changes with it: building an editor no longer
+    takes a text, and its commands, events, typing and pastes take the
+    buffer. Its tests and `cargobay-bench`'s editor suites change their
+    calls, not what they assert.
+- **Consequences:**
+  - Good: each change stays within two crates and a test file, and the
+    part that reads file metadata and the process's identity, which
+    `security-reviewer` must see, is reviewed on its own before the views
+    use it. One text and one history a file means an undo in one editor
+    shows in every editor of the file, and a save writes what every
+    editor shows.
+  - Good: a hand-written grant of `/`, the home folder or `/home` stops
+    trusting anything once M4.14 lands, as ADR-0070 said, and says so in
+    the log each time the file is read.
+  - Bad: the roadmap gains a task, and M4.13 waits for it. M4.13's change
+    to `editor::edit` touches every caller of `Editor`, its tests and the
+    benchmark suites among them.
+  - Bad: `TrustStore::load` takes a second argument, so its callers (the
+    tests of `workspace` today, M4.3's binary later) say which home
+    folder applies; the binary finds it as `platform::paths` does, from
+    `HOME` or the user database.
+  - The check reads one `stat` a level, so about five for a folder under
+    the home folder, on a worker. Every folder under `/tmp` warns, since
+    `/tmp` is writable by others, sticky or not (ADR-0070).
+  - Follow-up: M4.13 uses the `Verdict` in the trust prompt, and M4.3
+    runs the check and the store on its workers.
+- **Alternatives considered:**
+  - M4.13 whole, with the check taking the process's user and group from
+    its caller and M4.3 adding `platform`'s reader: three crates, but one
+    very large change to review, and a check whose callers must find its
+    inputs.
+  - M4.13 whole with `platform` too: four crates and a test file in one
+    review, past `CLAUDE.md`'s limit.
+  - Ctrl+\ moving the active editor into a new group, never copying it,
+    so a file has one editor that keeps its own rope and history: a
+    smaller change to `editor::edit`, but unlike Visual Studio Code, and
+    a restored session that names a file in two groups keeps one of them.
+  - Ignored entries in `text-2` in every state: one contrast pair, but
+    they stand out less from the other rows' `text`.
+- **Revisit when:** the trust prompt shows a warning for a folder that no
+  one else can change, or none for one that someone can; macOS (M11.8)
+  or Windows (M12.2) read file metadata; or an editor of a file needs its
+  own text, as a diff view's two sides would (M8.3).
+
+## ADR-0078 — The trust check exempts the process's own group only when its number is the user's, warns about access control lists through `getxattr`, keeps only an absolute home folder, and states that it compares paths once
+
+- **Status:** Accepted
+- **Date:** 2026-12-04
+- **Context:**
+  - M4.14 built ADR-0077's `trust::check` and the store's refusals. The
+    `security-reviewer` subagent reviewed it on 2026-12-04 and found no
+    critical or high problem. It found two medium ones, each shown with a
+    probe on the reference machine, in which someone else can write a
+    folder on the path and the check warns about nothing:
+    - **A folder shared through a POSIX access control list (ACL).** An
+      ACL (acl(5)) can let named users and groups beyond the owner, the
+      group and others reach a file. When a folder has one, the group
+      bits that `stat` reports are its mask, the most any named user or
+      group may do, and not the owning group's permission. A folder of
+      mode 700 given `setfacl -m u:nobody:rwx` shows `drwxrwx---` with
+      the user's own group, so ADR-0070's rule, under which the process's
+      own group never warns, warned about nothing that `nobody` can
+      write.
+    - **A shared effective group.** ADR-0070 exempts the process's
+      effective group because under user private groups, which `useradd`
+      makes on Ubuntu, each user has a group of their own. Where the
+      primary group is shared, as `domain users` under SSSD, `users`
+      (100) on SUSE, or a group taken with `sg`, every member may write
+      a folder writable by it, and nothing warned. Under `sg adm` the
+      probe also warned about the user's own private-group folders.
+  - It found three low ones:
+    - A `HOME` that is relative, or that holds `..` through a name that
+      does not exist, refused the wrong folders or none: a relative one
+      was canonicalized against the working folder.
+    - The refusal compares paths, so another path to the home folder,
+      such as a bind mount at `/mnt/me` or another spelling on a
+      case-insensitive file system, is not refused.
+    - The check reads each level through `stat`, which follows links,
+      once, when the prompt is shown; nothing repeats it while the grant
+      lasts.
+  - `std` has no API for extended attributes, which is where Linux keeps
+    a file's ACL: a POSIX ACL in `system.posix_acl_access`, which the
+    kernel keeps only while the ACL says more than the mode bits
+    (`/usr/include/linux/xattr.h`); an NFSv4 ACL in `system.nfs4_acl`
+    (`fs/nfs/nfs4proc.c`, `XATTR_NAME_NFSV4_ACL`); and an SMB share's
+    Windows ACL in `system.cifs_acl` (`fs/smb/client/xattr.c`,
+    `CIFS_XATTR_CIFS_ACL`), both names read in the kernel's source on
+    2026-12-04. On NFSv4 and SMB the server enforces the ACL whatever the
+    mode bits say.
+  - The user chose on 2026-12-04, asked with the review's findings.
+- **Decision** (the user chose the recommended option of each question
+  on 2026-12-04):
+  - **The process's own group is exempt only when it is numbered as the
+    process's user.** A folder whose group may write it, and others may
+    not, warns unless its group is the process's effective group and
+    that group's number equals the effective user's, the convention of
+    user private groups that `useradd` and `pam_umask`'s `usergroups`
+    follow. This replaces ADR-0070's "The user's own private group never
+    warns" with a test the check can make without the group database.
+  - **An ACL warns.** `cargobay-sys` declares `getxattr`, `setxattr`
+    for `platform`'s tests, which give a folder an ACL, and the errors
+    `ENODATA`, `EOPNOTSUPP` and `E2BIG`; and `platform::file::acl(path)`
+    says which ACL, if any, the file has beside its mode bits, links
+    followed: `Acl::Posix`, `Acl::Nfs4` or `Acl::Smb`, asking for the
+    size of each attribute and reading none. A missing attribute
+    (`ENODATA`) or a file system without it (`EOPNOTSUPP`) means none of
+    that kind; `E2BIG` means one too large to read, which is one; any
+    other error is an error. `trust::check` warns with
+    `Concern::Acl` about a folder that others may not write when:
+    - it has a POSIX ACL and its group bits, the ACL's mask, allow
+      writing, since then some named user or group may write it; this
+      takes the place of the group warning, whose group may have no
+      write permission at all;
+    - or it has an NFSv4 or SMB ACL, which the mode bits do not bound.
+      Every folder on such a mount warns, since its server gives every
+      file an ACL; reading those lists to tell who may write is left
+      until a user reports the warning there.
+  - A folder whose ACL cannot be read warns as one whose metadata cannot
+    be read (`Concern::Unreadable`). On systems where `acl` is
+    `Unsupported` the check warns once, as it does for metadata.
+  - **Only an absolute home folder counts.** `TrustStore::load` and
+    `check` keep a home folder only when it is absolute, and compare a
+    folder with it as given and as `cargobay_core::path::resolve` gives
+    it: its canonical path when it exists, and otherwise the path it
+    would have, a `..` after a missing name canceling that name, where
+    `canonicalize` gave nothing. A home folder given but not absolute,
+    an empty one included, is logged, and only the root folder is
+    refused.
+  - **The check's limits are stated, not closed.** The trust module's
+    documentation and the prompt (M4.13) say that the refusal compares
+    paths, so another path to the home folder (a bind mount, or a
+    case-insensitive spelling) is not refused, and that the check follows
+    links and describes the path when it runs. M4.3 runs the check again
+    each time a trusted folder opens and shows its warnings, so a path
+    that someone else may change later is still reported.
+- **Consequences:**
+  - Good: both medium findings warn now. A folder shared through an ACL,
+    or writable by a shared primary group, is reported with its reason,
+    and a POSIX ACL whose mask allows no writing does not warn.
+  - Good: a malformed `HOME` can no longer move the refusal to a folder
+    the user did not name.
+  - Bad: `cargobay-sys` gains a function that takes pointers, so `unsafe`
+    in `platform` grows by one block a call (ADR-0074 allows it: nothing
+    safe reads an extended attribute). A second security review covers
+    it.
+  - Bad: a system whose private groups are numbered apart from their
+    users, and a home folder on NFSv4 or SMB, warn about folders no one
+    else can change. The user can still trust them.
+  - Bad: a bind mount of the home folder can still be trusted, and a
+    change to the path after the check is seen only when the folder next
+    opens.
+  - Bad (from the second security review, 2026-12-04): the check reads
+    whether a folder has an ACL, not what it says, so a POSIX list that
+    lets others only read a folder whose own group may write it (`setfacl
+    -m u:www-data:rX` under a umask of 002) has a mask that allows
+    writing, and warns. And on a network or FUSE file system the server
+    decides: an NFSv3 mount without ACL support, an SMB client without
+    extended attributes, or a FUSE file system without
+    `default_permissions` can enforce a list the check never sees. Both
+    are stated in the trust module's documentation and the prompt.
+  - Follow-up: M4.14 builds all of this; M4.13 shows the limits in the
+    prompt; M4.3 runs the check again when a trusted folder opens;
+    macOS (M11.8) and Windows (M12.2) read their own ACLs, which are the
+    norm there.
+- **Alternatives considered:**
+  - Keep ADR-0070's exemption of the process's own group: no extra
+    warnings, but a shared primary group lets others write unseen.
+  - Ask the group database whether the group has other members: exact,
+    but it needs `getgrgid_r` and the system's name service, which can
+    be slow or reach the network (SSSD, LDAP) from a check that runs on
+    every prompt.
+  - Document the ACL gap and detect ACLs in a later task: no new
+    `unsafe`, but the check would miss the case it exists for.
+  - Compare the folder's device and inode with the home folder's and
+    each folder above it, and read each level without following links:
+    closes the bind mount and the link, at the cost of another
+    `platform` function for metadata without links, for the two lowest
+    findings.
+- **Revisit when:** a user reports the ACL warning on every folder of an
+  NFSv4 or SMB home, on folders whose list lets others only read, or for
+  a private group numbered apart from its user;
+  someone trusts a home folder through a bind mount; or macOS (M11.8) or
+  Windows (M12.2) read file metadata.

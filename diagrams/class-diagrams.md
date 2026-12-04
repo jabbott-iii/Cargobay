@@ -2638,7 +2638,8 @@ and clipboard call, loaded with `dlopen` (M2.1, M2.2, M2.7, ADR-0010).
 `linux::libc` links what it declares from the C library: the dynamic
 loader, `poll`, `pipe2`, `write(2)`, and `setlocale` (M2.1, M2.2), and
 `geteuid` and `getegid`, declared `safe`, with the mode bits `S_ISGID`
-and `ALLPERMS` (M4.10).
+and `ALLPERMS` (M4.10), and `getxattr` and `setxattr`, with the errors
+`ENODATA`, `EOPNOTSUPP` and `E2BIG` (M4.14, ADR-0078).
 `linux::evdev` gives the kernel's key codes that `platform`'s key map
 reads (M2.2, ADR-0039). Each struct has every field of its header,
 and `XEvent` the members Cargobay reads and the header's `pad`, each
@@ -2675,7 +2676,10 @@ classDiagram
         +setlocale(category, locale) name
         +geteuid() uid_t
         +getegid() gid_t
+        +getxattr(path, name, value, size) ssize_t
+        +setxattr(path, name, value, size, flags) c_int
         +S_ISGID: mode_t
+        +ENODATA: c_int
     }
     class Evdev["linux::evdev"] {
         <<module>>
@@ -2806,7 +2810,11 @@ of a save's target and of its temporary file just before the rename
 (M4.11, ADR-0069, 30.2); nothing calls `new_file_owner` yet. M4.12 adds
 the file's identity, `file::FileId`: its device and inode number, and its
 birth time where the file system reports one, which tells apart a file
-made under the inode number of one just deleted (ADR-0070). A `Window` holds its system's backend: X11 on Linux
+made under the inode number of one just deleted (ADR-0070). M4.14 adds
+`file::process_owner`, the process's effective user and group as an
+`Owner`, which `workspace::trust::check` compares folders with (30.1,
+ADR-0077), and `file::acl`, the `Acl` a file has beside its permission
+bits, POSIX, NFSv4 or SMB, read through `getxattr` (ADR-0078). A `Window` holds its system's backend: X11 on Linux
 (24.2), and on every other system one whose `open` fails with
 `Error::Unsupported`. A `Window` is neither `Send` nor `Sync`; a `Waker`
 is both. Input events are `core::input::InputEvent`, in logical units.
@@ -2873,6 +2881,14 @@ classDiagram
         +metadata(path) Result~Metadata~
         +metadata_of(file) Result~Metadata~
         +new_file_owner(folder) Result~Owner~
+        +process_owner() Result~Owner~
+        +acl(path) Result~Option of Acl~
+    }
+    class Acl["file::Acl"] {
+        <<enumeration>>
+        Posix
+        Nfs4
+        Smb
     }
     class Metadata["file::Metadata"] {
         +links: u64
@@ -6002,8 +6018,12 @@ path, and reads its ignore files: each `IgnoreFile` is the `Pattern`s of
 one file, each a private `Glob` compiled to a few instructions and matched
 by stepping a set of states, within `IgnoreLimits`. An `Ignore` holds the
 files read so far, by folder, and answers `is_ignored` by the rules of
-precedence. `trust` keeps a `TrustStore`'s grants in `trust.toml`.
-`settings` resolves the settings a `Schema` declares, each of a `Kind`,
+precedence. `trust` keeps a `TrustStore`'s grants in `trust.toml`, and
+never trusts a folder that is the root, the home folder or holds it, the
+`Refusal`s; `check` gives a `Verdict` on a folder before it is trusted:
+refused, or allowed with a `Warning` for each `Concern` about it or a
+folder above it, its access control list among them (M4.14, ADR-0070,
+ADR-0077, ADR-0078). `settings` resolves the settings a `Schema` declares, each of a `Kind`,
 from the defaults and the `SettingsFile`s of the user and a trusted
 folder, into `Settings`, with a `Warning` for each value or file it could
 not use; a `SettingsFile` writes a `Value` back through
@@ -6072,14 +6092,46 @@ classDiagram
         -file: PathBuf
         -grants: Vec~PathBuf~
         -problem: Option of the file's error
-        +load(data_dir) TrustStore
+        -home: the home folder, given and canonical
+        +load(data_dir, home) TrustStore
         +file() Path
         +problem() Option~WorkspaceError~
         +grants() slice of PathBuf
+        +refusal(folder) Option~Refusal~
         +is_trusted(folder) bool
         +grant_for(folder) Option~Path~
         +trust(folder) Result
         +revoke(grant) Result~bool~
+    }
+    class TrustModule["workspace::trust"] {
+        <<module>>
+        +check(folder, home) Verdict
+    }
+    class Refusal["trust::Refusal"] {
+        <<enumeration>>
+        Root
+        Home
+        HoldsHome
+    }
+    class Verdict["trust::Verdict"] {
+        <<enumeration>>
+        Refused(Refusal)
+        Allowed(Vec of Warning)
+        +warnings() slice of Warning
+    }
+    class TrustWarning["trust::Warning"] {
+        +folder: PathBuf
+        +concern: Concern
+    }
+    class Concern["trust::Concern"] {
+        <<enumeration>>
+        OthersWrite
+        Acl
+        GroupWrites(group)
+        OtherOwner(user)
+        Overflow
+        Unreadable
+        NotSupported
     }
     class Schema["workspace::settings::Schema"] {
         -settings: map of key to Kind
@@ -6154,6 +6206,11 @@ classDiagram
     Pattern *-- "0..1" Glob
     IgnoreFile ..> Match : matched
     TrustStore ..> Folder : is_trusted
+    TrustStore ..> Refusal : refusal
+    TrustModule ..> Verdict : check
+    Verdict *-- "0..1" Refusal
+    Verdict *-- "0..*" TrustWarning
+    TrustWarning *-- Concern
     Schema *-- "0..*" Kind
     SettingsFile *-- Scope
     SettingsFile *-- "0..1" Document
@@ -6678,7 +6735,9 @@ names a buffer that is not open (`NoBuffer`), read-only
 (`ReadOnlyBuffer`, with its `buffers::ReadOnly`) or already saving
 (`SaveInFlight`), a folder the file tree does not read (`NotBrowsable`),
 and a session file that is not a session (`BadSessionFile`) or holds
-another folder's (`OtherFolder`) (30.2 to 30.4). `xtask`
+another folder's (`OtherFolder`) (30.2 to 30.4). M4.14 adds
+`TrustRefused`, with the `trust::Refusal` of a folder that is never
+trusted (30.1). `xtask`
 turns a `CoreError` into the text of `Error::Usage`. The boxes list only
 some variants.
 
@@ -6816,6 +6875,7 @@ classDiagram
         BadTrustFile
         NotCanonical
         TooManyGrants
+        TrustRefused
         BadSetting
         UnknownSetting
         InvalidValue

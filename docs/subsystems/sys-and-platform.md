@@ -23,6 +23,7 @@ crates/sys/src/
 │   ├── libc.rs           # dlopen/dlsym/dlerror (no dlclose), poll, pipe2 (O_CLOEXEC, O_NONBLOCK),
 │   │                     # write (async-signal-safe), setlocale (LC_CTYPE);
 │   │                     # geteuid/getegid (safe), uid_t/gid_t/mode_t, S_ISGID, ALLPERMS (M4.10);
+│   │                     # getxattr, setxattr (for platform's tests), ENODATA/EOPNOTSUPP/E2BIG (M4.14);
 │   │                     # later inotify_* (M4.5), kill (safe, M5.7; ADR-0074),
 │   │                     # posix_openpt/grantpt/unlockpt/ptsname_r, setsid, ioctl TIOCSCTTY (M5.9),
 │   │                     # termios, ioctl TIOCGWINSZ, sigaction (M7.1)
@@ -93,7 +94,7 @@ crates/sys/src/
 | `process` | Low-level spawn helpers `toolchain` builds on, over `std::process::Command` (ADR-0074): pipes, process groups, kill-tree |
 | `watch` | Directory watching (inotify / FSEvents / ReadDirectoryChangesW) |
 | `paths` | `user_dirs()`: `UserDirs`, the config, data, cache and log folders per OS |
-| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068) |
+| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078) |
 | `dirs` | Standard tool locations: `android_sdk()`, `rustup_home()` |
 
 ### Invariants
@@ -159,7 +160,16 @@ crates/sys/src/
   at it, which skips with `SKIPPED:` where the file system gives the new
   file the old one's inode number and birth time; and an open file's
   metadata, which stays its own when another file is renamed over its
-  name. The window tests are
+  name; and from M4.14, `process_owner` matching the effective user and
+  group the kernel reports in `/proc/self/status`, which skips with
+  `SKIPPED:` where `/proc` cannot be read, and a new file in a folder
+  without setgid belonging to the process's owner; a folder given a POSIX
+  ACL through `setxattr` having one, through a link too, with its mask as
+  its group bits, a file in it having none, which skips with `SKIPPED:`
+  where the file system keeps no ACLs, the errors of a missing file, a
+  dangling link, a loop and a NUL byte, and `getxattr`'s answer read from
+  each length and error. `sys`'s own tests read a missing attribute, a
+  missing file, and an attribute set and read back. The window tests are
   `#[cfg(test)]` tests inside
   `platform`'s library, since only its library target may call Xlib,
   and they run only with `CARGOBAY_IT_X11=1`, printing `SKIPPED:`

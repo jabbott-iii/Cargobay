@@ -41,7 +41,10 @@ Built, with the roadmap task that built it:
   with `uid_t`, `gid_t` and `mode_t` (each 4 bytes, asserted), and the
   mode bits `S_ISGID` and `ALLPERMS`, with which `platform` tells the
   owner and group of a new file, which a save checks — M4.10
-  (ADR-0068).
+  (ADR-0068). `getxattr`, with which `platform` finds a folder's access
+  control list for the trust check, `setxattr`, with which its tests give
+  a folder one, and the errors `ENODATA`, `EOPNOTSUPP` and `E2BIG`, since
+  `std` reads no extended attribute — M4.14 (ADR-0078).
 - `linux::evdev`, ported in part from Nadir: the kernel's 118 key codes
   (`linux/input-event-codes.h`) that `cargobay-platform`'s key map gives a
   `Key`, which an X server reports shifted by 8 (ADR-0039) — M2.2.

@@ -65,6 +65,15 @@ Built, with the roadmap task that built it:
   is the one it asked about (a file system may give a new file the inode
   number of one just deleted, as ext4 does, which the birth time tells
   apart) — M4.12 (ADR-0070).
+- `file::process_owner`, this process's effective user and group as an
+  `Owner`, which `workspace::trust::check` compares the owner and group
+  of each folder on a path with; on Linux through `sys`'s `geteuid` and
+  `getegid`, elsewhere `Error::Unsupported` — M4.14 (ADR-0077).
+- `file::acl`, the access control list a file has beside its permission
+  bits, `file::Acl` (`Posix`, `Nfs4` or `Smb`), following links, which the
+  trust check reads; on Linux from the length of the extended attribute
+  that holds each kind, through `sys`'s `getxattr`, elsewhere
+  `Error::Unsupported` — M4.14 (ADR-0078).
 
 Not yet, with the roadmap task that adds it:
 

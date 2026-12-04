@@ -27,6 +27,8 @@ use cargobay_codec::CodecError;
 use cargobay_core::path::{self, PathError};
 use cargobay_text::TextError;
 
+use crate::trust::Refusal;
+
 /// Errors produced by `cargobay-workspace`: opening a [folder](crate::folder),
 /// reading its ignore files, the [trust store](crate::trust), the
 /// [settings](crate::settings), [buffers](crate::buffers), the
@@ -130,6 +132,14 @@ pub enum WorkspaceError {
     TooManyGrants {
         /// The limit.
         limit: usize,
+    },
+    /// A folder that is never trusted, since a grant of it would cover the
+    /// whole system or the home folder ([`Refusal`]).
+    TrustRefused {
+        /// The folder.
+        path: PathBuf,
+        /// Why it is never trusted.
+        refusal: Refusal,
     },
     /// A key a [`Schema`](crate::settings::Schema) refuses to declare.
     BadSetting {
@@ -326,6 +336,11 @@ impl fmt::Display for WorkspaceError {
             Self::TooManyGrants { limit } => {
                 write!(f, "the trust store holds the limit of {limit} folders")
             }
+            Self::TrustRefused { path, refusal } => write!(
+                f,
+                "`{}` is never trusted: {refusal}, and trusting a folder trusts every folder inside it",
+                path::display(path)
+            ),
             Self::BadSetting { key, reason } => write!(
                 f,
                 "the setting `{}` cannot be declared: {reason}",
@@ -445,6 +460,20 @@ mod tests {
             key: "ui.\u{202e}x".to_string(),
         };
         assert_eq!(error.to_string(), r"no setting is named `ui.\u{202e}x`");
+    }
+
+    #[test]
+    fn a_refused_folder_says_why_and_that_a_grant_covers_its_folders() {
+        let error = WorkspaceError::TrustRefused {
+            path: PathBuf::from("/home"),
+            refusal: Refusal::HoldsHome,
+        };
+        assert_eq!(
+            error.to_string(),
+            "`/home` is never trusted: it holds the home folder, and trusting a folder trusts \
+             every folder inside it"
+        );
+        assert!(error.source().is_none());
     }
 
     #[test]

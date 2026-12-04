@@ -671,8 +671,12 @@ stateDiagram-v2
 A folder opens untrusted until the user trusts it, and the decision is
 stored in user data (ADR-0014, ADR-0067): `workspace::trust`'s
 `TrustStore`, whose grants are in `trust.toml` (M4.7). A grant trusts its
-folder and every folder inside it. The prompt is the editor's trust
-prompt (M4.13, ADR-0070), which the binary shows from M4.3.
+folder and every folder inside it, so the root folder, the home folder
+and a folder that holds it are never trusted: `trust` refuses them, and a
+grant of one in the file trusts nothing and is logged (M4.14, ADR-0077).
+Before the user is asked, `trust::check` warns about each folder on the
+path that someone else may change (M4.14, ADR-0070). The prompt is the
+editor's trust prompt (M4.13), which the binary shows from M4.3.
 
 ```mermaid
 stateDiagram-v2
@@ -681,7 +685,8 @@ stateDiagram-v2
 
     [*] --> untrusted: a folder opens that no grant covers (is_trusted is false)
     [*] --> trusted: a folder opens that is a grant or inside one
-    untrusted --> trusted: trust, a grant saved in trust.toml; the prompt that asks is planned M4.13
+    untrusted --> untrusted: trust of the root or home folder, or one holding it, is refused (TrustRefused, M4.14)
+    untrusted --> trusted: trust, a grant saved in trust.toml, after check's warnings (M4.14); the prompt that asks is planned M4.13
     trusted --> untrusted: revoke of the grant, when no other grant covers it
 
     note right of untrusted
@@ -696,7 +701,8 @@ stateDiagram-v2
         Its settings apply over the user's, key bindings
         included (M4.7; the binary opens folders from M4.3).
         A trust file that cannot be used grants nothing,
-        and is never overwritten.
+        and is never overwritten. A grant of the root or
+        home folder, or one holding it, trusts nothing (M4.14).
     end note
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
