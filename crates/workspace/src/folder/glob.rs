@@ -107,10 +107,12 @@ impl States {
 
     /// Adds `pc` and every position reached from it without reading a
     /// byte: through splits, and past runs. The position of the end
-    /// (`program.len()`) is the match.
-    fn add(&mut self, program: &[Inst], pc: usize) {
+    /// (`program.len()`) is the match. Calls `step` for each position
+    /// taken off the stack, one already in the set too.
+    fn add(&mut self, program: &[Inst], pc: usize, step: &mut impl FnMut()) {
         self.stack.push(pc);
         while let Some(pc) = self.stack.pop() {
+            step();
             match self.member.get(pc) {
                 Some(false) => {}
                 _ => continue,
@@ -227,6 +229,21 @@ impl Glob {
 
     /// Whether the glob matches all of `text`.
     pub(crate) fn matches(&self, text: &[u8], scratch: &mut Scratch) -> bool {
+        self.run(text, scratch, &mut || {})
+    }
+
+    /// [`Glob::matches`], calling `step` for each program position it
+    /// handles, so that tests bound a match's work by counting it: the
+    /// time a match takes on a loaded machine says little.
+    ///
+    /// For a program of `p` instructions and a text of `n` bytes, that is
+    /// at most `4 × (p + 1) × (n + 1)` calls. Each of the `n + 1` sets
+    /// marks each of the `p + 1` positions at most once. Filling one takes
+    /// at most `3 × (p + 1)` positions off [`States::add`]'s stack: one for
+    /// each call of `add`, made once for each position the set before it
+    /// lists, and at most two more for each position marked. Stepping one
+    /// over a byte handles each position it lists, at most `p + 1`.
+    fn run(&self, text: &[u8], scratch: &mut Scratch, step: &mut impl FnMut()) -> bool {
         if let Some(literal) = &self.literal {
             return **literal == *text;
         }
@@ -235,12 +252,13 @@ impl Glob {
         let Scratch { current, next } = scratch;
         current.reset(end);
         next.reset(end);
-        current.add(program, 0);
+        current.add(program, 0, step);
         for &byte in text {
             if current.list.is_empty() {
                 return false;
             }
             for &pc in &current.list {
+                step();
                 let to = match program.get(pc) {
                     Some(Inst::Byte(want)) if byte == *want => pc + 1,
                     Some(Inst::One) if byte != b'/' => pc + 1,
@@ -259,7 +277,7 @@ impl Glob {
                     // lists.
                     _ => continue,
                 };
-                next.add(program, to);
+                next.add(program, to, step);
             }
             std::mem::swap(current, next);
             next.reset(end);
@@ -487,12 +505,49 @@ mod tests {
         assert_eq!(std::mem::size_of::<Inst>(), 12);
     }
 
+    /// Whether `glob` matches `text`, the steps [`Glob::run`] took, and the
+    /// bound on them it states.
+    fn steps(glob: &str, text: &str) -> (bool, usize, usize) {
+        let glob = Glob::compile(glob.as_bytes()).unwrap();
+        let mut steps = 0;
+        let matched = glob.run(text.as_bytes(), &mut Scratch::default(), &mut || steps += 1);
+        let bound = 4 * (glob.program.len() + 1) * (text.len() + 1);
+        (matched, steps, bound)
+    }
+
     #[test]
-    fn many_stars_take_linear_time() {
-        let glob = "*a".repeat(200) + "b";
-        let text = "a".repeat(4000);
-        let start = std::time::Instant::now();
-        assert!(!matches(&glob, &text));
-        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    fn each_position_handled_is_a_step() {
+        // `a*` is `Byte(a) Star`. The start takes 0 off the stack; `a`
+        // steps 0, then takes 1 and the end, 2, off; `b` steps 1, takes 1
+        // and 2 off, and steps 2, which reads nothing.
+        assert_eq!(steps("a*", "ab"), (true, 8, 36));
+        // `**/x` is `Split(1, 3) AnyRun Byte(/) Byte(x)`. The start takes
+        // 0 to 3 off the stack; `x` steps 1 and takes 1 and 2 off, steps
+        // 2, then steps 3 and takes the end, 4, off.
+        assert_eq!(steps("**/x", "x"), (true, 10, 40));
+        assert_eq!(steps("abc", "abc"), (true, 0, 16), "a literal is compared");
+    }
+
+    #[test]
+    fn hostile_globs_take_steps_in_proportion_to_text_times_program() {
+        // `wildmatch` backtracks through these in time exponential in the
+        // number of `*` or `**/`, and a matcher that kept a position twice
+        // in one set would grow as fast. The short texts come first, so
+        // that such a matcher fails on one of them before a long one runs
+        // out of memory.
+        for (glob, unit) in [
+            ("*a".repeat(200) + "b", "a"),
+            ("**/a/".repeat(100) + "b", "a/"),
+        ] {
+            for count in [0, 1, 4, 16, 64, 256, 4000 / unit.len()] {
+                let text = unit.repeat(count);
+                let (matched, steps, bound) = steps(&glob, &text);
+                assert!(!matched);
+                assert!(
+                    steps <= bound,
+                    "{count} of `{unit}`: {steps} steps, past {bound}"
+                );
+            }
+        }
     }
 }
