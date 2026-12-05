@@ -118,16 +118,7 @@ impl Gpos {
         let scripts_at = usize::from(table.u16(4, "the script list's offset")?);
         let features_at = usize::from(table.u16(6, "the feature list's offset")?);
         let lookups_at = usize::from(table.u16(8, "the lookup list's offset")?);
-        let mut checker = Checker {
-            left: table.len(),
-            length: table.len(),
-            coverages: BTreeMap::new(),
-            classes: BTreeMap::new(),
-            start: table.start(),
-            pair_sets: Vec::new(),
-            positions: BTreeMap::new(),
-            kept: Vec::new(),
-        };
+        let mut checker = Checker::new(table);
         let Some(language) = language_system(table.from(scripts_at, "the script list")?)? else {
             return Ok(None);
         };
@@ -137,30 +128,8 @@ impl Gpos {
         };
 
         let lookup_list = table.from(lookups_at, "the lookup list")?;
-        let count = lookup_list.u16(0, "the number of lookups")?;
-        lookup_list.bytes(2, usize::from(count) * 2, "the lookups' offsets")?;
-        // Where each index leads, as (lookup table's start, where the index
-        // was found), both offsets into the table, sorted by start: indices
-        // that lead to one table are then together, and the table is read
-        // once.
-        let mut starts: Vec<(u32, u32)> = Vec::with_capacity(indices.len());
-        for &(index, at) in &indices {
-            if index >= count {
-                return Err(table.error(
-                    into_table(at),
-                    ErrorKind::IndexOutOfRange {
-                        what: "lookup",
-                        index,
-                        count,
-                    },
-                ));
-            }
-            let offset = lookup_list.u16(2 + usize::from(index) * 2, "a lookup's offset")?;
-            let lookup = lookup_list.from(usize::from(offset), "a lookup")?;
-            starts.push((within(table.start(), lookup.start()), at));
-        }
+        let starts = lookup_starts(table, lookup_list, &indices)?;
         drop(indices);
-        starts.sort_unstable();
         let mut lookups: Vec<Lookup> = Vec::new();
         let limit = max_subtables;
         let mut entries = 0;
@@ -185,26 +154,12 @@ impl Gpos {
                 let offset = usize::from(lookup.u16(at, "a subtable's offset")?);
                 let subtable = lookup.from(offset, "a subtable")?;
                 let subtable = if kind == EXTENSION {
-                    let format = subtable.u16(0, "the extension's format")?;
-                    if format != 1 {
-                        return Err(subtable.error(
-                            0,
-                            ErrorKind::BadFormat {
-                                what: "an extension subtable",
-                                found: format,
-                            },
-                        ));
-                    }
-                    if subtable.u16(2, "the extension's lookup type")? != PAIR_ADJUSTMENT {
-                        continue;
-                    }
-                    let offset = subtable.u32(4, "the extension's offset")?;
-                    subtable.from(
-                        usize::try_from(offset).unwrap_or(usize::MAX),
-                        "the extended subtable",
-                    )?
+                    extended(subtable)?
                 } else {
-                    subtable
+                    Some(subtable)
+                };
+                let Some(subtable) = subtable else {
+                    continue;
                 };
                 if !seen.insert(subtable.start()) {
                     continue;
@@ -279,6 +234,66 @@ fn language_system(scripts: Span<'_>) -> Result<Option<Span<'_>>, FontError> {
         }
     }
     Ok(None)
+}
+
+/// Where each of `indices` leads in `lookup_list`, as (the lookup table's
+/// start, where the index was found), both offsets into `GPOS`, which is
+/// `table`, sorted: indices that lead to one table are then together, so
+/// that [`Gpos::read`] reads the table once. Checks every index and its
+/// lookup's offset, so that `read` has checked them all before it reads any
+/// lookup table.
+fn lookup_starts(
+    table: Span<'_>,
+    lookup_list: Span<'_>,
+    indices: &[(u16, u32)],
+) -> Result<Vec<(u32, u32)>, FontError> {
+    let count = lookup_list.u16(0, "the number of lookups")?;
+    lookup_list.bytes(2, usize::from(count) * 2, "the lookups' offsets")?;
+    let mut starts = Vec::with_capacity(indices.len());
+    for &(index, at) in indices {
+        if index >= count {
+            return Err(table.error(
+                into_table(at),
+                ErrorKind::IndexOutOfRange {
+                    what: "lookup",
+                    index,
+                    count,
+                },
+            ));
+        }
+        let offset = lookup_list.u16(2 + usize::from(index) * 2, "a lookup's offset")?;
+        let lookup = lookup_list.from(usize::from(offset), "a lookup")?;
+        starts.push((within(table.start(), lookup.start()), at));
+    }
+    starts.sort_unstable();
+    Ok(starts)
+}
+
+/// The subtable that `extension`, an extension subtable, wraps, once the
+/// extension's own format is checked to be 1. `None` when it wraps a lookup
+/// type other than pair adjustment: the extension's offset is then not
+/// read.
+fn extended(extension: Span<'_>) -> Result<Option<Span<'_>>, FontError> {
+    let format = extension.u16(0, "the extension's format")?;
+    if format != 1 {
+        return Err(extension.error(
+            0,
+            ErrorKind::BadFormat {
+                what: "an extension subtable",
+                found: format,
+            },
+        ));
+    }
+    if extension.u16(2, "the extension's lookup type")? != PAIR_ADJUSTMENT {
+        return Ok(None);
+    }
+    let offset = extension.u32(4, "the extension's offset")?;
+    extension
+        .from(
+            usize::try_from(offset).unwrap_or(usize::MAX),
+            "the extended subtable",
+        )
+        .map(Some)
 }
 
 /// The offset of absolute position `at` from the start of the table that
@@ -414,6 +429,20 @@ struct Checker {
 }
 
 impl Checker {
+    /// A checker of `table`'s structures, with a budget of its length.
+    fn new(table: Span<'_>) -> Self {
+        Self {
+            left: table.len(),
+            length: table.len(),
+            coverages: BTreeMap::new(),
+            classes: BTreeMap::new(),
+            start: table.start(),
+            pair_sets: Vec::new(),
+            positions: BTreeMap::new(),
+            kept: Vec::new(),
+        }
+    }
+
     /// Counts `bytes` read at `at` in `span` against the budget.
     fn spend(&mut self, span: Span<'_>, at: usize, bytes: usize) -> Result<(), FontError> {
         match self.left.checked_sub(bytes) {
