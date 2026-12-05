@@ -13,9 +13,10 @@
 // limitations under the License.
 
 //! Unit tests for the parser: hand-made vectors for each kind of value,
-//! TOML 1.1's additions, the rules on defining tables, spans, error
-//! positions, every limit, failing without recursing, and the cost of large
-//! tables. toml-test's cases and the property tests are in `tests/toml.rs`.
+//! TOML 1.1's additions, the rules on defining tables, nested values and
+//! the stack `Parser::build` keeps for them, spans, error positions, every
+//! limit, failing without recursing, and the cost of large tables.
+//! toml-test's cases and the property tests are in `tests/toml.rs`.
 
 use std::time::{Duration, Instant};
 
@@ -1100,6 +1101,291 @@ fn keys_and_tables_are_defined_once_and_closed_ones_stay_closed() {
     }
 }
 
+// ---------------------------------------------------------- nested values
+
+/// The value `text` starts with, read as `Parser::value` reads one for a
+/// table or array `depth` deep, and where it leaves the parser.
+fn value_with(text: &str, limits: Limits, depth: usize) -> (Result<Value, CodecError>, usize) {
+    let mut parser = Parser::new(text, limits);
+    let result = parser.value(depth);
+    (result, parser.pos)
+}
+
+/// The error at byte `offset` of a value on the first line, which holds no
+/// byte-order mark and only ASCII before `offset`.
+fn at(offset: usize, kind: ErrorKind) -> CodecError {
+    CodecError::Toml {
+        offset,
+        line: 1,
+        column: offset + 1,
+        kind,
+    }
+}
+
+fn spanned(kind: ValueKind, start: usize, end: usize) -> Value {
+    Value {
+        kind,
+        span: Span::new(start, end),
+    }
+}
+
+fn int_at(value: i64, start: usize) -> Value {
+    spanned(ValueKind::Integer(value), start, start + 1)
+}
+
+fn array_at(items: Vec<Value>, start: usize, end: usize) -> Value {
+    let array = Array {
+        items,
+        of_tables: false,
+    };
+    spanned(ValueKind::Array(array), start, end)
+}
+
+fn table_of(kind: TableKind, entries: Vec<(&str, usize, Value)>) -> Table {
+    let mut table = Table::new(kind);
+    for (name, start, value) in entries {
+        let key = Key {
+            name: name.to_string(),
+            span: Span::new(start, start + name.len()),
+        };
+        table.push(key, value);
+    }
+    table
+}
+
+#[test]
+fn a_value_is_read_whole_with_its_spans_and_leaves_the_parser_after_it() {
+    let text = "[1, {a.b = [], c = {}}, [[2]]] # rest";
+    let dotted = table_of(TableKind::Dotted, vec![("b", 7, array_at(vec![], 11, 13))]);
+    let empty = Table::new(TableKind::Inline);
+    let inline = table_of(
+        TableKind::Inline,
+        vec![
+            ("a", 5, spanned(ValueKind::Table(dotted), 5, 8)),
+            ("c", 15, spanned(ValueKind::Table(empty), 19, 21)),
+        ],
+    );
+    let expected = array_at(
+        vec![
+            int_at(1, 1),
+            spanned(ValueKind::Table(inline), 4, 22),
+            array_at(vec![array_at(vec![int_at(2, 26)], 25, 28)], 24, 29),
+        ],
+        0,
+        30,
+    );
+    assert_eq!(value_with(text, DEFAULT, 0), (Ok(expected), 30));
+    // A scalar alone, and empty containers, which hold no frame.
+    assert_eq!(value_with("7,", DEFAULT, 0), (Ok(int_at(7, 0)), 1));
+    assert_eq!(
+        value_with("[ ]", DEFAULT, 0),
+        (Ok(array_at(vec![], 0, 3)), 3)
+    );
+    let empty = spanned(ValueKind::Table(Table::new(TableKind::Inline)), 0, 3);
+    assert_eq!(value_with("{ }", DEFAULT, 0), (Ok(empty), 3));
+}
+
+#[test]
+fn a_missing_value_names_what_its_container_expects() {
+    for (text, expected) in [
+        // A key/value pair's value, or an inline table entry's: a value.
+        ("?", (5, found('?', VALUE))),
+        ("]", (5, found(']', VALUE))),
+        ("{a = ?}", (10, found('?', VALUE))),
+        ("{a = 1, b = ?}", (17, found('?', VALUE))),
+        ("{a = [1], b = ?}", (19, found('?', VALUE))),
+        ("{a = {b = 1}, c = ?}", (23, found('?', VALUE))),
+        ("[{a = ?}]", (11, found('?', VALUE))),
+        ("[1, {a = ?}]", (14, found('?', VALUE))),
+        // An array's: a value or `]`.
+        ("[?]", (6, found('?', ARRAY_ITEM))),
+        ("[1, ?]", (9, found('?', ARRAY_ITEM))),
+        ("[[?]]", (7, found('?', ARRAY_ITEM))),
+        ("[[1], ?]", (11, found('?', ARRAY_ITEM))),
+        ("[{a = 1}, ?]", (15, found('?', ARRAY_ITEM))),
+        ("{a = [?]}", (11, found('?', ARRAY_ITEM))),
+        ("{a = [1, ?]}", (14, found('?', ARRAY_ITEM))),
+    ] {
+        assert_eq!(value_err(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn the_text_ending_where_a_value_should_be_names_what_its_container_expects() {
+    for (text, expected) in [
+        ("", (5, end(VALUE))),
+        ("{a =", (9, end(VALUE))),
+        ("{a = 1, b =", (16, end(VALUE))),
+        ("{a = [1], b =", (18, end(VALUE))),
+        ("[{a =", (10, end(VALUE))),
+        ("[", (6, end(ARRAY_ITEM))),
+        ("[[1],", (10, end(ARRAY_ITEM))),
+        ("[{a = 1},", (14, end(ARRAY_ITEM))),
+        ("{a = [", (11, end(ARRAY_ITEM))),
+        ("{a = [1,", (13, end(ARRAY_ITEM))),
+    ] {
+        assert_eq!(value_err(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn what_follows_an_entry_names_the_closer_of_its_own_container() {
+    for (text, expected) in [
+        ("[1}", (7, found('}', ARRAY_NEXT))),
+        ("[[1}", (8, found('}', ARRAY_NEXT))),
+        ("[[1] }", (10, found('}', ARRAY_NEXT))),
+        ("[{a = 1} }", (14, found('}', ARRAY_NEXT))),
+        ("{a = [1}", (12, found('}', ARRAY_NEXT))),
+        ("{a = 1]", (11, found(']', INLINE_NEXT))),
+        ("[{a = 1]", (12, found(']', INLINE_NEXT))),
+        ("{a = [1] ]", (14, found(']', INLINE_NEXT))),
+        ("{a = {b = 1} ]", (18, found(']', INLINE_NEXT))),
+        ("[1", (7, end(ARRAY_NEXT))),
+        ("[[1]", (9, end(ARRAY_NEXT))),
+        ("[{a = 1}", (13, end(ARRAY_NEXT))),
+        ("{a = [1]", (13, end(INLINE_NEXT))),
+        ("{a = {b = 1}", (17, end(INLINE_NEXT))),
+    ] {
+        assert_eq!(value_err(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn an_inline_tables_keys_fail_where_they_are_written() {
+    for (text, expected) in [
+        // The first key, read right after the brace.
+        ("{", (6, end(INLINE_KEY))),
+        ("{?}", (6, found('?', INLINE_KEY))),
+        ("[{?}]", (7, found('?', INLINE_KEY))),
+        ("{a}", (7, found('}', EQUALS))),
+        ("{a ?}", (8, found('?', EQUALS))),
+        ("{a. = 1}", (9, found('=', KEY_AFTER_DOT))),
+        // A key after a comma, also after a nested value closes.
+        ("{a = 1,", (12, end(INLINE_KEY))),
+        ("{a = 1, ?}", (13, found('?', INLINE_KEY))),
+        ("{a = [1], ?}", (15, found('?', INLINE_KEY))),
+        ("{a = 1, b ?}", (15, found('?', EQUALS))),
+        ("{a = 1, b. = 2}", (16, found('=', KEY_AFTER_DOT))),
+        ("{a = 1, '''b''' = 2}", (13, MultilineKey)),
+    ] {
+        assert_eq!(value_err(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn trivia_between_entries_fails_where_it_goes_wrong() {
+    for (text, expected) in [
+        // After the opening bracket or brace.
+        ("[# \u{0}\n1]", (8, ControlCharacter { found: '\0' })),
+        ("{# \u{1}\n}", (8, ControlCharacter { found: '\u{1}' })),
+        ("{\r}", (6, BareCarriageReturn)),
+        // Before and after a comma.
+        ("[1 # \u{7f}\n]", (10, ControlCharacter { found: '\u{7f}' })),
+        (
+            "[1, # \u{7f}\n2]",
+            (11, ControlCharacter { found: '\u{7f}' }),
+        ),
+        (
+            "{a = 1 # \u{7f}\n}",
+            (14, ControlCharacter { found: '\u{7f}' }),
+        ),
+        (
+            "{a = 1, # \u{7f}\nb = 2}",
+            (15, ControlCharacter { found: '\u{7f}' }),
+        ),
+        ("[1\r]", (7, BareCarriageReturn)),
+        ("[1,\r2]", (8, BareCarriageReturn)),
+        ("{a = 1\r}", (11, BareCarriageReturn)),
+        // After a nested value closes.
+        ("[[1]\r]", (9, BareCarriageReturn)),
+    ] {
+        assert_eq!(value_err(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn empty_arrays_and_inline_tables_may_hold_trivia_and_span_their_brackets() {
+    let text = "a = [ # c\n ]\nt = { # c\n }\n";
+    let root = ok(text);
+    let a = get(&root, "a");
+    assert_eq!(text_of(text, a.span), "[ # c\n ]");
+    assert_eq!(
+        a.kind,
+        ValueKind::Array(Array {
+            items: vec![],
+            of_tables: false
+        })
+    );
+    let t = get(&root, "t");
+    assert_eq!(text_of(text, t.span), "{ # c\n }");
+    assert_eq!(t.kind, ValueKind::Table(Table::new(TableKind::Inline)));
+}
+
+/// What `Parser::build` returns for `text`, read for the root, and the
+/// values each frame it left on the stack holds, outermost first.
+fn built(text: &str) -> (Result<Value, CodecError>, Vec<Vec<Value>>) {
+    let mut parser = Parser::new(text, DEFAULT);
+    let mut stack = Vec::new();
+    let result = parser.build(&mut stack, 0);
+    let held = stack.into_iter().map(Frame::into_values).collect();
+    (result, held)
+}
+
+#[test]
+fn build_leaves_each_open_containers_values_on_the_stack_when_it_fails() {
+    // One frame for each container still open, holding what it has so far;
+    // an inline table's entry is added once its value is complete.
+    assert_eq!(
+        built("[1, [2, {a = 3, b = [4, ?"),
+        (
+            Err(at(24, found('?', ARRAY_ITEM))),
+            vec![
+                vec![int_at(1, 1)],
+                vec![int_at(2, 5)],
+                vec![int_at(3, 13)],
+                vec![int_at(4, 21)],
+            ]
+        )
+    );
+    // A key after a comma that fails leaves the tables it made in its frame.
+    let b = spanned(ValueKind::Table(Table::new(TableKind::Dotted)), 8, 11);
+    assert_eq!(
+        built("{a = 1, b.c ?"),
+        (Err(at(12, found('?', EQUALS))), vec![vec![int_at(1, 5), b]])
+    );
+    // An inline table whose first key fails has no frame: it was taken
+    // apart where it failed.
+    assert_eq!(
+        built("[1, {a.b ?"),
+        (Err(at(9, found('?', EQUALS))), vec![vec![int_at(1, 1)]])
+    );
+}
+
+#[test]
+fn build_leaves_the_stack_empty_when_it_returns_a_value() {
+    assert_eq!(
+        built("[1, {a = [2]}]"),
+        (
+            Ok(array_at(
+                vec![
+                    int_at(1, 1),
+                    spanned(
+                        ValueKind::Table(table_of(
+                            TableKind::Inline,
+                            vec![("a", 5, array_at(vec![int_at(2, 10)], 9, 12))],
+                        )),
+                        4,
+                        13,
+                    ),
+                ],
+                0,
+                14,
+            )),
+            vec![]
+        )
+    );
+}
+
 // --------------------------------------------- lines, comments, encoding
 
 #[test]
@@ -1354,6 +1640,35 @@ fn errors_display_with_their_position() {
     );
 }
 
+#[test]
+fn errors_in_nested_values_display_what_was_expected() {
+    let message = |text: &str| parse(text, DEFAULT).expect_err("an error").to_string();
+    assert_eq!(
+        message("v = [1, ?]"),
+        "TOML error at line 1, column 9 (byte 8): found '?' where a value or `]` was expected"
+    );
+    assert_eq!(
+        message("v = ["),
+        "TOML error at line 1, column 6 (byte 5): the text ends where a value or `]` was expected"
+    );
+    assert_eq!(
+        message("v = [1"),
+        "TOML error at line 1, column 7 (byte 6): the text ends where `,` or `]` was expected"
+    );
+    assert_eq!(
+        message("v = {a = ?}"),
+        "TOML error at line 1, column 10 (byte 9): found '?' where a value was expected"
+    );
+    assert_eq!(
+        message("v = {a = 1 ?}"),
+        "TOML error at line 1, column 12 (byte 11): found '?' where `,` or `}` was expected"
+    );
+    assert_eq!(
+        message("v = {a = 1, ?}"),
+        "TOML error at line 1, column 13 (byte 12): found '?' where a key or `}` was expected"
+    );
+}
+
 // ----------------------------------------------------------------- limits
 
 fn depth(max_depth: usize) -> Limits {
@@ -1394,6 +1709,59 @@ fn limit_max_depth_counts_every_kind_of_nesting() {
     assert_eq!(err_with("[[a]]\n[a.b]", depth(2)), (2, 4, too_deep(2)));
     assert_eq!(err_with("[[a]]\n[[a.b]]", depth(3)), (2, 5, too_deep(3)));
     assert_eq!(err_with("[[a]]\nb = {}", depth(2)), (2, 5, too_deep(2)));
+}
+
+#[test]
+fn limit_max_depth_counts_an_inline_entrys_dotted_key_for_its_value() {
+    let too_deep = |limit| TooDeep { limit };
+    // The inline table is 1, `a` 2, the array 3.
+    ok_with("t = {a.b = []}", depth(3));
+    assert_eq!(err_with("t = {a.b = []}", depth(2)), (1, 12, too_deep(2)));
+    // The same for a key after a comma.
+    ok_with("t = {x = 1, a.b = []}", depth(3));
+    assert_eq!(
+        err_with("t = {x = 1, a.b = []}", depth(2)),
+        (1, 19, too_deep(2))
+    );
+    assert_eq!(
+        err_with("t = {x = 1, a.b = 1}", depth(1)),
+        (1, 13, too_deep(1))
+    );
+    // Each entry counts its own key's parts, not an earlier key's.
+    ok_with("t = {a.b = 1, c = []}", depth(2));
+    assert_eq!(
+        err_with("t = {a.b = 1, c = [[]]}", depth(2)),
+        (1, 20, too_deep(2))
+    );
+    // In an array: the array 1, the inline table 2, `a` 3, the array 4.
+    ok_with("v = [{a.b = []}]", depth(4));
+    assert_eq!(err_with("v = [{a.b = []}]", depth(3)), (1, 13, too_deep(3)));
+}
+
+#[test]
+fn limit_max_depth_counts_an_arrays_value_after_a_comma() {
+    let too_deep = |limit| TooDeep { limit };
+    ok_with("v = [1, [2]]", depth(2));
+    assert_eq!(err_with("v = [1, [2]]", depth(1)), (1, 9, too_deep(1)));
+}
+
+#[test]
+fn limit_max_depth_is_checked_at_the_bracket_or_brace_before_what_follows() {
+    let too_deep = |limit| TooDeep { limit };
+    // A bare carriage return after the bracket or brace is not reached.
+    assert_eq!(err_with("v = [\r", depth(0)), (1, 5, too_deep(0)));
+    assert_eq!(err_with("v = {\r", depth(0)), (1, 5, too_deep(0)));
+}
+
+#[test]
+fn limit_max_depth_counts_from_the_depth_a_value_is_read_for() {
+    let too_deep = |limit| TooDeep { limit };
+    // A value read for a table that is already at the limit.
+    assert_eq!(value_with("[]", depth(1), 1), (Err(at(0, too_deep(1))), 0));
+    assert_eq!(
+        value_with("[]", depth(1), 0),
+        (Ok(array_at(vec![], 0, 2)), 2)
+    );
 }
 
 #[test]
@@ -1523,6 +1891,33 @@ fn a_failed_parse_does_not_overflow_the_stack_however_deep() {
             Some(found('?', EQUALS)),
         ]
     );
+}
+
+#[test]
+fn a_failed_inline_key_is_taken_apart_without_recursing_wherever_it_is() {
+    // As above: a key whose deep tables are made before it fails, after a
+    // comma in an inline table (its frame holds them) and as the first key
+    // of an inline table in an array (taken apart where it fails).
+    let deep = 200_000;
+    let limits = depth(deep + 10);
+    let run = move || {
+        let parts = vec!["a"; deep].join(".");
+        [
+            format!("v = {{x = 1, {parts} ?"),
+            format!("v = [1, {{{parts} ?"),
+        ]
+        .map(|text| match parse(&text, limits) {
+            Err(CodecError::Toml { kind, .. }) => kind,
+            other => panic!("{other:?}"),
+        })
+    };
+    let kinds = std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(run)
+        .expect("a thread")
+        .join()
+        .expect("no panic");
+    assert_eq!(kinds, [found('?', EQUALS), found('?', EQUALS)]);
 }
 
 #[test]
@@ -1701,6 +2096,87 @@ fn limit_max_entries_bounds_each_table_and_array() {
     assert_eq!(err_with("a = 1", none), (1, 1, TooManyEntries { limit: 0 }));
     ok_with("# nothing", none);
     assert_eq!(DEFAULT.max_entries, 1_000_000);
+}
+
+#[test]
+fn limit_max_entries_is_checked_before_an_arrays_next_value_is_read() {
+    let limits = Limits {
+        max_entries: 2,
+        ..DEFAULT
+    };
+    let too_many = || TooManyEntries { limit: 2 };
+    // Before the value is read, so a third that is not a value is still one
+    // too many, and before a third array is checked for depth.
+    assert_eq!(err_with("v = [1, 2, ?]", limits), (1, 12, too_many()));
+    assert_eq!(
+        err_with(
+            "v = [1, 2, [3]]",
+            Limits {
+                max_depth: 1,
+                ..limits
+            }
+        ),
+        (1, 12, too_many())
+    );
+    assert_eq!(err_with("v = [[1, 2, 3]]", limits), (1, 13, too_many()));
+    // Not where the text ends instead of a third value.
+    assert_eq!(err_with("v = [1, 2,", limits), (1, 11, end(ARRAY_ITEM)));
+    assert_eq!(
+        err_with("v = [1, 2, # c\n", limits),
+        (2, 1, end(ARRAY_ITEM))
+    );
+}
+
+#[test]
+fn limit_max_entries_reads_an_inline_tables_next_key_before_checking_room() {
+    let limits = Limits {
+        max_entries: 2,
+        ..DEFAULT
+    };
+    // A third entry that does not start with a key fails as not a key, not
+    // as one entry too many.
+    assert_eq!(
+        err_with("v = {a = 1, b = 2, ?}", limits),
+        (1, 20, found('?', INLINE_KEY))
+    );
+}
+
+#[test]
+fn limit_max_entries_checks_an_inline_tables_next_key_before_its_equals() {
+    let limits = Limits {
+        max_entries: 2,
+        ..DEFAULT
+    };
+    let too_many = || TooManyEntries { limit: 2 };
+    // The third key is one too many before a missing `=` is found.
+    assert_eq!(
+        err_with("v = {a = 1, b = 2, c ?}", limits),
+        (1, 20, too_many())
+    );
+}
+
+#[test]
+fn limit_max_entries_of_zero_stops_an_arrays_first_value_unless_the_text_ends() {
+    // Through `parse`, a key needs room before its value does, so only a
+    // value read alone reaches an array with no room for a first value.
+    let none = Limits {
+        max_entries: 0,
+        ..DEFAULT
+    };
+    let too_many = || TooManyEntries { limit: 0 };
+    assert_eq!(value_with("[1]", none, 0), (Err(at(1, too_many())), 1));
+    assert_eq!(value_with("[ ?]", none, 0), (Err(at(2, too_many())), 2));
+    assert_eq!(value_with("[[]]", none, 0), (Err(at(1, too_many())), 1));
+    assert_eq!(value_with("[", none, 0), (Err(at(1, end(ARRAY_ITEM))), 1));
+    assert_eq!(value_with("[]", none, 0), (Ok(array_at(vec![], 0, 2)), 2));
+    // An inline table's first key needs room, once it is read.
+    assert_eq!(value_with("{a = 1}", none, 0), (Err(at(1, too_many())), 3));
+    assert_eq!(
+        value_with("{?}", none, 0),
+        (Err(at(1, found('?', INLINE_KEY))), 1)
+    );
+    let empty = spanned(ValueKind::Table(Table::new(TableKind::Inline)), 0, 2);
+    assert_eq!(value_with("{}", none, 0), (Ok(empty), 2));
 }
 
 #[test]
