@@ -216,6 +216,39 @@ pub fn duration(ns: u64) -> String {
     }
 }
 
+/// The rest of the row of `name`, after its name column, for a suite that
+/// ran and measured `summary`: its median, p95 and samples, then, where
+/// `compared` is the baseline of a machine like this one, the change from
+/// that baseline's median for `name` or why there is none, and the mark of
+/// a median more than [`SLOWER_PERCENT`] slower. The `bool` says whether
+/// the row has the mark.
+fn row(name: &str, summary: &Summary, compared: Option<&Baseline>) -> (String, bool) {
+    let mut line = format!(
+        "median {:>9}  p95 {:>9}  {:>4} samples",
+        duration(summary.median_ns),
+        duration(summary.p95_ns),
+        summary.samples
+    );
+    let Some(baseline) = compared else {
+        return (line, false);
+    };
+    let Some(entry) = baseline.suites.get(name) else {
+        line.push_str("  (not in the baseline)");
+        return (line, false);
+    };
+    match change_percent(entry.median_ns, summary.median_ns) {
+        Some(percent) => {
+            let _ = write!(line, "  {percent:+.1}%");
+        }
+        None => line.push_str("  (the baseline's median is 0 ns)"),
+    }
+    let slower = is_slower(entry.median_ns, summary.median_ns);
+    if slower {
+        let _ = write!(line, "  SLOWER by more than {SLOWER_PERCENT}%");
+    }
+    (line, slower)
+}
+
 /// Runs the suites `options` selects from `suites`, with `settings`, and
 /// reports to `out`, comparing with the baseline at `path` where it was
 /// recorded on a machine with this one's `facts`. With `--save`, writes the
@@ -322,28 +355,9 @@ pub fn run(
                 continue;
             }
         };
-        let mut line = format!(
-            "median {:>9}  p95 {:>9}  {:>4} samples",
-            duration(summary.median_ns),
-            duration(summary.p95_ns),
-            summary.samples
-        );
-        if let Some(compared) = compared {
-            match compared.suites.get(suite.name) {
-                Some(entry) => {
-                    match change_percent(entry.median_ns, summary.median_ns) {
-                        Some(percent) => {
-                            let _ = write!(line, "  {percent:+.1}%");
-                        }
-                        None => line.push_str("  (the baseline's median is 0 ns)"),
-                    }
-                    if is_slower(entry.median_ns, summary.median_ns) {
-                        let _ = write!(line, "  SLOWER by more than {SLOWER_PERCENT}%");
-                        slower.push(suite.name);
-                    }
-                }
-                None => line.push_str("  (not in the baseline)"),
-            }
+        let (line, marked) = row(suite.name, &summary, compared);
+        if marked {
+            slower.push(suite.name);
         }
         writeln!(out, "{line}").map_err(output)?;
         out.flush().map_err(output)?;
@@ -1296,5 +1310,119 @@ mod tests {
         );
         assert_eq!(RAN.load(Ordering::SeqCst), 0, "a suite ran");
         assert!(!path.exists(), "a run that could not report saved");
+    }
+
+    /// A summary of 3 samples whose median is `ns` and whose p95 is 2 ms,
+    /// shown as `p95   2.00 ms`: a row that compared or showed the p95 in
+    /// place of the median differs from the expected text.
+    fn measured(ns: u64) -> Summary {
+        Summary {
+            median_ns: ns,
+            p95_ns: 2_000_000,
+            samples: 3,
+            batch: 1,
+        }
+    }
+
+    /// A baseline on `laptop`, with [`facts`], that holds `fake/a` with a
+    /// median of `median_ns` and a p95 of `u64::MAX` ns, which no median
+    /// in these tests is slower than: a row that compared with the
+    /// baseline's p95 shows `-100.0%` and is never marked.
+    fn holding(median_ns: u64) -> Baseline {
+        Baseline {
+            machine: Machine {
+                name: "laptop".to_string(),
+                facts: facts(),
+            },
+            suites: [(
+                "fake/a".to_string(),
+                Entry {
+                    median_ns,
+                    p95_ns: u64::MAX,
+                    samples: 10,
+                },
+            )]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    fn expected(text: &str, marked: bool) -> (String, bool) {
+        (text.to_string(), marked)
+    }
+
+    #[test]
+    fn a_row_not_compared_is_its_numbers_alone() {
+        assert_eq!(
+            row("fake/a", &measured(1_000), None),
+            expected("median   1.00 µs  p95   2.00 ms     3 samples", false)
+        );
+    }
+
+    #[test]
+    fn a_row_not_in_the_baseline_says_so_unmarked() {
+        assert_eq!(
+            row("fake/b", &measured(1_000), Some(&holding(1_000))),
+            expected(
+                "median   1.00 µs  p95   2.00 ms     3 samples  (not in the baseline)",
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_row_exactly_ten_percent_slower_is_not_marked() {
+        assert_eq!(
+            row("fake/a", &measured(1_100), Some(&holding(1_000))),
+            expected(
+                "median   1.10 µs  p95   2.00 ms     3 samples  +10.0%",
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_row_just_over_ten_percent_slower_is_marked() {
+        assert_eq!(
+            row("fake/a", &measured(1_101), Some(&holding(1_000))),
+            expected(
+                "median   1.10 µs  p95   2.00 ms     3 samples  +10.1%  SLOWER by more than 10%",
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn a_faster_row_shows_its_change_unmarked() {
+        assert_eq!(
+            row("fake/a", &measured(950), Some(&holding(1_000))),
+            expected(
+                "median    950 ns  p95   2.00 ms     3 samples  -5.0%",
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn a_row_against_a_zero_median_says_so_and_is_marked_when_slower() {
+        assert_eq!(
+            row("fake/a", &measured(5), Some(&holding(0))),
+            expected(
+                "median      5 ns  p95   2.00 ms     3 samples  (the baseline's median is 0 ns)  \
+                 SLOWER by more than 10%",
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn a_zero_median_against_a_zero_baseline_is_not_marked() {
+        assert_eq!(
+            row("fake/a", &measured(0), Some(&holding(0))),
+            expected(
+                "median      0 ns  p95   2.00 ms     3 samples  (the baseline's median is 0 ns)",
+                false
+            )
+        );
     }
 }
