@@ -402,6 +402,7 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     use super::*;
@@ -862,5 +863,438 @@ mod tests {
             "{error:?}"
         );
         assert!(out.is_empty());
+    }
+
+    // The reports below are compared whole. A run's numbers are timings, so
+    // each test takes them from the baseline a `--save` wrote, which holds
+    // the summaries the report printed, or from the report itself; and it
+    // compares with baselines whose result no timing can change: a median
+    // of 0 ns, 1 ns, or u64::MAX ns.
+
+    /// [`facts`], as the report describes them.
+    const REFERENCE: &str =
+        "linux x86_64, 16 threads, CPU \"11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz\"";
+
+    /// The line a build with debug assertions prints under the header, as
+    /// `cargo test` builds by default; nothing in a release build.
+    fn debug_note() -> &'static str {
+        if cfg!(debug_assertions) {
+            "note: this build has debug assertions on, so its timings do not compare with a \
+             release build's; `cargo xtask bench` builds in release\n"
+        } else {
+            ""
+        }
+    }
+
+    /// The header of a run that prints `running` first and compares with
+    /// the baseline at `path`, recorded on `name` with [`facts`].
+    fn compared_header(running: &str, path: &Path, name: &str) -> String {
+        format!(
+            "{running}\ncomparing with `{}`, recorded on `{name}` ({REFERENCE})\n{}",
+            path.display(),
+            debug_note()
+        )
+    }
+
+    /// The row the report prints for `name` in a column `width` wide, with
+    /// `median` and `p95` as shown and 3 samples, then `rest`.
+    fn row_text(name: &str, width: usize, median: &str, p95: &str, rest: &str) -> String {
+        format!("{name:<width$}  median {median:>9}  p95 {p95:>9}     3 samples{rest}\n")
+    }
+
+    /// [`row_text`] of the numbers in `entry`, which the run saved.
+    fn saved_row(name: &str, width: usize, entry: Entry, rest: &str) -> String {
+        assert_eq!(entry.samples, 3, "{name} was saved with other samples");
+        row_text(
+            name,
+            width,
+            &duration(entry.median_ns),
+            &duration(entry.p95_ns),
+            rest,
+        )
+    }
+
+    /// The median and p95 that `text`'s row for `name` shows: the nine
+    /// characters after `median ` and after `p95 `, trimmed.
+    fn shown_numbers(text: &str, name: &str) -> (String, String) {
+        let row = text
+            .lines()
+            .find(|line| line.starts_with(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("no row for {name}:\n{text}"));
+        let field = |marker: &str| -> String {
+            let (_, after) = row
+                .split_once(marker)
+                .unwrap_or_else(|| panic!("no `{marker}` in {row}"));
+            let field: String = after.chars().take(9).collect();
+            field.trim_start().to_string()
+        };
+        (field("  median "), field("  p95 "))
+    }
+
+    /// Runs `args` on `suites` against the baseline at `path`, on a machine
+    /// with [`facts`]; returns the report and the baseline the run saved.
+    fn saved_report(args: &[&str], suites: &[Suite], path: &Path) -> (String, Baseline) {
+        let text = report(args, suites, path, &facts()).unwrap();
+        let saved = Baseline::read(path)
+            .unwrap()
+            .expect("the run saved the baseline");
+        (text, saved)
+    }
+
+    /// `names`, each a suite that sleeps for 20 µs an iteration.
+    fn sleepers<const N: usize>(names: [&'static str; N]) -> [Suite; N] {
+        names.map(|name| Suite { name, run: sleeps })
+    }
+
+    #[test]
+    fn a_first_save_reports_bare_rows_then_what_it_saved() {
+        let dir = TempDir::new("exact-first-save");
+        let path = dir.path().join("baseline.json");
+        let (text, saved) =
+            saved_report(&["fake/a", "--save", "--machine", "laptop"], FAKES, &path);
+        assert_eq!(
+            text,
+            format!(
+                "running 2 suites whose names contain `fake/a`\n\
+                 no baseline at `{shown}`: nothing to compare with\n\
+                 {note}{one}{two}\
+                 2 of 2 suites ran\n\
+                 saved 2 suites to `{shown}`, recorded on `laptop`; it holds 2 now\n",
+                shown = path.display(),
+                note = debug_note(),
+                one = saved_row("fake/a/one", 10, saved.suites["fake/a/one"], ""),
+                two = saved_row("fake/a/two", 10, saved.suites["fake/a/two"], ""),
+            )
+        );
+    }
+
+    #[test]
+    fn a_suite_not_in_the_baseline_is_said_to_be_so_and_not_marked() {
+        let dir = TempDir::new("exact-new");
+        let path = dir.path().join("baseline.json");
+        write_baseline(&path, "laptop", facts(), &[("fake/gone", 5)]);
+        let suites = sleepers(["fake/new"]);
+        let (text, saved) = saved_report(&["--save", "--machine", "laptop"], &suites, &path);
+        assert_eq!(
+            text,
+            format!(
+                "{header}{row}\
+                 1 of 1 suite ran; no median is more than 10% slower than the baseline's\n\
+                 saved 1 suite to `{shown}`, recorded on `laptop`; it holds 1 now\n",
+                header = compared_header("running 1 suite", &path, "laptop"),
+                row = saved_row(
+                    "fake/new",
+                    8,
+                    saved.suites["fake/new"],
+                    "  (not in the baseline)"
+                ),
+                shown = path.display(),
+            )
+        );
+    }
+
+    #[test]
+    fn a_faster_median_shows_its_change_and_is_not_marked() {
+        let dir = TempDir::new("exact-faster");
+        let path = dir.path().join("baseline.json");
+        write_baseline(&path, "laptop", facts(), &[("fake/max", u64::MAX)]);
+        let suites = sleepers(["fake/max"]);
+        let (text, saved) = saved_report(&["--save", "--machine", "laptop"], &suites, &path);
+        assert_eq!(
+            text,
+            format!(
+                "{header}{row}\
+                 1 of 1 suite ran; no median is more than 10% slower than the baseline's\n\
+                 saved 1 suite to `{shown}`, recorded on `laptop`; it holds 1 now\n",
+                header = compared_header("running 1 suite", &path, "laptop"),
+                row = saved_row("fake/max", 8, saved.suites["fake/max"], "  -100.0%"),
+                shown = path.display(),
+            )
+        );
+    }
+
+    #[test]
+    fn a_median_more_than_ten_percent_slower_shows_its_change_and_is_marked() {
+        let dir = TempDir::new("exact-slower");
+        let path = dir.path().join("baseline.json");
+        write_baseline(&path, "laptop", facts(), &[("fake/one", 1)]);
+        let suites = sleepers(["fake/one"]);
+        // The run succeeds, and saves the slower median over the baseline's.
+        let (text, saved) = saved_report(&["--save", "--machine", "laptop"], &suites, &path);
+        let entry = saved.suites["fake/one"];
+        // Against 1 ns, the change is a whole number of percent.
+        let change = format!(
+            "  +{}.0%  SLOWER by more than 10%",
+            (entry.median_ns - 1) * 100
+        );
+        assert_eq!(
+            text,
+            format!(
+                "{header}{row}\
+                 1 of 1 suite ran; 1 more than 10% slower than the baseline's: fake/one (a change \
+                 that does this says so and why, docs/04-quality.md)\n\
+                 saved 1 suite to `{shown}`, recorded on `laptop`; it holds 1 now\n",
+                header = compared_header("running 1 suite", &path, "laptop"),
+                row = saved_row("fake/one", 8, entry, &change),
+                shown = path.display(),
+            )
+        );
+    }
+
+    #[test]
+    fn marked_suites_are_listed_in_the_order_they_ran() {
+        let dir = TempDir::new("exact-order");
+        let path = dir.path().join("baseline.json");
+        write_baseline(
+            &path,
+            "laptop",
+            facts(),
+            &[("fake/zero", 0), ("fake/max", u64::MAX), ("fake/one", 1)],
+        );
+        // Not in the baseline's sorted order.
+        let suites = sleepers(["fake/zero", "fake/max", "fake/one"]);
+        let (text, saved) = saved_report(&["--save", "--machine", "laptop"], &suites, &path);
+        let one = saved.suites["fake/one"];
+        let one_change = format!(
+            "  +{}.0%  SLOWER by more than 10%",
+            (one.median_ns - 1) * 100
+        );
+        assert_eq!(
+            text,
+            format!(
+                "{header}{zero}{max}{one}\
+                 3 of 3 suites ran; 2 more than 10% slower than the baseline's: fake/zero, \
+                 fake/one (a change that does this says so and why, docs/04-quality.md)\n\
+                 saved 3 suites to `{shown}`, recorded on `laptop`; it holds 3 now\n",
+                header = compared_header("running 3 suites", &path, "laptop"),
+                zero = saved_row(
+                    "fake/zero",
+                    9,
+                    saved.suites["fake/zero"],
+                    "  (the baseline's median is 0 ns)  SLOWER by more than 10%"
+                ),
+                max = saved_row("fake/max", 9, saved.suites["fake/max"], "  -100.0%"),
+                one = saved_row("fake/one", 9, one, &one_change),
+                shown = path.display(),
+            )
+        );
+    }
+
+    #[test]
+    fn the_baseline_is_compared_by_its_facts_not_its_name() {
+        let dir = TempDir::new("exact-facts");
+        let path = dir.path().join("baseline.json");
+        write_baseline(&path, "desktop", facts(), &[("fake/max", u64::MAX)]);
+        let suites = sleepers(["fake/max"]);
+        let text = report(&[], &suites, &path, &facts()).unwrap();
+        let (median, p95) = shown_numbers(&text, "fake/max");
+        assert_eq!(
+            text,
+            format!(
+                "{header}{row}\
+                 1 of 1 suite ran; no median is more than 10% slower than the baseline's\n",
+                header = compared_header("running 1 suite", &path, "desktop"),
+                row = row_text("fake/max", 8, &median, &p95, "  -100.0%"),
+            )
+        );
+    }
+
+    #[test]
+    fn a_baseline_from_another_machine_adds_nothing_to_the_rows() {
+        let dir = TempDir::new("exact-other");
+        let path = dir.path().join("baseline.json");
+        let mut other = facts();
+        other.threads = 4;
+        // Compared, this 1 ns median would be marked.
+        write_baseline(&path, "desktop", other, &[("fake/max", 1)]);
+        let suites = sleepers(["fake/max"]);
+        let text = report(&["max"], &suites, &path, &facts()).unwrap();
+        let (median, p95) = shown_numbers(&text, "fake/max");
+        assert_eq!(
+            text,
+            format!(
+                "running 1 suite whose names contain `max`\n\
+                 the baseline was recorded on `desktop`, which is not this machine (linux \
+                 x86_64, 4 threads, CPU \"11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz\" \
+                 there, {REFERENCE} here): no changes are shown\n\
+                 {note}{row}\
+                 1 of 1 suite ran\n",
+                note = debug_note(),
+                row = row_text("fake/max", 8, &median, &p95, ""),
+            )
+        );
+    }
+
+    #[test]
+    fn the_name_column_is_as_wide_as_the_longest_selected_name() {
+        let dir = TempDir::new("exact-width");
+        let path = dir.path().join("baseline.json");
+        // `fake/a` selects the first two, the shorter first; the third,
+        // longer than both, is not selected and does not widen the column.
+        let suites = sleepers(["fake/a", "fake/abc", "fake/much/longer/name"]);
+        let text = report(&["fake/a"], &suites, &path, &facts()).unwrap();
+        let (a_median, a_p95) = shown_numbers(&text, "fake/a");
+        let (abc_median, abc_p95) = shown_numbers(&text, "fake/abc");
+        assert_eq!(
+            text,
+            format!(
+                "running 2 suites whose names contain `fake/a`\n\
+                 no baseline at `{shown}`: nothing to compare with\n\
+                 {note}{a}{abc}\
+                 2 of 2 suites ran\n",
+                shown = path.display(),
+                note = debug_note(),
+                a = row_text("fake/a", 8, &a_median, &a_p95, ""),
+                abc = row_text("fake/abc", 8, &abc_median, &abc_p95, ""),
+            )
+        );
+    }
+
+    #[test]
+    fn a_failed_suite_is_neither_compared_nor_marked() {
+        let dir = TempDir::new("exact-failed");
+        let path = dir.path().join("baseline.json");
+        // Compared, `fake/broken`'s 1 ns median would be marked.
+        write_baseline(
+            &path,
+            "laptop",
+            facts(),
+            &[("fake/broken", 1), ("fake/max", u64::MAX)],
+        );
+        let before = std::fs::read(&path).unwrap();
+        let suites = [
+            Suite {
+                name: "fake/broken",
+                run: broken,
+            },
+            Suite {
+                name: "fake/max",
+                run: sleeps,
+            },
+        ];
+        let options = parse(&["--save", "--machine", "laptop"]).unwrap();
+        let mut out = Vec::new();
+        let error = run(&options, &suites, &QUICK, &path, &facts(), &mut out).unwrap_err();
+        assert!(
+            matches!(&error, BenchError::SuitesFailed { names } if names == &["fake/broken"]),
+            "{error:?}"
+        );
+        let text = String::from_utf8(out).unwrap();
+        let (median, p95) = shown_numbers(&text, "fake/max");
+        assert_eq!(
+            text,
+            format!(
+                "{header}\
+                 fake/broken  FAILED: suite `fake/broken` failed: its check failed\n\
+                 {row}\
+                 1 of 2 suites ran; no median is more than 10% slower than the baseline's\n",
+                header = compared_header("running 2 suites", &path, "laptop"),
+                row = row_text("fake/max", 11, &median, &p95, "  -100.0%"),
+            )
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the file changed");
+    }
+
+    #[test]
+    fn each_suite_s_name_is_flushed_before_it_runs_and_its_row_after() {
+        static RAN: AtomicUsize = AtomicUsize::new(0);
+
+        fn counted(b: &mut Bencher) -> Result<(), BenchError> {
+            RAN.fetch_add(1, Ordering::SeqCst);
+            b.iter(|| std::hint::black_box(3_u64).pow(3));
+            Ok(())
+        }
+
+        /// A report that records, at each flush, its length and how many
+        /// suites had run.
+        #[derive(Default)]
+        struct Flushes {
+            text: Vec<u8>,
+            at: Vec<(usize, usize)>,
+        }
+
+        impl Write for Flushes {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.text.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                self.at.push((self.text.len(), RAN.load(Ordering::SeqCst)));
+                Ok(())
+            }
+        }
+
+        let dir = TempDir::new("exact-flush");
+        let path = dir.path().join("baseline.json");
+        let suites = ["fake/one", "fake/two"].map(|name| Suite { name, run: counted });
+        let mut out = Flushes::default();
+        run(
+            &Options::default(),
+            &suites,
+            &QUICK,
+            &path,
+            &facts(),
+            &mut out,
+        )
+        .unwrap();
+        let text = String::from_utf8(out.text).unwrap();
+        let start = |name: &str| text.find(&format!("{name}  ")).unwrap();
+        let name_end = |name: &str| start(name) + name.len() + 2;
+        let row_end = |name: &str| start(name) + text[start(name)..].find('\n').unwrap() + 1;
+        assert_eq!(
+            out.at,
+            [
+                (name_end("fake/one"), 0),
+                (row_end("fake/one"), 1),
+                (name_end("fake/two"), 1),
+                (row_end("fake/two"), 2),
+                (text.len(), 2),
+            ],
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_report_that_cannot_be_written_fails_before_any_suite_and_saves_nothing() {
+        static RAN: AtomicUsize = AtomicUsize::new(0);
+
+        fn counted(b: &mut Bencher) -> Result<(), BenchError> {
+            RAN.fetch_add(1, Ordering::SeqCst);
+            b.iter(|| std::hint::black_box(3_u64).pow(3));
+            Ok(())
+        }
+
+        /// A report whose every write and flush fails.
+        struct Closed;
+
+        impl Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("the report is closed"))
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Err(std::io::Error::other("the report is closed"))
+            }
+        }
+
+        let dir = TempDir::new("exact-closed");
+        let path = dir.path().join("baseline.json");
+        let options = parse(&["--save", "--machine", "laptop"]).unwrap();
+        let suites = [Suite {
+            name: "fake/one",
+            run: counted,
+        }];
+        let error = run(&options, &suites, &QUICK, &path, &facts(), &mut Closed).unwrap_err();
+        assert!(
+            matches!(&error, BenchError::Output(source) if source.to_string() == "the report is closed"),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "cannot write the report: the report is closed"
+        );
+        assert_eq!(RAN.load(Ordering::SeqCst), 0, "a suite ran");
+        assert!(!path.exists(), "a run that could not report saved");
     }
 }
