@@ -330,7 +330,14 @@ The matcher's unit tests check word starts, runs, the best alignment and
 the matched ranges. From M4.6 the shell's tests also check that the
 palette lists its registry's 14 commands, that `palette.open` reopens it,
 that a keymap from the shell's owner replaces the default one, and that a
-key a widget handled or a modal blocked never reaches the keymap.
+key a widget handled or a modal blocked never reaches the keymap. They
+also pin the tree `Shell::new` builds. Before any layout, they check each
+part's style, semantics, focus, tooltip and widget; its 34 nodes in the
+order it builds them; and panels hidden at the start, and shown again at
+their ratios. Laid out at 1280 × 800, they check the exact accessibility
+tree and tab order for each way the panels can show. Last, they check
+that choosing a tab in the strip, showing a tab by command and showing a
+view update the panels through the nodes the shell keeps.
 
 The keymap's tests (`tests/keymap.rs`) check the default keymap (no
 problems, and every binding naming a registered command); a keymap of two
