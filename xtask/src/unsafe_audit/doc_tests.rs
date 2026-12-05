@@ -141,6 +141,16 @@ pub(super) fn gather(lexed: &Lexed<'_>) -> Docs {
         }
     }
 
+    let mut pieces = comment_pieces(lexed);
+    pieces.extend(attribute_pieces(tokens, &attributes));
+    pieces.extend(loose_pieces(tokens, &in_attribute));
+    pieces.sort_by_key(|piece| piece.start);
+    items(pieces, tokens, &in_attribute)
+}
+
+/// The pieces of the doc comments of a lexed file, `///`, `//!`, `/** */`
+/// and `/*! */`.
+fn comment_pieces(lexed: &Lexed<'_>) -> Vec<Piece> {
     let mut pieces = Vec::new();
     for comment in &lexed.comments {
         if comment.doc == Doc::No {
@@ -170,7 +180,16 @@ pub(super) fn gather(lexed: &Lexed<'_>) -> Docs {
             }),
         });
     }
-    for attribute in &attributes {
+    pieces
+}
+
+/// The pieces of each `doc` followed by `=` or `$` inside `attributes`, as in
+/// `#[doc = ...]` and `#[cfg_attr(..., doc = ...)]`. A value [`doc_value`]
+/// cannot read, and `doc $...`, which a macro completes, become unreadable
+/// pieces at the line of their `doc`.
+fn attribute_pieces(tokens: &[Token<'_>], attributes: &[Attribute]) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    for attribute in attributes {
         for at in attribute.first..=attribute.last {
             let (Some(name), Some(next)) = (tokens.get(at), tokens.get(at + 1)) else {
                 continue;
@@ -191,9 +210,15 @@ pub(super) fn gather(lexed: &Lexed<'_>) -> Docs {
             });
         }
     }
-    // `doc = "..."` outside an attribute, as in a macro's arguments that it
-    // turns into one (`m!(doc = "...")` for `#[$m]`): read as an item of its
-    // own, when the value is a string.
+    pieces
+}
+
+/// The pieces of `doc = "..."` outside an attribute, as in a macro's
+/// arguments that it turns into one (`m!(doc = "...")` for `#[$m]`), when
+/// the value is a string that [`decode`] reads. `in_attribute` marks the
+/// tokens inside an attribute.
+fn loose_pieces(tokens: &[Token<'_>], in_attribute: &[bool]) -> Vec<Piece> {
+    let mut pieces = Vec::new();
     for (at, name) in tokens.iter().enumerate() {
         if in_attribute.get(at).copied().unwrap_or(true) || !name.is_name("doc") {
             continue;
@@ -223,8 +248,16 @@ pub(super) fn gather(lexed: &Lexed<'_>) -> Docs {
             }),
         });
     }
-    pieces.sort_by_key(|piece| piece.start);
+    pieces
+}
 
+/// Groups `pieces`, sorted by where they start, into the documentation of
+/// items. A piece joins the one before it when both are inner or both outer
+/// and only attribute tokens come between them, or when an outer piece is
+/// followed by inner ones after the tokens that open a module. A piece whose
+/// value cannot be read adds its line to [`Docs::unreadable`] instead of
+/// joining an item, and still counts as the piece before the next one.
+fn items(pieces: Vec<Piece>, tokens: &[Token<'_>], in_attribute: &[bool]) -> Docs {
     let mut docs = Docs::default();
     let mut item = Vec::new();
     let mut previous: Option<(usize, bool)> = None;
