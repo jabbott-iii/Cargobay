@@ -92,6 +92,7 @@ use cargobay_core::input::InputEvent;
 use cargobay_ui::a11y::{Role, Semantics};
 use cargobay_ui::input::{Action, ActionKind};
 use cargobay_ui::layout::{Align, Axis, Insets, Length, Style};
+use cargobay_ui::metrics::TextStyle;
 use cargobay_ui::theme::Token;
 use cargobay_ui::widgets::{
     self, CARD_TITLE, Control, Kicker, PATH, Palette, ROW_TEXT, Row, SectionTitle, Splitter,
@@ -249,107 +250,30 @@ impl Shell {
     pub fn new(tree: &mut Tree, panels: Panels) -> Result<Self, UiError> {
         let root = tree.root();
         tree.set_style(root, Style::column().fill())?;
-        tree.insert(
-            root,
-            Node::new(
-                Style::default()
-                    .width(Length::Fill(1.0))
-                    .height(Length::Fixed(TITLE_HEIGHT)),
-            )
-            .with_semantics(Semantics::new(Role::Heading, "Cargobay"))
-            .with_widget(TitleStrip::new(NO_FOLDER)),
-        )?;
+        tree.insert(root, title_strip())?;
         let middle = tree.insert(root, Node::new(Style::row().fill()))?;
-        let activity = tree.insert(
-            middle,
-            Node::new(
-                Style::column()
-                    .width(Length::Fixed(ACTIVITY_WIDTH))
-                    .height(Length::Fill(1.0)),
-            )
-            .with_semantics(Semantics::new(Role::TabList, "Views"))
-            .with_widget(Surface {
-                fill: Some(Token::Panel),
-                edges: Edges::RIGHT,
-            }),
-        )?;
         let view = View::Explorer;
-        let mut buttons = [activity; 6];
-        for (slot, button) in buttons.iter_mut().zip(View::ALL) {
-            *slot = tree.insert(activity, ActivityButton::new(button, button == view).node())?;
-            tree.set_tooltip(*slot, button.name())?;
-        }
+        let (activity, buttons) = activity_bar(tree, middle, view)?;
 
-        let side = Node::new(
-            Style::column()
-                .fill()
-                .min(Size::new(SIDE_MIN_WIDTH, 0.0))
-                .padding(Insets::all(PANEL_PADDING))
-                .gap(PANEL_GAP)
-                .clip(),
-        )
-        .with_semantics(Semantics::new(Role::Pane, view.name()))
-        // No hairline of its own: the splitter's rule divides it from the
-        // rest.
-        .with_widget(Surface {
-            fill: Some(Token::Panel),
-            edges: Edges::NONE,
-        });
         let main = Node::new(Style::column().fill().min(Size::new(MAIN_MIN_WIDTH, 0.0)));
-        let side_split = Splitter::new(Axis::Horizontal, "Side panel", SIDE_RATIO)
-            .insert(tree, middle, side, main)?;
-        let [side, _, main] = three(tree, side_split)?;
+        let [side_split, side, main] = insert_split(
+            tree,
+            middle,
+            Splitter::new(Axis::Horizontal, "Side panel", SIDE_RATIO),
+            side_panel(view),
+            main,
+        )?;
         let side_title = tree.insert(side, SectionTitle::new(view.title()).node())?;
-        let side_text = tree.insert(
-            side,
-            Node::new(Style::default()).with_widget(Label::new(
-                view.empty_text(),
-                ROW_TEXT,
-                Token::Text2,
-            )),
-        )?;
+        let side_text = tree.insert(side, label(view.empty_text(), ROW_TEXT, Token::Text2))?;
 
-        let editor = Node::new(
-            Style::column()
-                .fill()
-                .min(Size::new(0.0, EDITOR_MIN_HEIGHT))
-                .align(Align::Center, Align::Center)
-                .gap(WELCOME_GAP)
-                .clip(),
-        )
-        .with_semantics(Semantics::new(Role::Pane, "Editor"));
-        let bottom = Node::new(
-            Style::column()
-                .fill()
-                .min(Size::new(0.0, BOTTOM_MIN_HEIGHT))
-                .clip(),
-        )
-        .with_semantics(Semantics::new(Role::Pane, "Bottom panel"))
-        // As the side panel, divided from the editor area by the splitter.
-        .with_widget(Surface {
-            fill: Some(Token::Panel),
-            edges: Edges::NONE,
-        });
-        let bottom_split = Splitter::new(Axis::Vertical, "Bottom panel", EDITOR_RATIO)
-            .insert(tree, main, editor, bottom)?;
-        let [editor, _, bottom] = three(tree, bottom_split)?;
-        tree.insert(editor, Kicker::new("No folder open").node())?;
-        tree.insert(
-            editor,
-            Node::new(Style::default()).with_widget(Label::new(
-                "Cargobay",
-                CARD_TITLE,
-                Token::Text,
-            )),
+        let [bottom_split, editor, bottom] = insert_split(
+            tree,
+            main,
+            Splitter::new(Axis::Vertical, "Bottom panel", EDITOR_RATIO),
+            editor_area(),
+            bottom_panel(),
         )?;
-        tree.insert(
-            editor,
-            Node::new(Style::default()).with_widget(Label::new(
-                "Ctrl+Shift+P opens the command palette.",
-                ROW_TEXT,
-                Token::Text2,
-            )),
-        )?;
+        welcome(tree, editor)?;
         let tab = PanelTab::Problems;
         let tabs = tree.insert(
             bottom,
@@ -364,52 +288,9 @@ impl Shell {
             bottom,
             Node::new(Style::column().padding(Insets::all(PANEL_PADDING))),
         )?;
-        let bottom_text = tree.insert(
-            body,
-            Node::new(Style::default()).with_widget(Label::new(
-                tab.empty_text(),
-                ROW_TEXT,
-                Token::Text2,
-            )),
-        )?;
+        let bottom_text = tree.insert(body, label(tab.empty_text(), ROW_TEXT, Token::Text2))?;
 
-        let status = tree.insert(
-            root,
-            Node::new(
-                Style::row()
-                    .width(Length::Fill(1.0))
-                    .height(Length::Fixed(STATUS_HEIGHT))
-                    .padding(Insets::symmetric(STATUS_PADDING, 0.0))
-                    .gap(STATUS_GAP)
-                    .align(Align::Start, Align::Center)
-                    .clip(),
-            )
-            .with_semantics(Semantics::new(Role::StatusBar, "Status"))
-            .with_widget(Surface {
-                fill: Some(Token::Bar),
-                edges: Edges::TOP,
-            }),
-        )?;
-        for name in ["rust-analyzer", "git"] {
-            let item = tree.insert(
-                status,
-                Node::new(
-                    Style::row()
-                        .gap(STATUS_DOT_GAP)
-                        .align(Align::Start, Align::Center),
-                ),
-            )?;
-            tree.insert(item, StatusDot::new(name, Status::Off).node())?;
-            tree.insert(
-                item,
-                Node::new(Style::default()).with_widget(Label::new(name, PATH, Token::Text2)),
-            )?;
-        }
-        tree.insert(status, Node::new(Style::default().width(Length::Fill(1.0))))?;
-        tree.insert(
-            status,
-            Node::new(Style::default()).with_widget(Label::new(PALETTE_HINT, PATH, Token::Text2)),
-        )?;
+        let status = status_bar(tree, root)?;
 
         let registry = commands::registry();
         let keys = Engine::new(Keymap::bundled(&registry, None));
@@ -797,6 +678,171 @@ fn three(tree: &Tree, split: NodeId) -> Result<[NodeId; 3], UiError> {
         Some(&[first, divider, second]) => Ok([first, divider, second]),
         _ => Err(UiError::UnknownNode { id: split }),
     }
+}
+
+/// Inserts a split under `parent` ([`Splitter::insert`]): `first`, then
+/// `splitter`, then `second`. Returns the split and its two panes.
+fn insert_split(
+    tree: &mut Tree,
+    parent: NodeId,
+    splitter: Splitter,
+    first: Node,
+    second: Node,
+) -> Result<[NodeId; 3], UiError> {
+    let split = splitter.insert(tree, parent, first, second)?;
+    let [first, _, second] = three(tree, split)?;
+    Ok([split, first, second])
+}
+
+/// A line of `text` in `style` and `token`, at its natural size: the
+/// panels' empty lines, two of the welcome's lines, and the status bar's
+/// items.
+fn label(text: &str, style: TextStyle, token: Token) -> Node {
+    Node::new(Style::default()).with_widget(Label::new(text, style, token))
+}
+
+/// The title strip: the window's width, [`TITLE_HEIGHT`] high, a heading
+/// naming Cargobay, showing [`NO_FOLDER`].
+fn title_strip() -> Node {
+    Node::new(
+        Style::default()
+            .width(Length::Fill(1.0))
+            .height(Length::Fixed(TITLE_HEIGHT)),
+    )
+    .with_semantics(Semantics::new(Role::Heading, "Cargobay"))
+    .with_widget(TitleStrip::new(NO_FOLDER))
+}
+
+/// Inserts the activity bar under `parent`: a button for each view, in
+/// [`View::ALL`]'s order, each with a tooltip naming it, and the button of
+/// `active` active. Returns the bar and its buttons.
+fn activity_bar(
+    tree: &mut Tree,
+    parent: NodeId,
+    active: View,
+) -> Result<(NodeId, [NodeId; 6]), UiError> {
+    let bar = tree.insert(
+        parent,
+        Node::new(
+            Style::column()
+                .width(Length::Fixed(ACTIVITY_WIDTH))
+                .height(Length::Fill(1.0)),
+        )
+        .with_semantics(Semantics::new(Role::TabList, "Views"))
+        .with_widget(Surface {
+            fill: Some(Token::Panel),
+            edges: Edges::RIGHT,
+        }),
+    )?;
+    let mut buttons = [bar; 6];
+    for (slot, view) in buttons.iter_mut().zip(View::ALL) {
+        *slot = tree.insert(bar, ActivityButton::new(view, view == active).node())?;
+        tree.set_tooltip(*slot, view.name())?;
+    }
+    Ok((bar, buttons))
+}
+
+/// The side panel, named for `view`, which shows that view.
+fn side_panel(view: View) -> Node {
+    Node::new(
+        Style::column()
+            .fill()
+            .min(Size::new(SIDE_MIN_WIDTH, 0.0))
+            .padding(Insets::all(PANEL_PADDING))
+            .gap(PANEL_GAP)
+            .clip(),
+    )
+    .with_semantics(Semantics::new(Role::Pane, view.name()))
+    // No hairline of its own: the splitter's rule divides it from the
+    // rest.
+    .with_widget(Surface {
+        fill: Some(Token::Panel),
+        edges: Edges::NONE,
+    })
+}
+
+/// The editor area: it paints nothing, so the backdrop shows through, and
+/// the welcome is centered in it.
+fn editor_area() -> Node {
+    Node::new(
+        Style::column()
+            .fill()
+            .min(Size::new(0.0, EDITOR_MIN_HEIGHT))
+            .align(Align::Center, Align::Center)
+            .gap(WELCOME_GAP)
+            .clip(),
+    )
+    .with_semantics(Semantics::new(Role::Pane, "Editor"))
+}
+
+/// Inserts the welcome's three lines into the editor area at `editor`.
+fn welcome(tree: &mut Tree, editor: NodeId) -> Result<(), UiError> {
+    tree.insert(editor, Kicker::new("No folder open").node())?;
+    tree.insert(editor, label("Cargobay", CARD_TITLE, Token::Text))?;
+    tree.insert(
+        editor,
+        label(
+            "Ctrl+Shift+P opens the command palette.",
+            ROW_TEXT,
+            Token::Text2,
+        ),
+    )?;
+    Ok(())
+}
+
+/// The bottom panel, which holds its tabs and their body.
+fn bottom_panel() -> Node {
+    Node::new(
+        Style::column()
+            .fill()
+            .min(Size::new(0.0, BOTTOM_MIN_HEIGHT))
+            .clip(),
+    )
+    .with_semantics(Semantics::new(Role::Pane, "Bottom panel"))
+    // As the side panel, divided from the editor area by the splitter.
+    .with_widget(Surface {
+        fill: Some(Token::Panel),
+        edges: Edges::NONE,
+    })
+}
+
+/// Inserts the status bar as the last child of `root`: rust-analyzer's
+/// and git's status, off, then the palette's shortcut at the far end.
+/// Returns the bar.
+fn status_bar(tree: &mut Tree, root: NodeId) -> Result<NodeId, UiError> {
+    let bar = tree.insert(
+        root,
+        Node::new(
+            Style::row()
+                .width(Length::Fill(1.0))
+                .height(Length::Fixed(STATUS_HEIGHT))
+                .padding(Insets::symmetric(STATUS_PADDING, 0.0))
+                .gap(STATUS_GAP)
+                .align(Align::Start, Align::Center)
+                .clip(),
+        )
+        .with_semantics(Semantics::new(Role::StatusBar, "Status"))
+        .with_widget(Surface {
+            fill: Some(Token::Bar),
+            edges: Edges::TOP,
+        }),
+    )?;
+    for name in ["rust-analyzer", "git"] {
+        let item = tree.insert(
+            bar,
+            Node::new(
+                Style::row()
+                    .gap(STATUS_DOT_GAP)
+                    .align(Align::Start, Align::Center),
+            ),
+        )?;
+        tree.insert(item, StatusDot::new(name, Status::Off).node())?;
+        tree.insert(item, label(name, PATH, Token::Text2))?;
+    }
+    // Takes the room left, so the shortcut sits at the far end.
+    tree.insert(bar, Node::new(Style::default().width(Length::Fill(1.0))))?;
+    tree.insert(bar, label(PALETTE_HINT, PATH, Token::Text2))?;
+    Ok(bar)
 }
 
 /// Shows or hides `pane` and its split's divider. A split whose pane is
