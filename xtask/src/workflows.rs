@@ -364,51 +364,13 @@ fn check(shown: &str, name: &str, text: &str, violations: &mut Vec<String>) {
             in_on = top == Some("on");
             job_column = None;
             job = None;
-            if let Some(key) = key
-                && (key.written.starts_with(['"', '\'']) || key.written.contains('\\'))
-            {
-                at(
-                    index,
-                    format!(
-                        "`{}`: a top-level key that is quoted or holds a `\\`, which this check \
-                         cannot read",
-                        key.written
-                    ),
-                );
-            }
         } else if in_jobs && indent == *job_column.get_or_insert(indent) {
             job = key.map(|key| key.name);
         }
         started = true;
 
-        if text
-            .strip_prefix('?')
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
-        {
-            at(
-                index,
-                "an explicit key (`? `), which this check cannot read".to_string(),
-            );
-        }
-        if let Some(key) = key {
-            if key.props && READ_KEYS.contains(&key.name) {
-                at(
-                    index,
-                    format!(
-                        "a tag or anchor before `{}`, which this check cannot read",
-                        key.name
-                    ),
-                );
-            }
-            if indent > 0 && key.written.starts_with('"') && key.written.contains('\\') {
-                at(
-                    index,
-                    format!(
-                        "`{}`: a double-quoted key with an escape, which this check cannot read",
-                        key.written
-                    ),
-                );
-            }
+        for problem in key_problems(text, key, indent) {
+            at(index, problem);
         }
 
         // What YAML reads on the raw line, comment and quotes included: a
@@ -427,24 +389,8 @@ fn check(shown: &str, name: &str, text: &str, violations: &mut Vec<String>) {
         };
 
         if in_on {
-            let content = scanned.comment.map_or(raw, |at| &raw[..at]);
-            if content.contains('\\') {
-                at(
-                    index,
-                    "a `\\` in the `on:` section, where an escape could spell an event this \
-                     check cannot read"
-                        .to_string(),
-                );
-            }
-            if scanned.problem.is_none()
-                && comment_start(raw).is_some_and(|naive| Some(naive) != scanned.comment)
-            {
-                at(
-                    index,
-                    "a ` #` inside a quoted value in the `on:` section, where this check would \
-                     read it as a comment"
-                        .to_string(),
-                );
+            for problem in on_problems(raw, &scanned) {
+                at(index, problem);
             }
         }
 
@@ -490,43 +436,8 @@ fn check(shown: &str, name: &str, text: &str, violations: &mut Vec<String>) {
         let Some(key) = key.filter(|key| key.name == "uses") else {
             continue;
         };
-        let reference = unquoted(key.value);
-        if reference.is_empty() {
-            at(
-                index,
-                "`uses:` names no action on its own line, as this check reads it".to_string(),
-            );
-            continue;
-        }
-        let Some((action, pin)) = reference.split_once('@') else {
-            at(
-                index,
-                format!("`{reference}` is not `owner/repo@<commit SHA>`"),
-            );
-            continue;
-        };
-        if !workflow.actions.contains(&action) {
-            at(
-                index,
-                format!("`{action}` is not an action this workflow may use (ADR-0022)"),
-            );
-        }
-        if !is_commit_sha(pin) {
-            at(
-                index,
-                format!("`{action}@{pin}` is not pinned by a full commit SHA"),
-            );
-        } else if !tag_comment(line) {
-            at(
-                index,
-                format!("`{action}` has no comment naming its tag, such as `# v1.2.3`"),
-            );
-        }
-        if action == CHECKOUT && !keeps_no_credentials(&lines, index) {
-            at(
-                index,
-                "`actions/checkout` does not set `persist-credentials: false`".to_string(),
-            );
+        for problem in uses_problems(workflow, key.value, line, &lines, index) {
+            at(index, problem);
         }
     }
     if !defaults {
@@ -535,6 +446,116 @@ fn check(shown: &str, name: &str, text: &str, violations: &mut Vec<String>) {
              permissions"
         ));
     }
+}
+
+/// The forms of a key that this check cannot read, in this order: a
+/// top-level key that is quoted or holds a `\`, an explicit key (`? `), a
+/// tag or anchor before a key the check reads by name, and a double-quoted
+/// key with an escape below the top level. `text` is the line without its
+/// indentation, list dash and comment, `key` the key on it, if any, and
+/// `indent` the line's indentation.
+fn key_problems(text: &str, key: Option<Key<'_>>, indent: usize) -> Vec<String> {
+    let mut problems = Vec::new();
+    if let Some(key) = key
+        && indent == 0
+        && (key.written.starts_with(['"', '\'']) || key.written.contains('\\'))
+    {
+        problems.push(format!(
+            "`{}`: a top-level key that is quoted or holds a `\\`, which this check \
+             cannot read",
+            key.written
+        ));
+    }
+    if text
+        .strip_prefix('?')
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+    {
+        problems.push("an explicit key (`? `), which this check cannot read".to_string());
+    }
+    if let Some(key) = key {
+        if key.props && READ_KEYS.contains(&key.name) {
+            problems.push(format!(
+                "a tag or anchor before `{}`, which this check cannot read",
+                key.name
+            ));
+        }
+        if indent > 0 && key.written.starts_with('"') && key.written.contains('\\') {
+            problems.push(format!(
+                "`{}`: a double-quoted key with an escape, which this check cannot read",
+                key.written
+            ));
+        }
+    }
+    problems
+}
+
+/// The problems of a line in the top-level `on:` section, whose events this
+/// check reads by name: a `\` outside the comment [`scan`] found (anywhere,
+/// when it found none), and, when it found no other problem, a ` #` inside
+/// a quoted value that [`comment_start`] would read as a comment. `raw` is
+/// the line without its indentation and list dash, its comment included,
+/// and `scanned` what [`scan`] read of it.
+fn on_problems(raw: &str, scanned: &Scan) -> Vec<String> {
+    let mut problems = Vec::new();
+    let content = scanned.comment.map_or(raw, |at| &raw[..at]);
+    if content.contains('\\') {
+        problems.push(
+            "a `\\` in the `on:` section, where an escape could spell an event this \
+             check cannot read"
+                .to_string(),
+        );
+    }
+    if scanned.problem.is_none()
+        && comment_start(raw).is_some_and(|naive| Some(naive) != scanned.comment)
+    {
+        problems.push(
+            "a ` #` inside a quoted value in the `on:` section, where this check would \
+             read it as a comment"
+                .to_string(),
+        );
+    }
+    problems
+}
+
+/// The problems of a `uses:` whose value is `value`, in `workflow`. An empty
+/// reference, or one without `@`, is that one problem. Otherwise: an action
+/// the workflow may not use, a pin that is not a full commit SHA or has no
+/// comment naming its tag on `line`, and `actions/checkout` without
+/// `persist-credentials: false`, which [`keeps_no_credentials`] reads from
+/// `lines`. `line` is the line at `index` in `lines`, counted from 0.
+fn uses_problems(
+    workflow: &Workflow,
+    value: &str,
+    line: &str,
+    lines: &[&str],
+    index: usize,
+) -> Vec<String> {
+    let reference = unquoted(value);
+    if reference.is_empty() {
+        return vec!["`uses:` names no action on its own line, as this check reads it".to_string()];
+    }
+    let Some((action, pin)) = reference.split_once('@') else {
+        return vec![format!("`{reference}` is not `owner/repo@<commit SHA>`")];
+    };
+    let mut problems = Vec::new();
+    if !workflow.actions.contains(&action) {
+        problems.push(format!(
+            "`{action}` is not an action this workflow may use (ADR-0022)"
+        ));
+    }
+    if !is_commit_sha(pin) {
+        problems.push(format!(
+            "`{action}@{pin}` is not pinned by a full commit SHA"
+        ));
+    } else if !tag_comment(line) {
+        problems.push(format!(
+            "`{action}` has no comment naming its tag, such as `# v1.2.3`"
+        ));
+    }
+    if action == CHECKOUT && !keeps_no_credentials(lines, index) {
+        problems.push("`actions/checkout` does not set `persist-credentials: false`".to_string());
+    }
+    problems
 }
 
 /// The lines of `text`, counted from 1, that hold a line break other than
@@ -751,6 +772,17 @@ struct Scan {
     problem: Option<Unreadable>,
 }
 
+impl Scan {
+    /// What [`scan`] returns when it stops at `problem`: it reads no further,
+    /// so it finds no comment start, even where a comment follows.
+    fn unreadable(problem: Unreadable) -> Scan {
+        Scan {
+            comment: None,
+            problem: Some(problem),
+        }
+    }
+}
+
 /// A form of YAML that this check cannot read line by line, so it fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unreadable {
@@ -826,10 +858,7 @@ fn scan(text: &str, value: bool) -> Scan {
             match byte {
                 b'"' | b'\'' => {
                     let Some(end) = quoted_end(&bytes[i..]) else {
-                        return Scan {
-                            comment: None,
-                            problem: Some(Unreadable::Quote),
-                        };
+                        return Scan::unreadable(Unreadable::Quote);
                     };
                     i += end + 1;
                     (start, closed) = (false, true);
@@ -842,10 +871,7 @@ fn scan(text: &str, value: bool) -> Scan {
                         .take_while(|byte| matches!(byte, b' ' | b'\t'))
                         .count();
                     if bytes.get(i + 1 + gap) != Some(&b'}') {
-                        return Scan {
-                            comment: None,
-                            problem: Some(Unreadable::FlowMapping),
-                        };
+                        return Scan::unreadable(Unreadable::FlowMapping);
                     }
                     i += gap + 2;
                     (start, closed) = (false, true);
@@ -858,10 +884,7 @@ fn scan(text: &str, value: bool) -> Scan {
                     continue;
                 }
                 b'*' | b'&' if in_value || depth > 0 => {
-                    return Scan {
-                        comment: None,
-                        problem: Some(Unreadable::Alias),
-                    };
+                    return Scan::unreadable(Unreadable::Alias);
                 }
                 b'!' => {
                     // A tag: the node follows it.
@@ -884,20 +907,14 @@ fn scan(text: &str, value: bool) -> Scan {
                 || (depth > 0 && matches!(bytes.get(i + 1), Some(b',' | b']' | b'}'))) =>
             {
                 if depth > 0 {
-                    return Scan {
-                        comment: None,
-                        problem: Some(Unreadable::FlowMapping),
-                    };
+                    return Scan::unreadable(Unreadable::FlowMapping);
                 }
                 (start, in_value) = (true, true);
             }
             b',' if depth > 0 => (start, in_value) = (true, true),
             b'[' if depth > 0 => depth += 1,
             b'{' if depth > 0 => {
-                return Scan {
-                    comment: None,
-                    problem: Some(Unreadable::FlowMapping),
-                };
+                return Scan::unreadable(Unreadable::FlowMapping);
             }
             b']' if depth > 0 => depth -= 1,
             _ => {}
