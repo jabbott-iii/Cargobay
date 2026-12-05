@@ -259,30 +259,38 @@ impl Glob {
             }
             for &pc in &current.list {
                 step();
-                let to = match program.get(pc) {
-                    Some(Inst::Byte(want)) if byte == *want => pc + 1,
-                    Some(Inst::One) if byte != b'/' => pc + 1,
-                    Some(Inst::Set(index))
-                        if byte != b'/'
-                            && self
-                                .sets
-                                .get(*index as usize)
-                                .is_some_and(|set| has(set, byte)) =>
-                    {
-                        pc + 1
-                    }
-                    Some(Inst::Star) if byte != b'/' => pc,
-                    Some(Inst::AnyRun) => pc,
-                    // No match, the end, or a split, which `add` never
-                    // lists.
-                    _ => continue,
-                };
-                next.add(program, to, step);
+                if let Some(to) = self.advance(pc, byte) {
+                    next.add(program, to, step);
+                }
             }
             std::mem::swap(current, next);
             next.reset(end);
         }
         current.has(end)
+    }
+
+    /// Where the state at program position `pc` goes on `byte`: the next
+    /// position, the same one for a run, or `None` where it ends. It ends
+    /// where `byte` doesn't match, where `pc` is the end of the program,
+    /// and at a split, which [`States::add`] never lists.
+    fn advance(&self, pc: usize, byte: u8) -> Option<usize> {
+        let slash = byte == b'/';
+        match *self.program.get(pc)? {
+            Inst::Byte(want) => (byte == want).then_some(pc + 1),
+            Inst::One => (!slash).then_some(pc + 1),
+            Inst::Set(index) => {
+                let member = !slash
+                    && self
+                        .sets
+                        .get(index as usize)
+                        .is_some_and(|set| has(set, byte));
+                member.then_some(pc + 1)
+            }
+            Inst::Star => (!slash).then_some(pc),
+            Inst::AnyRun => Some(pc),
+            // `States::add` follows a split and never lists it.
+            Inst::Split(..) => None,
+        }
     }
 }
 
