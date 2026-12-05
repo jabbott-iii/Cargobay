@@ -830,6 +830,413 @@ fn an_input_that_returns_after_the_limit_is_one_hang() {
     assert!(engine::tests_support::no_hung_thread());
 }
 
+/// Stays inside the input until `release` is set: an input that hangs,
+/// until the test lets it go.
+fn hold(release: &AtomicBool) {
+    while !release.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Lets go of a thread held in [`hold`] when dropped, so that a test that
+/// fails before it lets go itself does not leave the thread stuck, which
+/// would fail later tests for a reason not theirs. Made right after
+/// [`memory::serial`]'s guard, it drops first, while the lock is held.
+struct LetGo(&'static AtomicBool);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Checks that `check` is the skip of a status file that cannot be read,
+/// its reason whole but for the OS's error.
+fn assert_unreadable(check: &Memory) {
+    let Memory::Skipped(skip) = check else {
+        panic!("{check:?}");
+    };
+    assert_eq!(skip.code, "unreadable", "{check:?}");
+    assert!(
+        skip.reason
+            .starts_with(&format!("{} cannot be read (", memory::STATUS))
+            && skip.reason.ends_with("), so memory is not checked here"),
+        "{}",
+        skip.reason
+    );
+}
+
+/// What a run says of the reserved check when it was not asked for.
+fn reserved_not_asked() -> Skip {
+    Skip {
+        code: "not-asked",
+        reason: "reserved memory is checked only when CARGOBAY_FUZZ_SECS is set, even to 0: in \
+                 the runs fuzz-smoke starts, and in the reproduce command of a saved \
+                 reserved-memory crash, each one target to a process"
+            .to_string(),
+    }
+}
+
+#[test]
+fn an_unchanged_input_that_hangs_is_named_where_it_is_and_ends_the_run() {
+    static RELEASE: AtomicBool = AtomicBool::new(false);
+    static SEEN: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+    fn held(input: &[u8]) {
+        lock(&SEEN).push(input.to_vec());
+        if input == b"hold" {
+            hold(&RELEASE);
+        }
+    }
+    let _serial = memory::serial();
+    let _let_go = LetGo(&RELEASE);
+    let scratch = Scratch::new("unchanged-hang");
+    let target = scratch.target("held", held, &[b"hold", b"after"]);
+    let config = Config {
+        hang_limit: Duration::from_millis(40),
+        ..inputs(1_000_000)
+    };
+    let outcome = target.run_with(&config).unwrap();
+    // Let the fuzzing thread go now: the test waits for it below.
+    RELEASE.store(true, Ordering::Relaxed);
+
+    assert_eq!(outcome.stopped, Stop::Hang);
+    assert_eq!(
+        outcome.findings,
+        [Finding {
+            kind: Kind::Hang,
+            site: None,
+            earlier: None,
+            message: "did not return within 0.04 s".to_string(),
+            input: Found::File {
+                path: target.corpus().join("00"),
+                len: 4,
+                number: None,
+            },
+            hits: 1,
+        }]
+    );
+    // The input that hung never returned, so nothing is counted for it.
+    assert_eq!(
+        (outcome.inputs, outcome.saved, outcome.slowest),
+        (0, 0, None)
+    );
+    assert!(!target.crashes().exists(), "a seed is not saved again");
+
+    // Let go, the thread runs no other input: not the seed after it, and
+    // no mutated one.
+    assert!(engine::tests_support::no_hung_thread());
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(*lock(&SEEN), [b"hold".to_vec()]);
+}
+
+#[test]
+fn a_run_that_hangs_on_its_first_input_reports_the_memory_read_at_the_start() {
+    static RELEASE: AtomicBool = AtomicBool::new(false);
+    fn held(input: &[u8]) {
+        if input == b"hold" {
+            hold(&RELEASE);
+        }
+    }
+    let _serial = memory::serial();
+    let _let_go = LetGo(&RELEASE);
+    // A thread an earlier test left stuck would turn the checks off.
+    assert!(engine::tests_support::no_hung_thread());
+    let readable = fs::File::open(memory::STATUS).is_ok();
+    let scratch = Scratch::new("hang-memory");
+    let target = scratch.target("held", held, &[b"hold"]);
+    let hangs = Config {
+        hang_limit: Duration::from_millis(40),
+        ..Config::default()
+    };
+
+    // No read followed the input, which never returned: the report holds
+    // the first read, made when the checks started.
+    let outcome = target.run_with(&hangs).unwrap();
+    RELEASE.store(true, Ordering::Relaxed);
+    assert_eq!(outcome.stopped, Stop::Hang);
+    if readable {
+        let Memory::Measured { baseline, .. } = outcome.memory else {
+            panic!("{outcome}");
+        };
+        assert_eq!(
+            outcome.memory,
+            Memory::Measured {
+                baseline,
+                peak: baseline,
+                cap: u64::MAX,
+                stopped: None,
+            }
+        );
+    } else {
+        assert_unreadable(&outcome.memory);
+    }
+    assert_eq!(outcome.reserved, Memory::Skipped(reserved_not_asked()));
+
+    // Asked for, the reserved check's first read is there too.
+    assert!(engine::tests_support::no_hung_thread());
+    RELEASE.store(false, Ordering::Relaxed);
+    let outcome = target
+        .run_with(&Config {
+            check_reserved: true,
+            ..hangs
+        })
+        .unwrap();
+    RELEASE.store(true, Ordering::Relaxed);
+    assert_eq!(outcome.stopped, Stop::Hang);
+    if readable {
+        let Memory::Measured { baseline, peak, .. } = outcome.reserved else {
+            panic!("{outcome}");
+        };
+        assert!(baseline <= peak, "{outcome}");
+        assert_eq!(
+            outcome.reserved,
+            Memory::Measured {
+                baseline,
+                peak,
+                cap: DEFAULT_RESERVED_CAP,
+                stopped: None,
+            }
+        );
+    } else {
+        // Asked for, the reserved check is skipped for the written one's
+        // reason.
+        assert_eq!(outcome.reserved, outcome.memory, "{outcome}");
+        assert_unreadable(&outcome.reserved);
+    }
+    assert!(engine::tests_support::no_hung_thread());
+}
+
+#[test]
+fn while_a_thread_is_stuck_later_runs_check_no_memory_and_say_why() {
+    static RELEASE: AtomicBool = AtomicBool::new(false);
+    fn held(input: &[u8]) {
+        if input == b"hold" {
+            hold(&RELEASE);
+        }
+    }
+    let _serial = memory::serial();
+    let _let_go = LetGo(&RELEASE);
+    let scratch = Scratch::new("stuck");
+    let stuck = scratch
+        .target("held", held, &[b"hold"])
+        .run_with(&Config {
+            hang_limit: Duration::from_millis(40),
+            ..Config::default()
+        })
+        .unwrap();
+    let later = scratch.target("later", accept, &[b"x"]);
+    let plain = later.run_with(&Config::default()).unwrap();
+    let asked = later
+        .run_with(&Config {
+            check_reserved: true,
+            ..Config::default()
+        })
+        .unwrap();
+    RELEASE.store(true, Ordering::Relaxed);
+
+    assert_eq!(stuck.stopped, Stop::Hang);
+    let hung_thread = Skip {
+        code: "hung-thread",
+        reason: "a thread of this process is still stuck in a target that hung, and what it \
+                 allocates would be blamed on this run"
+            .to_string(),
+    };
+    // The run itself goes on as usual.
+    assert_eq!((plain.inputs, plain.stopped), (1, Stop::Unchanged));
+    assert!(plain.is_clean(), "{plain}");
+    // The written check says why it did not run; the reserved one, not
+    // asked for, says so, as in any plain run.
+    assert_eq!(plain.memory, Memory::Skipped(hung_thread.clone()));
+    assert_eq!(plain.reserved, Memory::Skipped(reserved_not_asked()));
+    // Asked for, the reserved check did not run for the same reason.
+    assert_eq!(asked.memory, Memory::Skipped(hung_thread.clone()));
+    assert_eq!(asked.reserved, Memory::Skipped(hung_thread));
+    assert!(engine::tests_support::no_hung_thread());
+}
+
+#[test]
+fn an_input_that_returns_after_the_limit_ends_the_run_there() {
+    static SEEN: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+    /// Returns at once, which is past a limit of none: usually before the
+    /// watchdog has looked, so the thread that ran it records it.
+    fn record(input: &[u8]) {
+        lock(&SEEN).push(input.to_vec());
+    }
+    let _serial = memory::serial();
+    assert!(engine::tests_support::no_hung_thread());
+    let scratch = Scratch::new("slow-ends");
+    let target = scratch.target("slow", record, &[b"a", b"b"]);
+    let config = Config {
+        hang_limit: Duration::ZERO,
+        ..inputs(100)
+    };
+    let outcome = target.run_with(&config).unwrap();
+    // When the watchdog looked first, the thread is busy until the input
+    // returns. Either way, no input runs after it.
+    assert!(engine::tests_support::no_hung_thread());
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(*lock(&SEEN), [b"a".to_vec()]);
+
+    assert_eq!(outcome.findings.len(), 1, "{outcome}");
+    let finding = &outcome.findings[0];
+    assert_eq!(
+        (finding.kind, &finding.site, &finding.earlier, finding.hits),
+        (Kind::Hang, &None, &None, 1)
+    );
+    assert_eq!(
+        finding.input,
+        Found::File {
+            path: target.corpus().join("00"),
+            len: 1,
+            number: None,
+        }
+    );
+    // Either way, the seed is named where it is, so nothing is saved and
+    // the crash directory is not made.
+    assert_eq!(outcome.saved, 0);
+    assert!(!target.crashes().exists());
+    // Either way, the run reports its memory checks: the last read when the
+    // run ended as any other does, the first one when the watchdog ended it.
+    if fs::File::open(memory::STATUS).is_ok() {
+        assert!(
+            matches!(
+                outcome.memory,
+                Memory::Measured {
+                    cap: u64::MAX,
+                    stopped: None,
+                    ..
+                }
+            ),
+            "{outcome}"
+        );
+    } else {
+        assert_unreadable(&outcome.memory);
+    }
+    assert_eq!(outcome.reserved, Memory::Skipped(reserved_not_asked()));
+    match outcome.stopped {
+        // The thread that ran it saw it first: the input counts, and the
+        // run ends as any other does.
+        Stop::SlowInput => {
+            assert!(
+                finding.message.starts_with("returned after ")
+                    && finding.message.ends_with(", past the limit of 0 s"),
+                "{}",
+                finding.message
+            );
+            assert_eq!(outcome.inputs, 1);
+            assert_eq!(outcome.slowest.map(|slowest| slowest.len), Some(1));
+        }
+        // The watchdog saw it first: the input never returned in time to
+        // count.
+        Stop::Hang => {
+            assert_eq!(finding.message, "did not return within 0 s");
+            assert_eq!((outcome.inputs, outcome.slowest), (0, None));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_hang_whose_input_cannot_be_saved_is_an_error_naming_the_place() {
+    static RELEASE: AtomicBool = AtomicBool::new(false);
+    static BLOCK: Mutex<Option<PathBuf>> = Mutex::new(None);
+    /// On the first input that is not the seed, a mutated one, puts a file
+    /// where the crash directory will be made, then holds until let go.
+    fn block_then_hold(input: &[u8]) {
+        if input == b"x" {
+            return;
+        }
+        if let Some(path) = lock(&BLOCK).take() {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"in the way").unwrap();
+        }
+        hold(&RELEASE);
+    }
+    let _serial = memory::serial();
+    let _let_go = LetGo(&RELEASE);
+    let scratch = Scratch::new("hang-unsaved");
+    let target = scratch.target("blocked", block_then_hold, &[b"x"]);
+    *lock(&BLOCK) = Some(target.crashes());
+    let config = Config {
+        hang_limit: Duration::from_millis(200),
+        ..inputs(1_000_000)
+    };
+    let error = target.run_with(&config).unwrap_err();
+    RELEASE.store(true, Ordering::Relaxed);
+
+    assert!(
+        matches!(&error, FuzzError::NotAFile { path } if *path == target.crashes()),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "`{}` is not a regular file or directory where one should be",
+            target.crashes().display()
+        )
+    );
+    // Let go, the input is not saved after all, and what is in the way
+    // stays as it was.
+    assert!(engine::tests_support::no_hung_thread());
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(fs::read(target.crashes()).unwrap(), b"in the way");
+}
+
+#[test]
+fn a_hang_counts_only_the_inputs_that_returned_before_it() {
+    static RELEASE: AtomicBool = AtomicBool::new(false);
+    static SEEN: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+    /// Holds on the first input that is not the seed, a mutated one,
+    /// until let go.
+    fn held(input: &[u8]) {
+        lock(&SEEN).push(input.to_vec());
+        if input != b"x" {
+            hold(&RELEASE);
+        }
+    }
+    let _serial = memory::serial();
+    let _let_go = LetGo(&RELEASE);
+    let scratch = Scratch::new("hang-counts");
+    let target = scratch.target("counts", held, &[b"x"]);
+    let config = Config {
+        hang_limit: Duration::from_millis(200),
+        ..inputs(1_000_000)
+    };
+    let outcome = target.run_with(&config).unwrap();
+    RELEASE.store(true, Ordering::Relaxed);
+    // Let go, the thread runs no other input.
+    assert!(engine::tests_support::no_hung_thread());
+    thread::sleep(Duration::from_millis(100));
+
+    assert_eq!(outcome.stopped, Stop::Hang);
+    let seen = lock(&SEEN);
+    let (hung, returned) = seen.split_last().expect("the target ran");
+    // The seed, and any mutated input that came out as the seed again.
+    assert!(returned.iter().all(|input| input == b"x"), "{seen:?}");
+    let number = returned.len() as u64 - 1;
+    let name = format!("hang-{:016x}", fnv1a64(hung));
+    assert_eq!(
+        outcome.findings,
+        [Finding {
+            kind: Kind::Hang,
+            site: None,
+            earlier: None,
+            message: "did not return within 0.2 s".to_string(),
+            input: Found::File {
+                path: target.crashes().join(&name),
+                len: hung.len(),
+                number: Some(number),
+            },
+            hits: 1,
+        }]
+    );
+    assert_eq!(outcome.inputs, returned.len() as u64);
+    assert_eq!(outcome.saved, 1);
+    assert_eq!(outcome.slowest.map(|slowest| slowest.len), Some(1));
+    assert_eq!(fs::read(target.crashes().join(&name)).unwrap(), *hung);
+    assert_eq!(files_in(&target.crashes()), [name]);
+}
+
 #[test]
 fn a_slow_input_within_the_limit_is_not_a_hang() {
     fn slow(_: &[u8]) {
