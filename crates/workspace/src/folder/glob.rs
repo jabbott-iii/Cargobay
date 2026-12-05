@@ -384,6 +384,9 @@ fn in_class(name: &[u8], byte: u8) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
+    use cargobay_core::Pcg32;
+    use cargobay_core::testing::check_sized;
+
     use super::*;
 
     fn matches(glob: &str, text: &str) -> bool {
@@ -549,5 +552,213 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn one_byte_steps_on_a_byte_and_stops_at_a_slash() {
+        // `?` is `One`. The start takes 0 off the stack; `a` steps 0 and
+        // takes the end, 1, off. `/` steps 0 and goes nowhere.
+        assert_eq!(steps("?", "a"), (true, 3, 16));
+        assert_eq!(steps("?", "/"), (false, 2, 16));
+    }
+
+    #[test]
+    fn a_set_steps_as_one_byte_does() {
+        // `[ab]` is `Set(0)`, counted as `?` is: a member goes on to the
+        // end, and a byte that is not one, or `/`, goes nowhere.
+        assert_eq!(steps("[ab]", "b"), (true, 3, 16));
+        assert_eq!(steps("[ab]", "c"), (false, 2, 16));
+        assert_eq!(steps("[!a]", "/"), (false, 2, 16));
+    }
+
+    #[test]
+    fn a_set_index_past_the_sets_matches_no_byte() {
+        // `compile` never makes one; `run` reads it as a set without
+        // members instead of panicking.
+        let glob = Glob {
+            program: vec![Inst::Set(1)],
+            literal: None,
+            sets: vec![[u64::MAX; 4]],
+        };
+        let mut steps = 0;
+        let matched = glob.run(b"a", &mut Scratch::default(), &mut || steps += 1);
+        assert_eq!((matched, steps), (false, 2));
+    }
+
+    #[test]
+    fn a_star_stops_at_a_slash_where_a_double_star_crosses_it() {
+        // `*` is `Star`, `**` is `AnyRun`. The start takes 0 and the end,
+        // 1, off the stack. On `/` both step 0 and then 1; only `AnyRun`
+        // stays, taking 0 and 1 off again.
+        assert_eq!(steps("*", "/"), (false, 4, 16));
+        assert_eq!(steps("**", "/"), (true, 6, 16));
+    }
+
+    #[test]
+    fn a_double_star_slash_steps_through_each_folder() {
+        // `Split(1, 3) AnyRun Byte(/) Byte(x)`. The start takes 0 to 3
+        // off: 4 steps. `a` steps 1, 2 and 3, and only `AnyRun` stays (1
+        // and 2 off): 5. `/` steps 1 (1 and 2 off) and 2, which goes on
+        // to 3 (3 off): 5. `x` steps 1 (1 and 2 off), 2, and 3, which
+        // reaches the end (4 off): 6. That is 4 + 5 + 5 + 6 = 20.
+        assert_eq!(steps("**/x", "a/x"), (true, 20, 80));
+    }
+
+    #[test]
+    fn a_position_reached_twice_in_one_set_is_a_step_each_time() {
+        // `*?*` is `Star One Star`. The start takes 0 and 1 off; `x` steps
+        // 0 (0 and 1 off) and 1 (2 and the end, 3, off). `y` steps 0 (0
+        // and 1 off), 1 (2 and 3 off), 2, whose `Star` takes 2 off again,
+        // already in the set, and 3.
+        assert_eq!(steps("*?*", "xy"), (true, 17, 48));
+    }
+
+    #[test]
+    fn an_empty_text_takes_only_the_first_set() {
+        assert_eq!(steps("*", ""), (true, 2, 8));
+        assert_eq!(steps("?", ""), (false, 1, 8));
+        assert_eq!(steps("**/x", ""), (false, 4, 20));
+    }
+
+    #[test]
+    fn a_text_that_leaves_no_state_takes_no_more_steps() {
+        // `x*` dies on `a`, after one step for the start and one for 0.
+        assert_eq!(steps("x*", "abc"), (false, 2, 48));
+        // `a*` takes 8 steps over `ab`, as above, then steps 1 and the end
+        // on `/`, where both die; the bytes after it take none.
+        assert_eq!(steps("a*", "ab/"), (false, 10, 48));
+        assert_eq!(steps("a*", "ab/cdef"), (false, 10, 96));
+    }
+
+    #[test]
+    fn a_literal_that_differs_takes_no_steps() {
+        assert_eq!(steps("abc", "abd"), (false, 0, 16));
+        assert_eq!(steps("abc", "ab"), (false, 0, 12));
+    }
+
+    /// Where each buffer of `scratch`'s two sets is and how much room it
+    /// has, in an order that does not depend on which set is which: a
+    /// match swaps them once a byte.
+    fn buffers(scratch: &Scratch) -> [[(usize, usize); 4]; 2] {
+        let of = |states: &States| {
+            [
+                (states.list.as_ptr().addr(), states.list.capacity()),
+                (states.member.as_ptr().addr(), states.member.capacity()),
+                (states.marked.as_ptr().addr(), states.marked.capacity()),
+                (states.stack.as_ptr().addr(), states.stack.capacity()),
+            ]
+        };
+        let mut both = [of(&scratch.current), of(&scratch.next)];
+        both.sort_unstable();
+        both
+    }
+
+    #[test]
+    fn a_warm_scratch_keeps_its_buffers_and_its_step_count() {
+        let glob = Glob::compile(b"**/x").unwrap();
+        let run = |scratch: &mut Scratch| {
+            let mut steps = 0;
+            let matched = glob.run(b"a/x", scratch, &mut || steps += 1);
+            (matched, steps)
+        };
+        assert_eq!(run(&mut Scratch::default()), (true, 20));
+        // Warm a scratch with longer programs and texts than that match,
+        // so that every buffer has more room than the match needs. A match
+        // that let any buffer go and allocated anew, even into the same
+        // block, would show as a smaller capacity. Each warming text has an
+        // odd length, so each of the two sets holds the states after an
+        // even number of bytes in one match and after an odd number in the
+        // next: after two matches, both have room for either.
+        let mut scratch = Scratch::default();
+        // 100 instructions over 61 bytes grow the lists, members and marks.
+        let long = Glob::compile("**/a/".repeat(20).as_bytes()).unwrap();
+        let long_text = "a/".repeat(30) + "b";
+        assert_eq!(long.program.len(), 100);
+        assert!(!long.matches(long_text.as_bytes(), &mut scratch));
+        assert!(!long.matches(long_text.as_bytes(), &mut scratch));
+        // No compiled glob stacks more than two positions, which fit in the
+        // room a first push makes, so a chain of 20 splits, each to the
+        // next, grows the stacks: it stacks 21.
+        let splits = Glob {
+            program: (1..=20).map(|to| Inst::Split(to, to)).collect(),
+            literal: None,
+            sets: Vec::new(),
+        };
+        assert!(!splits.matches(b"a", &mut scratch));
+        assert!(!splits.matches(b"a", &mut scratch));
+        let warm = buffers(&scratch);
+        // As many steps as in a fresh scratch, and no buffer replaced.
+        assert_eq!(run(&mut scratch), (true, 20));
+        assert_eq!(buffers(&scratch), warm);
+        assert_eq!(run(&mut scratch), (true, 20));
+        assert_eq!(buffers(&scratch), warm);
+    }
+
+    /// A glob of up to `size / 10` pieces, each a byte or a wildcard, so
+    /// that every instruction is made, and a text of up to `size / 6`
+    /// bytes, from those the pieces name.
+    fn generated(rng: &mut Pcg32, size: u32) -> (String, String) {
+        const PIECES: &[&str] = &[
+            "a",
+            "b",
+            "/",
+            "-",
+            ":",
+            "!",
+            "[",
+            "]",
+            "\\",
+            "*",
+            "**",
+            "**/",
+            "?",
+            "[ab]",
+            "[!a]",
+            "[a-b]",
+            "[[:alpha:]]",
+        ];
+        let pieces = rng.range(0..size / 10 + 1);
+        let glob = (0..pieces)
+            .map(|_| *rng.choose(PIECES).unwrap())
+            .collect::<String>();
+        let bytes = rng.range(0..size / 6 + 1);
+        let text = (0..bytes)
+            .map(|_| char::from(*rng.choose(b"ab/-:").unwrap()))
+            .collect::<String>();
+        (glob, text)
+    }
+
+    #[test]
+    fn generated_globs_step_within_the_bound_and_alike_in_a_used_scratch() {
+        check_sized(
+            "a glob's steps keep the bound, and a used scratch changes none",
+            2000,
+            |rng, size| (generated(rng, size), generated(rng, size)),
+            |((used_glob, used_text), (glob, text))| {
+                let Some(compiled) = Glob::compile(glob.as_bytes()) else {
+                    return Ok(());
+                };
+                let mut steps = 0;
+                let matched =
+                    compiled.run(text.as_bytes(), &mut Scratch::default(), &mut || steps += 1);
+                let bound = 4 * (compiled.program.len() + 1) * (text.len() + 1);
+                if steps > bound {
+                    return Err(format!("{steps} steps, past {bound}"));
+                }
+                // A scratch that another match left its states in.
+                let mut scratch = Scratch::default();
+                if let Some(used) = Glob::compile(used_glob.as_bytes()) {
+                    used.matches(used_text.as_bytes(), &mut scratch);
+                }
+                let mut again = 0;
+                let rematched = compiled.run(text.as_bytes(), &mut scratch, &mut || again += 1);
+                if (rematched, again) != (matched, steps) {
+                    return Err(format!(
+                        "fresh: {matched} in {steps} steps; used: {rematched} in {again}"
+                    ));
+                }
+                Ok(())
+            },
+        );
     }
 }
