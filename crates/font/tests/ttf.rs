@@ -1963,6 +1963,44 @@ fn gpos_without_a_kern_feature_leaves_kerning_to_the_kern_table() {
     assert_eq!(font.kerning(GlyphId(1), GlyphId(2)), -50);
 }
 
+#[test]
+fn gpos_without_a_language_system_is_read_no_further() {
+    // No script, and feature and lookup lists past the table's end: `GPOS`
+    // is not refused, and leaves the kerning to the `kern` table.
+    let mut table = Vec::new();
+    for value in [1, 0, 10, 0xffff, 0xffff, 0] {
+        common::push16(&mut table, value);
+    }
+    let font = parse(
+        &common::Font::basic()
+            .with(b"GPOS", table)
+            .with(b"kern", kern(&[(0x0001, &[(1, 2, -7)])]))
+            .build(),
+    );
+    assert_eq!(font.kerning(GlyphId(1), GlyphId(2)), -7);
+}
+
+#[test]
+fn a_kern_feature_of_no_lookups_still_overrides_the_kern_table() {
+    // The language system names a `kern` feature, which names no lookup:
+    // `GPOS` gives the kerning, 0 for every pair.
+    let empty = gpos(&[script(b"DFLT", &[0])], &[(*b"kern", &[])], &[]);
+    let kern_table = kern(&[(0x0001, &[(1, 2, -7)])]);
+    let font = parse(
+        &common::Font::basic()
+            .with(b"kern", kern_table.clone())
+            .build(),
+    );
+    assert_eq!(font.kerning(GlyphId(1), GlyphId(2)), -7);
+    let font = parse(
+        &common::Font::basic()
+            .with(b"GPOS", empty)
+            .with(b"kern", kern_table)
+            .build(),
+    );
+    assert_eq!(font.kerning(GlyphId(1), GlyphId(2)), 0);
+}
+
 /// Builds a font with `table` as its `GPOS` and expects `kind` at `at`
 /// into the table.
 #[track_caller]
