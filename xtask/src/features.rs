@@ -188,65 +188,7 @@ fn check(roadmap: &str, features: &str) -> Report {
                 feature.name
             ));
         }
-        let mut own = BTreeSet::new();
-        for id in &feature.tasks {
-            if !own.insert(id.as_str()) {
-                report.violations.push(format!(
-                    "{FEATURES}: `{}` names {} twice",
-                    feature.name,
-                    quoted(id)
-                ));
-            }
-            if !tasks.iter().any(|task| task.id == *id) {
-                report.violations.push(format!(
-                    "{FEATURES}: `{}` needs {}, which is not a task in {ROADMAP}",
-                    feature.name,
-                    quoted(id)
-                ));
-            }
-            covered.insert(id.as_str());
-        }
-        let mut listed = BTreeSet::new();
-        for id in &feature.ticked {
-            if !listed.insert(id.as_str()) {
-                report.violations.push(format!(
-                    "{FEATURES}: `{}` lists {} as ticked twice",
-                    feature.name,
-                    quoted(id)
-                ));
-            }
-            if !feature.tasks.contains(id) {
-                report.violations.push(format!(
-                    "{FEATURES}: `{}` lists {} as ticked, but not among its tasks",
-                    feature.name,
-                    quoted(id)
-                ));
-            }
-        }
-        let ticked: BTreeSet<&str> = feature
-            .tasks
-            .iter()
-            .filter(|id| tasks.iter().any(|task| task.id == **id && task.done))
-            .map(String::as_str)
-            .collect();
-        let written: BTreeSet<&str> = feature.ticked.iter().map(String::as_str).collect();
-        if ticked != written && written.is_subset(&own) {
-            let list = |ids: &BTreeSet<&str>| match ids.len() {
-                0 => "none".to_string(),
-                _ => ids
-                    .iter()
-                    .map(|id| quoted(id))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            };
-            report.violations.push(format!(
-                "{FEATURES}: `{}`'s summary was written with {} ticked, but the roadmap \
-                 ticks {}: rewrite it for what is built now, then set `ticked`",
-                feature.name,
-                list(&written),
-                list(&ticked)
-            ));
-        }
+        check_feature(feature, tasks, &mut covered, &mut report.violations);
     }
     let mut seen = BTreeSet::new();
     for task in tasks {
@@ -288,6 +230,78 @@ fn check(roadmap: &str, features: &str) -> Report {
         ));
     }
     report
+}
+
+/// Checks one feature: an ID named twice in its `tasks` or in its `ticked`
+/// list, a task that is not among the roadmap's `tasks`, a ticked ID that is
+/// not among its own tasks, and, when every ticked ID is its own, a `ticked`
+/// list other than the tasks the roadmap ticks. Adds each problem to
+/// `violations`, and every ID in its `tasks` to `covered`.
+fn check_feature<'a>(
+    feature: &'a Feature,
+    tasks: &[Task],
+    covered: &mut BTreeSet<&'a str>,
+    violations: &mut Vec<String>,
+) {
+    let mut own = BTreeSet::new();
+    for id in &feature.tasks {
+        if !own.insert(id.as_str()) {
+            violations.push(format!(
+                "{FEATURES}: `{}` names {} twice",
+                feature.name,
+                quoted(id)
+            ));
+        }
+        if !tasks.iter().any(|task| task.id == *id) {
+            violations.push(format!(
+                "{FEATURES}: `{}` needs {}, which is not a task in {ROADMAP}",
+                feature.name,
+                quoted(id)
+            ));
+        }
+        covered.insert(id.as_str());
+    }
+    let mut listed = BTreeSet::new();
+    for id in &feature.ticked {
+        if !listed.insert(id.as_str()) {
+            violations.push(format!(
+                "{FEATURES}: `{}` lists {} as ticked twice",
+                feature.name,
+                quoted(id)
+            ));
+        }
+        if !feature.tasks.contains(id) {
+            violations.push(format!(
+                "{FEATURES}: `{}` lists {} as ticked, but not among its tasks",
+                feature.name,
+                quoted(id)
+            ));
+        }
+    }
+    let ticked: BTreeSet<&str> = feature
+        .tasks
+        .iter()
+        .filter(|id| tasks.iter().any(|task| task.id == **id && task.done))
+        .map(String::as_str)
+        .collect();
+    let written: BTreeSet<&str> = feature.ticked.iter().map(String::as_str).collect();
+    if ticked != written && written.is_subset(&own) {
+        let list = |ids: &BTreeSet<&str>| match ids.len() {
+            0 => "none".to_string(),
+            _ => ids
+                .iter()
+                .map(|id| quoted(id))
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        violations.push(format!(
+            "{FEATURES}: `{}`'s summary was written with {} ticked, but the roadmap \
+             ticks {}: rewrite it for what is built now, then set `ticked`",
+            feature.name,
+            list(&written),
+            list(&ticked)
+        ));
+    }
 }
 
 /// `text` from one of the files, as a violation quotes it: on one line,
