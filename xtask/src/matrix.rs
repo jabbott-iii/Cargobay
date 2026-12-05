@@ -55,6 +55,7 @@
 //! outer pipes, which renders, cannot sit beside the one the parser reads.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use crate::error::Error;
 
@@ -152,86 +153,9 @@ pub(crate) fn parse(text: &str) -> Result<Matrix, Error> {
         line,
         detail,
     };
-    let classified = classify(&lines);
-    if let Some(index) = classified
-        .iter()
-        .position(|(kind, text)| *kind == Kind::Html || has_raw_html(text))
-    {
-        return Err(error(
-            index + 1,
-            "raw HTML, which a browser may hide along with what follows it: outside code, the \
-             document that holds the matrix may have no HTML but comments"
-                .to_string(),
-        ));
-    }
-    let kinds: Vec<Kind> = classified.into_iter().map(|(kind, _)| kind).collect();
-    let seen = |index: usize| kinds.get(index) == Some(&Kind::Shown);
-    // `index` counts from 0, lines from 1.
-    let table_line =
-        |index: usize| seen(index) && lines.get(index).is_some_and(|l| l.starts_with('|'));
-
-    let headers: Vec<usize> = (0..lines.len())
-        .filter(|&index| lines.get(index).is_some_and(|line| is_header_row(line)))
-        .collect();
-    if let Some(&second) = headers.get(1) {
-        return Err(error(
-            second + 1,
-            format!(
-                "a second `| {} | {} |` header row (the first is on line {}): the document must \
-                 have one dependency matrix",
-                HEADER[0],
-                HEADER[1],
-                headers[0] + 1
-            ),
-        ));
-    }
-
-    let headings: Vec<usize> = (0..lines.len())
-        .filter(|&index| seen(index) && lines.get(index).is_some_and(|l| l.trim_end() == HEADING))
-        .collect();
-    let heading = *headings
-        .first()
-        .ok_or_else(|| error(0, format!("no `{HEADING}` heading")))?;
-    if let Some(&second) = headings.get(1) {
-        return Err(error(second + 1, format!("a second `{HEADING}` heading")));
-    }
-    // The section ends at the next heading of the same or a higher level.
-    let section_end = (heading + 1..lines.len())
-        .find(|&index| {
-            seen(index)
-                && lines
-                    .get(index)
-                    .is_some_and(|line| line.starts_with("# ") || line.starts_with("## "))
-        })
-        .unwrap_or(lines.len());
-    let table_start = (heading + 1..section_end)
-        .find(|&index| table_line(index))
-        // `heading` counts from 0, lines from 1: this is the heading's line.
-        .ok_or_else(|| error(heading + 1, format!("no table under `{HEADING}`")))?;
-    let table_end = (table_start..section_end)
-        .find(|&index| !table_line(index))
-        .unwrap_or(section_end);
-    if let Some(other) = (table_end..section_end).find(|&index| table_line(index)) {
-        return Err(error(
-            other + 1,
-            format!("a second table under `{HEADING}`: the matrix must be the only one"),
-        ));
-    }
-    if let Some(index) = (heading + 1..section_end).find(|&index| {
-        seen(index)
-            && !(table_start..table_end).contains(&index)
-            && lines.get(index).is_some_and(|line| line.contains('|'))
-    }) {
-        return Err(error(
-            index + 1,
-            format!(
-                "a `|` outside the matrix table under `{HEADING}`: a table written without outer \
-                 pipes would show there but not be read"
-            ),
-        ));
-    }
-
-    let table = lines.get(table_start..table_end).unwrap_or(&[]);
+    let found = find_table(&lines).map_err(|(line, detail)| error(line, detail))?;
+    let table_start = found.start;
+    let table = lines.get(found).unwrap_or(&[]);
     let mut rows_text = table.iter().enumerate().map(|(offset, line)| {
         let number = table_start + offset + 1;
         (number, cells(line))
@@ -285,6 +209,95 @@ pub(crate) fn parse(text: &str) -> Result<Matrix, Error> {
         return Err(error(table_start + 1, "the matrix has no rows".to_string()));
     }
     resolve(&raw).map_err(|(line, detail)| error(line, detail))
+}
+
+/// Finds the matrix table in `lines`: the only table under the only
+/// [`HEADING`], in a document with no raw HTML outside code but comments,
+/// no second header row, and no `|` elsewhere on the lines a reader sees in
+/// its section. Returns the indexes of its lines, counted from 0, or the
+/// line of the problem, counted from 1 (0 for the document as a whole), and
+/// what it is.
+fn find_table(lines: &[&str]) -> Result<Range<usize>, (usize, String)> {
+    let classified = classify(lines);
+    if let Some(index) = classified
+        .iter()
+        .position(|(kind, text)| *kind == Kind::Html || has_raw_html(text))
+    {
+        return Err((
+            index + 1,
+            "raw HTML, which a browser may hide along with what follows it: outside code, the \
+             document that holds the matrix may have no HTML but comments"
+                .to_string(),
+        ));
+    }
+    let kinds: Vec<Kind> = classified.into_iter().map(|(kind, _)| kind).collect();
+    let seen = |index: usize| kinds.get(index) == Some(&Kind::Shown);
+    // `index` counts from 0, lines from 1.
+    let table_line =
+        |index: usize| seen(index) && lines.get(index).is_some_and(|l| l.starts_with('|'));
+
+    let headers: Vec<usize> = (0..lines.len())
+        .filter(|&index| lines.get(index).is_some_and(|line| is_header_row(line)))
+        .collect();
+    if let Some(&second) = headers.get(1) {
+        return Err((
+            second + 1,
+            format!(
+                "a second `| {} | {} |` header row (the first is on line {}): the document must \
+                 have one dependency matrix",
+                HEADER[0],
+                HEADER[1],
+                headers[0] + 1
+            ),
+        ));
+    }
+
+    let headings: Vec<usize> = (0..lines.len())
+        .filter(|&index| seen(index) && lines.get(index).is_some_and(|l| l.trim_end() == HEADING))
+        .collect();
+    let heading = *headings
+        .first()
+        .ok_or_else(|| (0, format!("no `{HEADING}` heading")))?;
+    if let Some(&second) = headings.get(1) {
+        return Err((second + 1, format!("a second `{HEADING}` heading")));
+    }
+    // The section ends at the next heading of the same or a higher level.
+    let section_end = (heading + 1..lines.len())
+        .find(|&index| {
+            seen(index)
+                && lines
+                    .get(index)
+                    .is_some_and(|line| line.starts_with("# ") || line.starts_with("## "))
+        })
+        .unwrap_or(lines.len());
+    let table_start = (heading + 1..section_end)
+        .find(|&index| table_line(index))
+        // `heading` counts from 0, lines from 1: this is the heading's line.
+        .ok_or_else(|| (heading + 1, format!("no table under `{HEADING}`")))?;
+    let table_end = (table_start..section_end)
+        .find(|&index| !table_line(index))
+        .unwrap_or(section_end);
+    if let Some(other) = (table_end..section_end).find(|&index| table_line(index)) {
+        return Err((
+            other + 1,
+            format!("a second table under `{HEADING}`: the matrix must be the only one"),
+        ));
+    }
+    if let Some(index) = (heading + 1..section_end).find(|&index| {
+        seen(index)
+            && !(table_start..table_end).contains(&index)
+            && lines.get(index).is_some_and(|line| line.contains('|'))
+    }) {
+        return Err((
+            index + 1,
+            format!(
+                "a `|` outside the matrix table under `{HEADING}`: a table written without outer \
+                 pipes would show there but not be read"
+            ),
+        ));
+    }
+
+    Ok(table_start..table_end)
 }
 
 /// What a line of the document is to a reader of the rendered document.
