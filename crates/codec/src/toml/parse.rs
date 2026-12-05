@@ -294,6 +294,33 @@ impl Frame {
             Self::Inline { table, .. } => values_of(table),
         }
     }
+
+    /// Takes the container's value out of the frame, which is left empty to
+    /// be popped: its entries, in an allocation of exactly their size, and
+    /// the span from its opening bracket or brace to `end`, just after the
+    /// closing one.
+    fn take_value(&mut self, end: usize) -> Value {
+        match self {
+            Self::Array { items, start, .. } => {
+                let array = Array {
+                    items: exact(std::mem::take(items)),
+                    of_tables: false,
+                };
+                Value {
+                    kind: ValueKind::Array(array),
+                    span: Span::new(*start, end),
+                }
+            }
+            Self::Inline { table, start, .. } => {
+                let mut table = std::mem::replace(table, Table::new(TableKind::Inline));
+                table.shrink();
+                Value {
+                    kind: ValueKind::Table(table),
+                    span: Span::new(*start, end),
+                }
+            }
+        }
+    }
 }
 
 /// What follows an entry of an array or inline table.
@@ -831,154 +858,174 @@ impl<'a> Parser<'a> {
     }
 
     /// The loop behind [`Parser::value`]. It alternates between two steps.
-    /// The first reads the start of a value: a scalar, which is then
-    /// complete, or the opening of a non-empty array or inline table, which
-    /// is pushed onto `stack` (with the key of its first entry, for an
-    /// inline table). The second adds a complete value to the container on
-    /// top of the stack and reads what follows it: a comma and the next
-    /// entry's start (back to the first step), or the closing bracket or
-    /// brace, which completes that container in turn.
+    /// The first, [`Parser::start_value`], reads the start of a value: a
+    /// scalar or an empty array or inline table, which is then complete, or
+    /// the opening of a non-empty one, which is pushed onto `stack` (with
+    /// the key of its first entry, for an inline table). The second,
+    /// [`Parser::add_entry`], adds a complete value to the container on top
+    /// of the stack and reads what follows it: a comma and the next entry's
+    /// start (back to the first step), or the closing bracket or brace,
+    /// which completes that container in turn.
     ///
-    /// Every value it has built is in `stack` whenever it returns an error,
-    /// and `stack` is empty when it returns a value.
+    /// Every value it has built is in `stack`, or already taken apart,
+    /// whenever it returns an error, and `stack` is empty when it returns a
+    /// value.
+    fn build(&mut self, stack: &mut Vec<Frame>, depth: usize) -> Result<Value, CodecError> {
+        loop {
+            let Some(mut value) = self.start_value(stack, depth)? else {
+                continue;
+            };
+            // `value` is complete: add it to the container it is in.
+            loop {
+                let Some(frame) = stack.last_mut() else {
+                    return Ok(value);
+                };
+                match self.add_entry(frame, value)? {
+                    After::Entry => break,
+                    After::Close => {
+                        value = frame.take_value(self.pos);
+                        stack.pop();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reads the start of a value in the container on top of `stack` or,
+    /// when the stack is empty, in a table or array `depth` deep. Returns a
+    /// scalar, or an empty array or inline table, which is complete; or
+    /// pushes the frame of a non-empty one and returns `None`.
+    fn start_value(
+        &mut self,
+        stack: &mut Vec<Frame>,
+        depth: usize,
+    ) -> Result<Option<Value>, CodecError> {
+        // How deep the table or array the value goes in is, and what to
+        // name in the error if no value starts here.
+        let (outer, expected) = match stack.last() {
+            None => (depth, VALUE),
+            Some(Frame::Array { depth, .. }) => (*depth, ARRAY_ITEM),
+            Some(Frame::Inline { depth, key, .. }) => (depth + key.prefix.len(), VALUE),
+        };
+        match self.peek() {
+            Some(b'[') => self.open_array(stack, outer + 1),
+            Some(b'{') => self.open_inline_table(stack, outer + 1),
+            _ => self.scalar(expected).map(Some),
+        }
+    }
+
+    /// Checks that an array `depth` deep is within the depth limit, then
+    /// reads its `[` and the trivia after it. Returns the array if `]`
+    /// follows; otherwise checks that it has room for a first value (unless
+    /// the text ends, which the next step reports), pushes its frame and
+    /// returns `None`.
+    fn open_array(
+        &mut self,
+        stack: &mut Vec<Frame>,
+        depth: usize,
+    ) -> Result<Option<Value>, CodecError> {
+        let start = self.pos;
+        self.check_depth(depth, start)?;
+        self.pos += 1;
+        self.skip_trivia()?;
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            let empty = Array {
+                items: Vec::new(),
+                of_tables: false,
+            };
+            return Ok(Some(Value {
+                kind: ValueKind::Array(empty),
+                span: Span::new(start, self.pos),
+            }));
+        }
+        if self.peek().is_some() {
+            self.check_room(0, self.pos)?;
+        }
+        stack.push(Frame::Array {
+            items: Vec::with_capacity(1),
+            start,
+            depth,
+        });
+        Ok(None)
+    }
+
+    /// Checks that an inline table `depth` deep is within the depth limit,
+    /// then reads its `{` and the trivia after it. Returns the table if `}`
+    /// follows; otherwise reads the key of its first entry
+    /// ([`Parser::inline_key`]), pushes its frame and returns `None`; if the
+    /// key fails, the tables it made are taken apart.
+    fn open_inline_table(
+        &mut self,
+        stack: &mut Vec<Frame>,
+        depth: usize,
+    ) -> Result<Option<Value>, CodecError> {
+        let start = self.pos;
+        self.check_depth(depth, start)?;
+        self.pos += 1;
+        self.skip_trivia()?;
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Ok(Some(Value {
+                kind: ValueKind::Table(Table::new(TableKind::Inline)),
+                span: Span::new(start, self.pos),
+            }));
+        }
+        let mut table = Table::new(TableKind::Inline);
+        // The key's tables are not on the stack yet, so they are taken
+        // apart here if it fails.
+        let key = match self.inline_key(&mut table, depth, INLINE_KEY) {
+            Ok(key) => key,
+            Err(error) => {
+                dismantle(values_of(table));
+                return Err(error);
+            }
+        };
+        stack.push(Frame::Inline {
+            table,
+            start,
+            depth,
+            key,
+        });
+        Ok(None)
+    }
+
+    /// Adds the complete `value` to `frame`, the container it is in, and
+    /// reads what follows it ([`Parser::after_entry`]). Before an array's
+    /// next value, checks that the array has room for it (unless the text
+    /// ends, which the next step reports); before an inline table's, reads
+    /// that entry's key.
     ///
     /// An inline table's key is checked when it is read, before its value,
     /// and the value is added when it is complete: by then the key's tables
     /// exist, and nothing else can have changed that inline table.
-    fn build(&mut self, stack: &mut Vec<Frame>, depth: usize) -> Result<Value, CodecError> {
-        // What to name in the error if no value starts here.
-        let mut expected = VALUE;
-        loop {
-            // How deep the table or array the next value goes in is.
-            let outer = match stack.last() {
-                None => depth,
-                Some(Frame::Array { depth, .. }) => *depth,
-                Some(Frame::Inline { depth, key, .. }) => depth + key.prefix.len(),
-            };
-            let start = self.pos;
-            let mut value = match self.peek() {
-                Some(b'[') => {
-                    self.check_depth(outer + 1, start)?;
-                    self.pos += 1;
-                    self.skip_trivia()?;
-                    if self.peek() == Some(b']') {
-                        self.pos += 1;
-                        let empty = Array {
-                            items: Vec::new(),
-                            of_tables: false,
-                        };
-                        Value {
-                            kind: ValueKind::Array(empty),
-                            span: Span::new(start, self.pos),
-                        }
-                    } else {
-                        if self.peek().is_some() {
-                            self.check_room(0, self.pos)?;
-                        }
-                        stack.push(Frame::Array {
-                            items: Vec::with_capacity(1),
-                            start,
-                            depth: outer + 1,
-                        });
-                        expected = ARRAY_ITEM;
-                        continue;
+    fn add_entry(&mut self, frame: &mut Frame, value: Value) -> Result<After, CodecError> {
+        match frame {
+            Frame::Array { items, .. } => {
+                items.push(value);
+                let after = self.after_entry(b']', ARRAY_NEXT)?;
+                if matches!(after, After::Entry) && self.peek().is_some() {
+                    self.check_room(items.len(), self.pos)?;
+                }
+                Ok(after)
+            }
+            Frame::Inline {
+                table, depth, key, ..
+            } => {
+                match self.prepare(table, key, *depth) {
+                    Ok(target) => {
+                        target.push(key.last.clone(), value);
+                    }
+                    Err(error) => {
+                        dismantle(vec![value]);
+                        return Err(error);
                     }
                 }
-                Some(b'{') => {
-                    self.check_depth(outer + 1, start)?;
-                    self.pos += 1;
-                    self.skip_trivia()?;
-                    if self.peek() == Some(b'}') {
-                        self.pos += 1;
-                        Value {
-                            kind: ValueKind::Table(Table::new(TableKind::Inline)),
-                            span: Span::new(start, self.pos),
-                        }
-                    } else {
-                        let mut table = Table::new(TableKind::Inline);
-                        // The key's tables are not on the stack yet, so
-                        // they are taken apart here if it fails.
-                        let key = match self.inline_key(&mut table, outer + 1, INLINE_KEY) {
-                            Ok(key) => key,
-                            Err(error) => {
-                                dismantle(values_of(table));
-                                return Err(error);
-                            }
-                        };
-                        stack.push(Frame::Inline {
-                            table,
-                            start,
-                            depth: outer + 1,
-                            key,
-                        });
-                        expected = VALUE;
-                        continue;
-                    }
+                let after = self.after_entry(b'}', INLINE_NEXT)?;
+                if matches!(after, After::Entry) {
+                    *key = self.inline_key(table, *depth, INLINE_KEY)?;
                 }
-                _ => self.scalar(expected)?,
-            };
-
-            // `value` is complete: add it to the container it is in.
-            loop {
-                match stack.last_mut() {
-                    None => return Ok(value),
-                    Some(Frame::Array { items, start, .. }) => {
-                        items.push(value);
-                        match self.after_entry(b']', ARRAY_NEXT)? {
-                            After::Entry => {
-                                if self.peek().is_some() {
-                                    self.check_room(items.len(), self.pos)?;
-                                }
-                                expected = ARRAY_ITEM;
-                                break;
-                            }
-                            After::Close => {
-                                let array = Array {
-                                    items: exact(std::mem::take(items)),
-                                    of_tables: false,
-                                };
-                                value = Value {
-                                    kind: ValueKind::Array(array),
-                                    span: Span::new(*start, self.pos),
-                                };
-                                stack.pop();
-                            }
-                        }
-                    }
-                    Some(Frame::Inline {
-                        table,
-                        start,
-                        depth,
-                        key,
-                    }) => {
-                        match self.prepare(table, key, *depth) {
-                            Ok(target) => {
-                                target.push(key.last.clone(), value);
-                            }
-                            Err(error) => {
-                                dismantle(vec![value]);
-                                return Err(error);
-                            }
-                        }
-                        match self.after_entry(b'}', INLINE_NEXT)? {
-                            After::Entry => {
-                                *key = self.inline_key(table, *depth, INLINE_KEY)?;
-                                expected = VALUE;
-                                break;
-                            }
-                            After::Close => {
-                                let mut table =
-                                    std::mem::replace(table, Table::new(TableKind::Inline));
-                                table.shrink();
-                                value = Value {
-                                    kind: ValueKind::Table(table),
-                                    span: Span::new(*start, self.pos),
-                                };
-                                stack.pop();
-                            }
-                        }
-                    }
-                }
+                Ok(after)
             }
         }
     }
