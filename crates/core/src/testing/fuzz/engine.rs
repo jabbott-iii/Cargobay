@@ -271,29 +271,8 @@ fn hung_thread() -> Skip {
 /// the watchdog has said to stop.
 fn fuzz(plan: &Plan, shared: &Mutex<Shared>, stop: &AtomicBool) -> Result<(), FuzzError> {
     install_panic_hook();
-    // The thread's first allocation, which makes glibc reserve an arena
-    // for it, is made before the reserved peak's baseline is read.
-    std::hint::black_box(Box::new(0_u64));
-    let reserved_cap = plan.config.check_reserved.then_some(plan.reserved_cap);
-    let started_probe = if HUNG.load(Ordering::SeqCst) > 0 {
-        Err(hung_thread())
-    } else {
-        Probe::start(plan.memory_cap, reserved_cap)
-    };
-    let mut probe = match started_probe {
-        Ok(probe) => Some(probe),
-        Err(skip) => {
-            let mut guard = lock(shared);
-            guard.memory = Memory::Skipped(skip.clone());
-            guard.reserved = Memory::Skipped(if reserved_cap.is_some() {
-                skip
-            } else {
-                not_asked()
-            });
-            None
-        }
-    };
-    publish(shared, probe.as_ref(), reserved_cap.is_some());
+    let mut probe = start_probe(plan, shared);
+    let reserved_asked = plan.config.check_reserved;
     let mut replay = if plan.config.replay {
         let replay = ReplayFile::create(plan)?;
         lock(shared).replay = Some((replay.path.clone(), replay.made.clone()));
@@ -326,7 +305,7 @@ fn fuzz(plan: &Plan, shared: &Mutex<Shared>, stop: &AtomicBool) -> Result<(), Fu
         };
         let (_, read) = run_one(plan, shared, probe.as_mut(), &step)?;
         if read {
-            publish(shared, probe.as_ref(), reserved_cap.is_some());
+            publish(shared, probe.as_ref(), reserved_asked);
         }
     }
 
@@ -386,7 +365,7 @@ fn fuzz(plan: &Plan, shared: &Mutex<Shared>, stop: &AtomicBool) -> Result<(), Fu
         in_target = in_target.saturating_add(took);
         if read {
             since = mutated;
-            publish(shared, probe.as_ref(), reserved_cap.is_some());
+            publish(shared, probe.as_ref(), reserved_asked);
         }
     };
 
@@ -409,6 +388,40 @@ fn fuzz(plan: &Plan, shared: &Mutex<Shared>, stop: &AtomicBool) -> Result<(), Fu
         guard.reserved = reserved.unwrap_or_else(|| Memory::Skipped(not_asked()));
     }
     Ok(())
+}
+
+/// Starts the memory checks on the fuzzing thread, after its first
+/// allocation, and copies their first read to `shared`, so that a run that
+/// hangs before another read still reports it. Returns `None` when the
+/// checks don't run, with the reason in `shared`: a thread of this process
+/// is stuck in a target that hung ([`hung_thread`]), or the process's
+/// memory can't be read ([`Probe::start`]).
+fn start_probe(plan: &Plan, shared: &Mutex<Shared>) -> Option<Probe> {
+    // The thread's first allocation, which makes glibc reserve an arena
+    // for it, is made before the reserved peak's baseline is read.
+    std::hint::black_box(Box::new(0_u64));
+    let reserved_cap = plan.config.check_reserved.then_some(plan.reserved_cap);
+    let started = if HUNG.load(Ordering::SeqCst) > 0 {
+        Err(hung_thread())
+    } else {
+        Probe::start(plan.memory_cap, reserved_cap)
+    };
+    match started {
+        Ok(probe) => {
+            publish(shared, Some(&probe), reserved_cap.is_some());
+            Some(probe)
+        }
+        Err(skip) => {
+            let mut guard = lock(shared);
+            guard.memory = Memory::Skipped(skip.clone());
+            guard.reserved = Memory::Skipped(if reserved_cap.is_some() {
+                skip
+            } else {
+                not_asked()
+            });
+            None
+        }
+    }
 }
 
 /// Copies what the probe has read so far to `shared`, for a run that ends
