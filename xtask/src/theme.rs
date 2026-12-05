@@ -385,18 +385,32 @@ fn check(shown: &str, text: &str, report: &mut Report) {
     let Some(uses) = uses else {
         return;
     };
+    let below = check_uses(shown, &uses, &palette, &mut report.violations);
+    report.notes.push(format!(
+        "{shown}: {} pairs used for text, {} at or above the contrast their size needs",
+        uses.len(),
+        uses.len() - below
+    ));
+}
+
+/// Checks the contrast of each pair in `uses`, of the theme shown as `shown`,
+/// adding a violation for each pair below the contrast its size needs or
+/// whose surface is translucent over a translucent color. Returns how many
+/// pairs failed. A pair that names a color whose entry in `palette` does
+/// not read is skipped: its entry already has its violation.
+fn check_uses(shown: &str, uses: &[Use], palette: &Palette, violations: &mut Vec<String>) -> usize {
     let mut below = 0;
-    for pair in &uses {
+    for pair in uses {
         let (Some(text_color), Some(surface), Some(under)) = (
-            color_of(&palette, &pair.text),
-            color_of(&palette, &pair.on),
-            color_of(&palette, &pair.over),
+            color_of(palette, &pair.text),
+            color_of(palette, &pair.on),
+            color_of(palette, &pair.over),
         ) else {
             continue;
         };
         if surface.value.a != u8::MAX && under.value.a != u8::MAX {
             below += 1;
-            report.violations.push(format!(
+            violations.push(format!(
                 "{shown}:{}: `{}` is translucent, and composited over `{}`, which is \
                  translucent too",
                 pair.line,
@@ -414,7 +428,7 @@ fn check(shown: &str, text: &str, report: &mut Report) {
             } else {
                 format!(" over `{}`", quoted(&pair.over))
             };
-            report.violations.push(format!(
+            violations.push(format!(
                 "{shown}:{}: `{}` on `{}`{over} is {}:1, below the {}:1 that {} needs",
                 pair.line,
                 quoted(&pair.text),
@@ -425,11 +439,7 @@ fn check(shown: &str, text: &str, report: &mut Report) {
             ));
         }
     }
-    report.notes.push(format!(
-        "{shown}: {} pairs used for text, {} at or above the contrast their size needs",
-        uses.len(),
-        uses.len() - below
-    ));
+    below
 }
 
 /// The table at `name` in the file's root, or `None` with a violation.
