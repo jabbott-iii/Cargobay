@@ -18,7 +18,7 @@
 //! limit, failing without recursing, and the cost of large tables.
 //! toml-test's cases and the property tests are in `tests/toml.rs`.
 
-use std::time::{Duration, Instant};
+use cargobay_core::testing::cost::check_ratio;
 
 use super::scalar::*;
 use super::*;
@@ -2204,50 +2204,80 @@ fn limit_max_input_bytes() {
 
 // ------------------------------------------------------------------- cost
 
-/// Parses `text`, which must have `entries` entries in its root or in the
-/// table at `path`, and checks that it takes less than `budget`. A parser
-/// that compared every key with every other would take minutes on these.
-fn parses_quickly(text: &str, path: Option<&str>, entries: usize, budget: Duration) {
-    let start = Instant::now();
-    let root = ok(text);
-    let elapsed = start.elapsed();
-    let table = match path {
-        Some(path) => get(&root, path).as_table().expect("a table"),
-        None => &root,
-    };
-    assert_eq!(table.len(), entries);
-    assert!(elapsed < budget, "took {elapsed:?}");
+/// Checks that parsing takes linear time: `make(n)` is a text whose root,
+/// as `count` counts it, holds `n` entries, and the text of ten times
+/// `small` entries must take under [`LINEAR`] times as long to parse as
+/// the text of `small` (ADR-0081).
+fn parses_in_linear_time(
+    name: &str,
+    small: usize,
+    make: impl Fn(usize) -> String,
+    count: impl Fn(&Table) -> usize,
+) {
+    let large = small * 10;
+    let (small_text, large_text) = (make(small), make(large));
+    assert_eq!(count(&ok(&small_text)), small);
+    assert_eq!(count(&ok(&large_text)), large);
+    check_ratio(name, LINEAR, || ok(&small_text), || ok(&large_text));
 }
 
-/// Far more than these take in a debug build (a tenth to a third of a
-/// second each, measured), so that a slow machine does not fail them, and
-/// far less than a quadratic parser would take.
-const BUDGET: Duration = Duration::from_secs(2);
+/// How many times as long ten times the entries may take to parse. They
+/// took 9.7 to 11.9 times as long (from 1,000 or 10,000 entries, in a debug
+/// build, measured on 2026-12-06), and a parser that compared every key
+/// with every other would take about 100 times as long: minutes at these
+/// sizes.
+const LINEAR: f64 = 30.0;
+
+/// The number of entries in the table at `path`.
+fn table_len(root: &Table, path: &str) -> usize {
+    get(root, path).as_table().expect("a table").len()
+}
 
 #[test]
 fn a_table_with_100000_keys_parses_in_linear_time() {
-    let text: String = (0..100_000).map(|n| format!("key{n} = {n}\n")).collect();
-    parses_quickly(&text, None, 100_000, BUDGET);
-    let text: String = (0..100_000).map(|n| format!("t.key{n} = {n}\n")).collect();
-    parses_quickly(&text, Some("t"), 100_000, BUDGET);
-    let entries: Vec<String> = (0..100_000).map(|n| format!("k{n} = {n}")).collect();
-    let text = format!("t = {{ {} }}", entries.join(", "));
-    parses_quickly(&text, Some("t"), 100_000, BUDGET);
+    parses_in_linear_time(
+        "keys in the root",
+        10_000,
+        |n| (0..n).map(|i| format!("key{i} = {i}\n")).collect(),
+        Table::len,
+    );
+    parses_in_linear_time(
+        "dotted keys",
+        10_000,
+        |n| (0..n).map(|i| format!("t.key{i} = {i}\n")).collect(),
+        |root| table_len(root, "t"),
+    );
+    parses_in_linear_time(
+        "an inline table",
+        10_000,
+        |n| {
+            let entries: Vec<String> = (0..n).map(|i| format!("k{i} = {i}")).collect();
+            format!("t = {{ {} }}", entries.join(", "))
+        },
+        |root| table_len(root, "t"),
+    );
 }
 
 #[test]
 fn ten_thousand_sibling_tables_parse_in_linear_time() {
-    let text: String = (0..10_000).map(|n| format!("[t{n}]\nx = {n}\n")).collect();
-    parses_quickly(&text, None, 10_000, BUDGET);
-    let text: String = (0..10_000)
-        .map(|n| format!("[a.t{n}]\nx = {n}\n"))
-        .collect();
-    parses_quickly(&text, Some("a"), 10_000, BUDGET);
-    let text: String = (0..10_000).map(|n| format!("[[a]]\nx = {n}\n")).collect();
-    let start = Instant::now();
-    let root = ok(&text);
-    assert!(start.elapsed() < BUDGET);
-    assert_eq!(get(&root, "a").as_array().map(Array::len), Some(10_000));
+    parses_in_linear_time(
+        "sibling tables",
+        1_000,
+        |n| (0..n).map(|i| format!("[t{i}]\nx = {i}\n")).collect(),
+        Table::len,
+    );
+    parses_in_linear_time(
+        "sibling subtables",
+        1_000,
+        |n| (0..n).map(|i| format!("[a.t{i}]\nx = {i}\n")).collect(),
+        |root| table_len(root, "a"),
+    );
+    parses_in_linear_time(
+        "an array of tables",
+        1_000,
+        |n| (0..n).map(|i| format!("[[a]]\nx = {i}\n")).collect(),
+        |root| get(root, "a").as_array().map_or(0, Array::len),
+    );
 }
 
 // ----------------------------------------------------------------- memory

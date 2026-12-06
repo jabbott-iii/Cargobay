@@ -6921,3 +6921,70 @@ to its new name.
   to read; Cargobay can record its window, which the home page and Demos
   and Plans could then show; or jabbott.dev changes the markup or classes
   of its header, tiles, or stylesheet that these pages use.
+
+## ADR-0081 — A test of how a cost grows compares a small and a large input timed in one run, never a wall-clock limit
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Context:**
+  - Four tests checked that work grows as its algorithm should by timing
+    it against a fixed limit. In `cargobay-codec`,
+    `a_table_with_100000_keys_parses_in_linear_time` and
+    `ten_thousand_sibling_tables_parse_in_linear_time` allowed 2 s for
+    each parse. In `cargobay-ui`, `a_cut_in_a_huge_cluster_reads_only_what_it_keeps`
+    and `a_huge_text_costs_what_a_short_one_does` allowed 500 ms.
+  - On 2026-12-06 they failed while other projects were compiling on the
+    same 16-core machine. With a load average of 61, one parse of 100,000
+    keys took 3.24 s; it takes 0.17 to 0.30 s on an idle machine, in a
+    debug build. With a load average of 24, the ui tests took about
+    600 ms; they take 40 to 170 ms when idle. The code had not changed:
+    a fixed limit cannot tell a busy machine from a slower algorithm.
+  - `.claude/rules/testing.md` forbids widening a limit or retrying a
+    test, and asks a cost test to "catch a slower algorithm, not only
+    slower code". The user chose comparing sizes on 2026-12-06.
+- **Decision:**
+  - `cargobay_core::testing::cost::check_ratio(name, limit, small,
+    large)` times the same work on a small and a large input, in turn,
+    for `ROUNDS` (5) rounds, and checks that the shortest time of the
+    large one is under `limit` times the shortest of the small one. It
+    returns the ratio. Load slows both inputs alike, and only ever adds
+    time, so the shortest time is the closest to the work's own cost.
+  - The four tests use it:
+    - TOML: ten times the entries (1,000 to 10,000, or 10,000 to
+      100,000, in six shapes) in under 30 times as long. Measured: 9.7
+      to 11.9; a parser that compared every key with every other: about
+      100.
+    - ui: a cluster of 4 MiB against one of 8 KiB, and a text of 32 MiB
+      against one of 64 KiB, in under 10 times as long. Measured: 0.93
+      to 1.07; reading the whole input: about 500.
+  - A new test of how a cost grows uses `check_ratio` too.
+- **Consequences:**
+  - The four tests pass on a busy machine and on a slow one, and fail
+    on a fast one if the algorithm gets slower, which a fixed limit
+    could miss.
+  - They no longer catch work that gets slower by the same factor at
+    every size. Measuring that is the benchmarks' job (`cargo xtask
+    bench`, ADR-0035), which have no suite for TOML parsing, `cut_to` or
+    `Modal` yet.
+  - They run each input five times: the two TOML tests took 4.8 s
+    together in a debug build on an idle machine.
+  - Other tests still time work against a fixed limit: `font`'s
+    `tests/outline.rs` (2 s) and `tests/atlas.rs` (500 ms), and
+    `core`'s `tests/path.rs` (10 s, and ADR-0051's comparison of
+    `resolve` with `canonicalize`). They have not failed under load yet,
+    and are left as they are.
+- **Alternatives considered:**
+  - Count the work instead of timing it: deterministic, but the parser
+    and the cut would carry counters for the tests' sake, and a counter
+    proves only what it counts.
+  - Time with the thread's processor time instead of the wall clock:
+    `std` has no such clock, and `cargobay-codec` and `cargobay-ui` may
+    not use `cargobay-platform`, which would have to declare one.
+  - Raise the limits: `testing.md` forbids it, and the next busier
+    machine would fail them again.
+  - The same ratios, plus benchmark suites for TOML parsing and the two
+    cuts: offered, not chosen.
+- **Revisit when:** a `check_ratio` test fails on a machine where the
+  code is unchanged; one of the other fixed-limit tests above fails
+  under load; or a benchmark suite for TOML parsing, `cut_to` or `Modal`
+  is added.

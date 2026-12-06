@@ -31,6 +31,28 @@ as a pass.
 - Port the harness design from Nadir's `nadir-core::testing` rather than
   inventing a new one.
 
+### Cost tests — `cargobay_core::testing::cost`
+
+A test that checks how a cost grows with its input, such as "parsing takes
+linear time" or "a cut reads only what it keeps", compares two times taken
+in the same run, never one time against a fixed limit (ADR-0081). A fixed
+limit fails whenever the machine is busy enough, and cannot tell that from
+a slower algorithm.
+
+- `check_ratio(name, limit, small, large)` times the same work on a small
+  and a large input, in turn, five times, and checks that the large
+  input's shortest time is under `limit` times the small one's. Load
+  slows both alike, and only ever adds time.
+- Choose the limit between the ratio the algorithm gives and the one the
+  slower algorithm would, with room for noise on both sides. Linear work
+  on ten times the input takes about 10 times as long, and quadratic work
+  about 100: the TOML parser's tests allow 30. Work that reads only a
+  bounded part of its input stays near 1 however large the input: the
+  ui's cuts allow 10 against about 500 for a full scan.
+- Give the small input at least a millisecond or so of work.
+- A ratio does not catch work that gets slower by the same factor at
+  every size; the benchmarks (`cargo xtask bench`) measure that.
+
 ### Golden frames
 
 The design is ADR-0044's; `xtask/src/golden.rs`'s module documentation is

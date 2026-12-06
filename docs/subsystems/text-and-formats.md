@@ -596,7 +596,9 @@ Memory and stack:
   glibc, so lower it to read TOML from an untrusted source.
 - Parsing takes linear time. Measured (this machine, not the bench
   harness): 100,000 keys in one table parse in 0.23 s in a debug build and
-  0.03 s in release, and 10,000 sibling tables in 0.026 s and 0.004 s.
+  0.03 s in release, and 10,000 sibling tables in 0.026 s and 0.004 s. The
+  parser's tests check it by parsing ten times the entries in one run, in
+  six shapes, and allowing under 30 times as long (ADR-0081).
 
 #### The document model: `toml::Document`
 

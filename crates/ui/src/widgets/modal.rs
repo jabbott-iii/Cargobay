@@ -767,7 +767,7 @@ impl Tree {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use cargobay_core::testing::cost::check_ratio;
 
     use super::*;
 
@@ -797,18 +797,26 @@ mod tests {
 
     #[test]
     fn a_huge_text_costs_what_a_short_one_does() {
-        // 32 MiB in one line, as a title and as text, a hundred times: read
-        // whole, each took tens of milliseconds; read as far as it is kept,
-        // microseconds.
-        let huge = "a".repeat(32 << 20);
-        let started = Instant::now();
-        for _ in 0..100 {
-            let modal = Modal::new(huge.as_str()).text(huge.as_str());
-            assert_eq!(modal.title().len(), MAX_CELL_BYTES);
-            assert_eq!(modal.lines()[0].len(), MAX_CELL_BYTES);
-        }
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(500), "{took:?}");
+        // 32 MiB in one line, as a title and as text, against 64 KiB, still
+        // 16 times the longest line kept.
+        let (short, huge) = ("a".repeat(64 << 10), "a".repeat(32 << 20));
+        let open = |text: &str| {
+            for _ in 0..10 {
+                let modal = Modal::new(text).text(text);
+                assert_eq!(modal.title().len(), MAX_CELL_BYTES);
+                assert_eq!(modal.lines()[0].len(), MAX_CELL_BYTES);
+            }
+        };
+        // Read only as far as it is kept, each costs the same: the huge
+        // text took 0.93 to 1.02 times as long (debug build, 2026-12-06).
+        // Read whole, the huge one costs about 500 times as much
+        // (ADR-0081).
+        check_ratio(
+            "a modal's title and text",
+            10.0,
+            || open(&short),
+            || open(&huge),
+        );
     }
 
     #[test]

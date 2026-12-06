@@ -821,9 +821,8 @@ pub(crate) fn line_height(metrics: &dyn TextMetrics, style: &TextStyle) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
-
     use cargobay_core::testing::check_sized;
+    use cargobay_core::testing::cost::check_ratio;
 
     use super::*;
 
@@ -893,21 +892,29 @@ mod tests {
 
     #[test]
     fn a_cut_in_a_huge_cluster_reads_only_what_it_keeps() {
-        // One cluster of 4 MiB: an `e` and two million combining marks.
-        let mut text = String::from("e");
-        text.push_str(&"\u{301}".repeat(2 << 20));
-        let started = Instant::now();
-        for _ in 0..100 {
-            assert_eq!(cut_to(&text, MAX_TAB_LABEL_BYTES), "");
-            assert_eq!(cut_to(&text, MAX_CELL_BYTES), "");
-        }
-        // Scanning the cluster each time took about 100 ms a cut; reading
-        // only the head takes microseconds.
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(500), "{took:?}");
+        // One cluster of 4 MiB, an `e` and two million combining marks,
+        // against one of 8 KiB, still twice the longest cut.
+        let cluster = |marks: usize| format!("e{}", "\u{301}".repeat(marks));
+        let (small, huge) = (cluster(4 << 10), cluster(2 << 20));
+        let cuts = |text: &str| {
+            for _ in 0..10 {
+                assert_eq!(cut_to(text, MAX_TAB_LABEL_BYTES), "");
+                assert_eq!(cut_to(text, MAX_CELL_BYTES), "");
+            }
+        };
+        // Reading only the head costs the same for both: the huge cluster
+        // took 0.98 to 1.07 times as long (debug build, 2026-12-06).
+        // Scanning the whole cluster costs about 500 times as much for the
+        // huge one (ADR-0081).
+        check_ratio(
+            "cut_to on one cluster",
+            10.0,
+            || cuts(&small),
+            || cuts(&huge),
+        );
         // A cluster that ends inside the head is kept.
         let mut short = "e\u{301}".repeat(100);
-        short.push_str(&text);
+        short.push_str(&huge);
         assert_eq!(cut_to(&short, 301), "e\u{301}".repeat(100));
     }
 }

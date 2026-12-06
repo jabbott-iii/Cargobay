@@ -53,6 +53,11 @@ Built, with the roadmap task that built it:
   names are made, found by a walk that looks at each name once; and
   `under`, containment compared component by component (ADR-0032,
   ADR-0033) — M1.8.
+- `testing::cost::check_ratio`, which times the same work on a small and
+  a large input in one run and checks how many times as long the large
+  one takes, so that a test of how a cost grows does not fail when the
+  machine is busy (ADR-0081) — outside the roadmap, for four tests that
+  had used fixed time limits.
 
 All of the crate's planned modules exist.
 
@@ -212,7 +217,8 @@ fn main() -> Result<(), PathError> {
   (SHA-256 for downloads only); ADR-0027 (the fuzz targets and their
   engine); ADR-0032 (the display of paths that are not UTF-8, and the
   `cfg` in `path`'s tests); ADR-0033 (`path::canonicalize`'s Windows
-  form, `resolve` and `under`, and the characters the display escapes).
+  form, `resolve` and `under`, and the characters the display escapes);
+  ADR-0081 (`testing::cost`, tests of how a cost grows).
 - [`docs/04-quality.md`](../../docs/04-quality.md) ("Fuzz smoke"), which
   summarizes `testing::fuzz`; its rustdoc is authoritative.
 - API reference: `cargo doc -p cargobay-core --open`

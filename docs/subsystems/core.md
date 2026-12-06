@@ -10,7 +10,7 @@ owner); port the code, don't depend on the crate.
 | :- | :- |
 | `error` | `CoreError` and the `ErrorContext` helper for "while doing X" context |
 | `log` | Macros `error!`, `warn!`, `info!`, `debug!`, `trace!` with a module target; sinks: stderr, rotating file, in-memory ring buffer (last 1,000 lines, for the Output panel and crash reports); redaction hook for secrets |
-| `testing` | Property-test harness (`check`, `check_sized`), `assert_approx!`; `testing::fuzz`, the fuzzer behind each parser crate's fuzz targets (ADR-0027) |
+| `testing` | Property-test harness (`check`, `check_sized`), `assert_approx!`; `testing::fuzz`, the fuzzer behind each parser crate's fuzz targets (ADR-0027); `testing::cost`, which checks how a cost grows by comparing a small and a large input timed in one run (ADR-0081) |
 | `rng` | `Pcg32` (seedable), for tests and jitter in restart backoff |
 | `hash` | `fnv1a64`, a deterministic non-cryptographic hasher with `FastHashMap`/`FastHashSet`, `crc32` (IEEE), and `sha256` for download integrity only (ADR-0016) |
 | `cli` | Minimal argument parser (`--flag`, `--key value`, positional) for `cargobay`, `xtask` and `agents/` |
@@ -62,6 +62,10 @@ is the reference.
   `DEFAULT_SEED` (ASCII `"CARGOBAY"`), `MAX_SIZE` (100), `assert_approx!`
   with the `Approx` trait. A failure report ends with
   `to reproduce: CARGOBAY_SEED=0x… cargo test -p <package> <test path>`.
+- `testing::cost` (ADR-0081): `check_ratio(name, limit, small, large)`,
+  which times `small`, then `large`, `ROUNDS` (5) times, panics unless
+  the large input's shortest time is under `limit` times the small
+  one's, and returns the ratio.
 - `testing::fuzz` (M1.6, ADR-0027): `Target::{new, seeds_in, dictionary,
   memory_cap, reserved_cap, name, corpus, crashes, run, run_with}`;
   `Config::from_env`; `Outcome::{is_clean, hung, summary, assert_clean}`
