@@ -20,6 +20,14 @@ f1 = "palette.open"
 "ctrl+b" = "view.toggleSidePanel"
 "ctrl+j" = "view.toggleBottomPanel"
 
+# Editor groups (M4.13): split the active editor to the right, and focus
+# the first to the fourth group.
+"ctrl+\\" = "view.splitEditor"
+"ctrl+1" = "view.focusGroup1"
+"ctrl+2" = "view.focusGroup2"
+"ctrl+3" = "view.focusGroup3"
+"ctrl+4" = "view.focusGroup4"
+
 # Motions; with Shift, each selects as it moves.
 left = "editor.cursorLeft"
 "shift+left" = "editor.cursorLeftSelect"

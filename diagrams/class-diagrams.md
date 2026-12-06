@@ -62,7 +62,11 @@ with `core::color::Color`, and the fuzz targets' result lines with
 open its 100 MB file (M4.11, section 30.2), and `cargobay-sys` no
 workspace crate (section 23). `cargobay-editor` reads keymaps with `codec::toml`
 within its own `keymap::Limits`, wrapping a `codec::CodecError` in its
-`EditorError` (M4.6, section 29.3). `cargobay-workspace` uses `core`'s
+`EditorError` (M4.6, section 29.3). From M4.13 its editors edit
+`workspace`'s `Buffer`s, and its `Workbench` shows `workspace`'s
+`FileTree`, `trust::check`'s `Verdict` and a `SaveQuestion`, and lays
+out a `Session`, wrapping a `WorkspaceError` in its `EditorError`
+(sections 29.4 and 29.5). `cargobay-workspace` uses `core`'s
 paths and log, `codec::toml`, and `text`'s `Rope` and `file::save`
 (M4.7), and, from M4.11, `core`'s SHA-256, `text`'s `History`,
 `Selection` and the rest of `file`, and `platform::file`'s `Metadata`
@@ -2510,7 +2514,9 @@ merged `Baseline` back. `suites::all` lists the 18 text suites, which use
 `cargobay-ui` `Palette`, its text measured with `cargobay-gui`'s
 `FontMetrics` (M3.3, 28.7), then the editor suites, which scroll
 a `cargobay-editor` `EditorView` and paint it with `cargobay-gui`'s
-`Painter` (M4.1, 29.2) and time keystrokes (M4.2), then the workspace
+`Painter` (M4.1, 29.2) and time an `Editor`'s keystrokes (M4.2), on a
+buffer loaded through `cargobay-workspace`'s `Buffers` since M4.13
+(29.4), then the workspace
 suite, which opens a 100 MB file through `cargobay-workspace`'s `Buffers`
 (M4.11, 30.2).
 
@@ -4729,13 +4735,16 @@ classDiagram
         -depth: u16
         -expanded: Option~bool~
         -parent: Option~usize~
+        -dimmed: bool
         +new(label) Row
         +cells(cells) Row
         +depth(depth) Row
         +expanded(expanded) Row
         +parent(parent) Row
+        +dimmed(dimmed) Row
         +label() str
         +cell(column) str
+        +is_dimmed() bool
     }
     class Column["ui::widgets::Column"] {
         -title: String
@@ -4777,6 +4786,7 @@ classDiagram
         -depth: u16
         -expansion: Option~bool~
         -selected: bool
+        -dimmed: bool
         -cut: f32
     }
     class HeaderCell["ui::widgets::collection::window::HeaderCell"] {
@@ -4854,6 +4864,11 @@ classDiagram
   `CellView`'s `Debug` show their text's length only, and `Collection`'s
   none of its rows (ADR-0043). The `Role` box lists the variants the
   collections use.
+- A dimmed `Row` (M4.13, ADR-0077) shows its text in `text-3` in a list
+  or tree view, and in `text-2` while selected, as `text-3` on
+  `teal-glow` falls below WCAG AA; a table paints its cells as they are.
+  The workbench's explorer dims the entries a folder's ignore files
+  leave out (29.5).
 
 ### 28.6 The tab strip, the splitter, the card and the code block
 
@@ -5452,7 +5467,7 @@ classDiagram
   only (ADR-0043). The `Role` and `ActionKind` boxes list the variants
   the overlays use.
 
-## 29. editor: the shell, the editor view, commands and keymaps, and editing
+## 29. editor: the shell, the editor view, commands and keymaps, editing, and the workbench
 
 ### 29.1 The shell
 
@@ -5622,6 +5637,10 @@ classDiagram
 - `ActivityButton` activates as `ui`'s buttons do, by a click, Enter, or
   Space released, which `ui` keeps private, so the shell keeps a copy of
   that rule (`space`).
+- A shell inside a `Workbench` (29.5) has its palette list every command
+  of its registry, the editing and workbench commands too, and gives a
+  command that the palette or the keymap resolves to and that is not its
+  own back to the workbench, by its id, to run (M4.13).
 
 ### 29.2 The editor view
 
@@ -5631,7 +5650,8 @@ a `ui::Tree`: line numbers in a gutter, the text in JetBrains Mono
 current line's wash, and two `ui` scrollbars. `EditorView::insert` builds
 its nodes under a parent and returns their ids; the text node's widget,
 the private `Area`, keeps the rope, the selection, soft wrap and where
-the text is scrolled to, which `position` gives as a `ScrollPosition`,
+the text is scrolled to, which `position` gives as a `ScrollPosition`
+and `set_position` sets, as a restored session asks (M4.13),
 and lays out only the lines on screen, each cut at
 `MAX_LINE_BYTES`. `handle` gives an event to the tree and `update`s the
 view with the actions that come back, so a scrollbar's drag or a wheel
@@ -5655,6 +5675,7 @@ classDiagram
         +selection(tree) Result~Selection~
         +wrap(tree) Result~bool~
         +position(tree) Result~ScrollPosition~
+        +set_position(tree, position) Result
         +set_text(tree, text) Result
         +set_selection(tree, selection) Result
         +set_wrap(tree, wrap) Result
@@ -5888,40 +5909,44 @@ classDiagram
 
 ### 29.4 Editing
 
-`edit` (M4.2, ADR-0065) is an `Editor`: an `EditorView` (29.2) over a
-buffer's `text::Rope` and its `text::History`, which every edit goes
-through. `run` runs one of the 40 `Command`s on every cursor at once: a
-`Move` by a `Motion`, with `select` keeping the anchor, or an edit, undo
-and redo, the clipboard, or a change of cursors; it returns an `Outcome`,
-which may hold a `Request` the owner carries out with the clipboard.
-`handle` gives an event to the view's tree and answers typed text and the
-mouse; `paste` takes the clipboard's text that a `Request::Paste` asked
-for. `Command::register` adds the commands to a `Registry` (29.3), as the
-shell's `registry()` does.
+`edit` (M4.2, ADR-0065) is an `Editor`: an `EditorView` (29.2) over an
+open `workspace::buffers::Buffer` (30.2), whose `text::Rope` and
+`text::History` every edit goes through, by `Buffer::edit` (M4.13,
+ADR-0077). The editor keeps only its buffer's `BufferId`; its owner keeps
+the buffers, and gives the editor its buffer at each call that reads or
+edits the text. `run` runs one of the 40 `Command`s on every cursor at
+once: a `Move` by a `Motion`, with `select` keeping the anchor, or an
+edit, undo and redo, the clipboard, or a change of cursors; it returns an
+`Outcome`, which may hold a `Request` the owner carries out with the
+clipboard, and holds the `ChangeSet`s an edit applied, which every other
+editor of the buffer `follow`s (M4.13). `handle` gives an event to the
+view's tree and answers typed text and the mouse, returning a `Reply`:
+the tree's `Response` and an `Outcome`. `paste` takes the clipboard's
+text that a `Request::Paste` asked for. `Command::register` adds the
+commands to a `Registry` (29.3), as the shell's `registry()` does.
 
 ```mermaid
 classDiagram
     direction LR
     class Editor["editor::edit::Editor"] {
         -view: EditorView
-        -text: Rope
-        -history: History
+        -buffer: BufferId
         -line_break: LineBreak
         -goals: Option of goal columns
         -drag: Option~usize~
         -line_copy: Option~Rope~
-        +insert(tree, parent, name, text) Result~Editor~
+        +insert(tree, parent, name, buffer) Result~Editor~
         +view() EditorView
-        +text() Rope
-        +history() History
+        +buffer() BufferId
         +line_break() LineBreak
         +set_line_break(line_break)
         +selection(tree) Result~Selection~
         +set_selection(tree, selection) Result
-        +run(tree, command, now, metrics) Result~Outcome~
-        +handle(tree, event, now, metrics) Result~Response~
-        +type_text(tree, typed, now, metrics) Result~Outcome~
-        +paste(tree, pasted, now, metrics) Result~Outcome~
+        +run(tree, buffer, command, now, metrics) Result~Outcome~
+        +handle(tree, buffer, event, now, metrics) Result~Reply~
+        +type_text(tree, buffer, typed, now, metrics) Result~Outcome~
+        +paste(tree, buffer, pasted, now, metrics) Result~Outcome~
+        +follow(tree, buffer, changes) Result
     }
     class Command["editor::edit::Command"] {
         <<enumeration>>
@@ -5971,6 +5996,11 @@ classDiagram
     class Outcome["editor::edit::Outcome"] {
         +changed: bool
         +request: Option~Request~
+        +changes: Vec~ChangeSet~
+    }
+    class Reply["editor::edit::Reply"] {
+        +response: Response
+        +outcome: Outcome
     }
     class EditFns["editor::edit"] {
         <<module>>
@@ -5979,27 +6009,276 @@ classDiagram
         +INDENT_SPACES: usize
     }
     class EditorView["editor::view::EditorView"]
+    class Buffer["workspace::buffers::Buffer"]
     class History["text::History"]
     class Rope["text::Rope"]
+    class ChangeSet["text::ChangeSet"]
+    class Response["ui::input::Response"]
     class Registry["editor::command::Registry"]
 
     Editor *-- EditorView
-    Editor *-- Rope
-    Editor *-- History
+    Editor --> Buffer : buffer, by its BufferId
+    Editor ..> Buffer : given at each call;<br/>edits through edit
+    Buffer *-- Rope : text
+    Buffer *-- History
     Editor ..> Command : run
     Command --> Motion
     Editor ..> Outcome : run returns
+    Editor ..> Reply : handle returns
+    Reply *-- Response
+    Reply *-- Outcome
     Outcome --> Request
+    Outcome *-- "0..*" ChangeSet : changes
+    Editor ..> ChangeSet : follow takes another<br/>editor's
     Command ..> Registry : register adds to
     Editor ..> EditFns : coalesces and indents with
 ```
 
-- The text changes only through the editor: every command that edits
-  commits a `text::Transaction`, made by `change_each`, to the history,
-  and the view shows the step's text and selection.
+- The text changes only through an editor of its buffer: every command
+  that edits commits a `text::Transaction`, made by `change_each`, to the
+  buffer's history, through `Buffer::edit`, which raises the buffer's
+  `Version`, and the view shows the step's text and selection. A
+  read-only buffer refuses the edit (`EditorError::Workspace`), and its
+  editors still move and copy (M4.13).
+- An editor checks that the buffer it is given is its own and shows the
+  text its view shows, and returns `EditorError::OutOfStep` otherwise:
+  another editor of the buffer edited it, and this one did not `follow`
+  (M4.13, ADR-0077). `follow` shows the buffer's new text with the
+  selection moved through the change sets.
 - On a line longer than `view::MAX_LINE_BYTES`, the motions read a
   window of at most that many bytes either side of the cursor, copied
   out of the rope; that and the column count are private to `edit`.
+
+### 29.5 The workbench
+
+`workbench` (M4.13, ADR-0070, ADR-0077) is a `Workbench`: the `Shell`
+(29.1) with, in the side panel's Explorer view, the open editors, a `ui`
+list, and the open folder's files, a `ui` tree view of a
+`workspace::files::FileTree` (30.3) that shows every entry of each
+folder opened and dims an ignored one (`Row::dimmed`, 28.5), in a
+trusted folder or not; in the editor area, one to
+`MAX_GROUPS` (4) editor groups side by side, a `ui` splitter between each
+two, each a `TabStrip` over the `Editor`s (29.4) it holds; and the trust
+prompt and the save question, `ui` modal dialogs. Its owner keeps the
+`workspace::buffers::Buffers` and gives them to each call that needs a
+buffer. The workbench does no file-system I/O: it asks for what needs it
+with a `Request`, which `handle` returns in a `Reply`, for the owner to
+run on a worker (`AGENTS.md` rule 6). `ask_trust` shows
+`workspace::trust::check`'s `Verdict` (30.1), answered with a
+`TrustAnswer`; `ask_save` shows a `SaveQuestion` (30.2), whose
+`SaveAnswer` carries the `SaveMode` the question makes, for the owner to
+give to `Buffers::save`. `restore` lays out a
+`workspace::session::Session`'s groups (30.4) side by side. Its five
+`Command`s, `view.splitEditor` and `view.focusGroup1` to
+`view.focusGroup4`, follow the editing commands in the shell's registry
+(29.3). The binary shows the workbench from M4.3.
+
+```mermaid
+classDiagram
+    direction LR
+    class Workbench["editor::workbench::Workbench"] {
+        -shell: Shell
+        -explorer: Explorer
+        -area: NodeId
+        -groups: Vec~Group~
+        -active: usize
+        -dialog: Option~Dialog~
+        -guard: Option~Guard~
+        -held: BTreeSet~Key~
+        -next_serial: u64
+        -paste_to: Option~u64~
+        +new(tree, panels) Result~Workbench~
+        +shell() Shell
+        +shell_mut() Shell
+        +folder() Option~FileTree~
+        +files() NodeId
+        +open_editors() NodeId
+        +group_count() usize
+        +active_group() usize
+        +editors(group) iterator of Editor
+        +shown(group) Option~Editor~
+        +tabs(group) Option~NodeId~
+        +group(group) Option~NodeId~
+        +dialog() Option~NodeId~
+        +next_deadline() Option~Instant~
+        +update(tree, now) Result~bool~
+        +open_folder(tree, folder) Result~Option~ReadDirJob~~
+        +finish_read(tree, done) Result~bool~
+        +open(tree, buffers, id) Result~bool~
+        +close(tree, buffers, group, index) Result~bool~
+        +run(tree, buffers, command) Result
+        +handle(tree, buffers, event, now, metrics) Result~Reply~
+        +paste(tree, buffers, pasted, now, metrics) Result~Vec~Request~~
+        +restore(tree, buffers, session) Result
+        +ask_trust(tree, folder, verdict, now) Result~Option~Request~~
+        +ask_save(tree, question, now) Result~Option~Request~~
+    }
+    class WorkbenchMod["editor::workbench"] {
+        <<module>>
+        +MAX_GROUPS: usize
+        +MAX_PARAGRAPH_LINES: usize
+        +WARNINGS_HEIGHT: f32
+        +DIALOG_DELAY: Duration
+        +TRUST_TITLE: str
+        +TRUST_TEXT: str
+        +REFUSED_TEXT: str
+        +NO_WARNINGS: str
+        +WARNINGS: str
+        +TRUST_LIMITS: str
+        +TRUST_SERVERS: str
+        +TRUST_ACLS: str
+        +SAVE_TITLE: str
+        +SAVE_TEXT: str
+    }
+    class WbCommand["editor::workbench::Command"] {
+        <<enumeration>>
+        SplitEditor
+        FocusFirstGroup
+        FocusSecondGroup
+        FocusThirdGroup
+        FocusFourthGroup
+        +ALL: 5 commands
+        +id() str
+        +title() str
+        +from_id(id) Option~Command~
+        +group() Option~usize~
+        +register(registry) Result
+    }
+    class WbRequest["editor::workbench::Request"] {
+        <<enumeration>>
+        ReadDir(ReadDirJob)
+        Open(PathBuf)
+        Clipboard(edit::Request)
+        Trust(TrustAnswer)
+        Save(SaveAnswer)
+    }
+    class TrustAnswer["editor::workbench::TrustAnswer"] {
+        <<enumeration>>
+        Trust
+        Decline
+    }
+    class SaveAnswer["editor::workbench::SaveAnswer"] {
+        <<enumeration>>
+        Save: buffer, mode
+        Cancel: buffer
+    }
+    class WbReply["editor::workbench::Reply"] {
+        +flow: Flow
+        +requests: Vec~Request~
+    }
+    class Explorer["editor::workbench::explorer::Explorer"] {
+        -open_title: NodeId
+        -open_list: NodeId
+        -files_title: NodeId
+        -files_node: NodeId
+        -files: Option~FileTree~
+        -rows: Vec of files Row
+        -shown: Option~usize~
+    }
+    class Group["editor::workbench::groups::Group"] {
+        -node: NodeId
+        -tabs: NodeId
+        -body: NodeId
+        -slots: Vec~Slot~
+        -active: usize
+    }
+    class Slot["editor::workbench::groups::Slot"] {
+        -editor: Editor
+        -name: String
+        -serial: u64
+    }
+    class Dialog["editor::workbench::dialogs::Dialog"] {
+        <<enumeration>>
+        Trust: node, trust, decline
+        Save: node, question, in_place, new_file, cancel
+        -answer(action) Option~Request~
+        -acting() Vec~NodeId~
+        -declined() Request
+    }
+    class Guard["editor::workbench::Guard"] {
+        <<enumeration>>
+        Until(Instant)
+        Keys
+    }
+    class Shell["editor::shell::Shell"]
+    class Flow["editor::shell::Flow"]
+    class Editor["editor::edit::Editor"]
+    class EditRequest["editor::edit::Request"]
+    class Registry["editor::command::Registry"]
+    class Tree["ui::Tree"]
+    class TabStrip["ui::widgets::TabStrip"]
+    class Splitter["ui::widgets::Splitter"]
+    class Collection["ui::widgets::Collection"]
+    class UiRow["ui::widgets::Row"]
+    class Modal["ui::widgets::Modal"]
+    class Buffers["workspace::buffers::Buffers"]
+    class BufferId["workspace::buffers::BufferId"]
+    class SaveQuestion["workspace::buffers::SaveQuestion"]
+    class SaveMode["workspace::buffers::SaveMode"]
+    class FileTree["workspace::files::FileTree"]
+    class ReadDirJob["workspace::files::ReadDirJob"]
+    class Session["workspace::session::Session"]
+    class Verdict["workspace::trust::Verdict"]
+
+    Workbench *-- Shell
+    Workbench *-- Explorer
+    Workbench *-- "1..4" Group
+    Workbench *-- "0..1" Dialog
+    Workbench *-- "0..1" Guard : while the dialog's<br/>buttons that act<br/>are disabled
+    Workbench ..> Tree : builds its nodes in,<br/>handles events through
+    Workbench ..> Buffers : the owner's, given to<br/>each call that needs<br/>a buffer
+    Workbench ..> WbCommand : run takes
+    Workbench ..> WbReply : handle returns
+    Workbench ..> Session : restore lays out
+    Workbench ..> Verdict : ask_trust shows
+    Workbench ..> SaveQuestion : ask_save shows
+    Workbench ..> Splitter : one between<br/>each two groups
+    Workbench ..> WorkbenchMod : at most MAX_GROUPS,<br/>the dialogs' texts
+    Explorer *-- "0..1" FileTree : the open folder's
+    Explorer --> Collection : open_list and files_node,<br/>a list and a tree view
+    Explorer ..> UiRow : one an entry, dimmed<br/>when it is ignored
+    FileTree ..> ReadDirJob : expand makes
+    Group *-- "0..*" Slot : in tab order
+    Group --> TabStrip : tabs, its node
+    Slot *-- Editor
+    Dialog --> Modal : node, its root
+    Dialog *-- "0..1" SaveQuestion : Save
+    Dialog ..> WbRequest : answer and<br/>declined make
+    WbReply *-- Flow
+    WbReply *-- "0..*" WbRequest
+    WbRequest *-- ReadDirJob : ReadDir
+    WbRequest *-- EditRequest : Clipboard
+    WbRequest *-- TrustAnswer : Trust
+    WbRequest *-- SaveAnswer : Save
+    SaveAnswer --> BufferId : buffer
+    SaveAnswer *-- "0..1" SaveMode : Save's mode
+    SaveQuestion ..> SaveMode : write_in_place and<br/>save_as_new_file make
+    WbCommand ..> Registry : register adds to
+```
+
+- `Workbench` holds `NodeId`s and its editors, never the nodes: the tree
+  owns them. A tree cannot move a node to another parent, so when the
+  number of groups changes, the workbench builds every group's nodes
+  again, and each editor's view in its new group, keeping its selection,
+  scroll and soft wrap (`Editor::rebuild`, private to the crate).
+- The editor whose text has focus runs the editing commands; its
+  `Outcome`'s change sets go to every other editor of the buffer, which
+  `follow`s them (29.4). A `Slot`'s serial number is its editor's alone,
+  so a paste, which the clipboard answers later, goes to the editor that
+  asked (`paste_to`), or to none if that one closed.
+- A dialog keeps focus on itself, and Escape declines or cancels; a
+  dialog opened over another closes the first, and `ask_trust` or
+  `ask_save` returns the answer that gives. Its buttons that act open
+  disabled, and the private `Guard` keeps them so until `DIALOG_DELAY`
+  has passed and `held`, the keys down, is empty (ADR-0079);
+  `next_deadline` gives the main loop the delay's end. While a modal is open, an
+  editor that opens or splits does not take focus, and a press the tree
+  blocked reaches no row of the explorer. The dialogs' private
+  `Paragraph` widget breaks a paragraph of the body, such as a path or a
+  warning, into lines that fit its width, at most `MAX_PARAGRAPH_LINES`,
+  the last ending in an ellipsis when the text goes on. It shows each
+  character `ui::widgets::is_hidden` names as U+FFFD, but keeps the flags
+  of England, Scotland and Wales whole.
 
 ## 30. workspace: folders, ignore files, trust, settings, buffers, the file tree and sessions
 
@@ -6494,7 +6773,8 @@ folder replaced it. A `Listing` holds at most `MAX_ENTRIES` (10,000)
 `Entry`s, folders first, each with its `EntryKind`, read without
 following a symbolic link, and whether the ignore files above it ignore
 it. `FileTree::rows` flattens what is open into the `Row`s an explorer
-shows, depth first.
+shows, depth first: the workbench's explorer holds the open folder's
+`FileTree` and shows them (M4.13, 29.5).
 
 ```mermaid
 classDiagram
@@ -6698,7 +6978,9 @@ classDiagram
 - `EditorState::selection_in` gives the stored selection when it fits the
   file as it is now, else a caret at the start.
 - `Session::save` writes through `text::file::save`, making `sessions/`
-  if needed. Restoring a session when a folder opens is M4.3's.
+  if needed. `editor::workbench::Workbench::restore` lays out a
+  session's groups side by side, a stacked split's too (M4.13, 29.5);
+  restoring a session when a folder opens and saving it are M4.3's.
 
 ## 31. Error enums across crates
 
@@ -6725,7 +7007,10 @@ tree that refused a change or lost the view's nodes, in `Ui`, and the
 `Text` (29.2); since M4.6 it also names a bad or taken command id, wraps
 the `CodecError` of a keymap file that is not TOML in `KeymapSyntax`,
 and holds the `keymap::FileError` of one that is TOML but not a keymap
-in `Keymap` (29.3). `WorkspaceError` (M4.7) wraps `core`'s `PathError`
+in `Keymap` (29.3); and since M4.13 it wraps the `WorkspaceError` of a
+buffer that refused an edit or is not open in `Workspace`, and names an
+editor given a buffer whose text it does not show in `OutOfStep` (29.4,
+29.5). `WorkspaceError` (M4.7) wraps `core`'s `PathError`
 in `Path`, the `CodecError` of a settings or trust file that is not TOML
 in `Toml` and of an edit the document refused in `Edit`, the `TextError`
 of a save in `Save`, and an `io::Error` in `Read` and `CreateFolder`; its
@@ -6858,6 +7143,8 @@ classDiagram
         TakenCommandId
         KeymapSyntax
         Keymap
+        Workspace
+        OutOfStep
     }
     class KeymapFileError["editor::keymap::FileError"]
     class WorkspaceError["workspace::WorkspaceError"] {
@@ -6969,6 +7256,7 @@ classDiagram
     EditorError *-- TextError : Text
     EditorError *-- CodecError : KeymapSyntax
     EditorError *-- KeymapFileError : Keymap
+    EditorError *-- WorkspaceError : Workspace
     Display <|.. KeymapFileError
     StdError <|.. KeymapFileError
     Display <|.. WorkspaceError
@@ -7057,8 +7345,9 @@ The main files these diagrams were drawn from:
   `tabs.rs`, `toast.rs`, `tooltip.rs`); `themes/cargobay-dark.toml`
 - `crates/editor/src/lib.rs`, `error.rs`, `view.rs`, `view/area.rs`,
   `view/layout.rs`, `command.rs`, `keymap.rs`, `keymap/notation.rs`,
-  `keymap/read.rs`, `keymap/engine.rs`, `shell.rs`, `shell/commands.rs`;
-  `keymaps/default.toml`
+  `keymap/read.rs`, `keymap/engine.rs`, `shell.rs`, `shell/commands.rs`,
+  `edit.rs`, `workbench.rs`, `workbench/explorer.rs`,
+  `workbench/groups.rs`, `workbench/dialogs.rs`; `keymaps/default.toml`
 - `crates/workspace/src/lib.rs`, `error.rs`, `folder.rs`,
   `folder/glob.rs`, `trust.rs`, `settings.rs`, `buffers.rs`, `files.rs`,
   `session.rs`
@@ -7072,7 +7361,7 @@ The main files these diagrams were drawn from:
   ADR-0020, ADR-0027, ADR-0029, ADR-0035, ADR-0039, ADR-0040, ADR-0042,
   ADR-0044, ADR-0045, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050,
   ADR-0052, ADR-0053, ADR-0054, ADR-0055, ADR-0056, ADR-0057, ADR-0058,
-  ADR-0063, ADR-0064, ADR-0067, ADR-0068, ADR-0069)
+  ADR-0063, ADR-0064, ADR-0067, ADR-0068, ADR-0069, ADR-0070, ADR-0077)
 - `docs/subsystems/core.md`, `text-and-formats.md`,
   `sys-and-platform.md`, `rendering.md`, `ui-and-theme.md`,
   `frontends.md`, `toolchains.md`, `vim-mode.md`, `editor.md`

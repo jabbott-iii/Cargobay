@@ -336,8 +336,9 @@ mod tests {
         let registry = cargobay_editor::shell::commands::registry();
         let none = keymap(&registry, &Settings::default());
         assert_eq!(none.problems(), [], "the default alone");
-        // The shell's 4, and the editing commands' 41 (M4.2).
-        assert_eq!(none.bindings("insert").len(), 45);
+        // The shell's 4, the editing commands' 41 (M4.2) and the
+        // workbench's 5 (M4.13).
+        assert_eq!(none.bindings("insert").len(), 50);
 
         let (got, _) = settings(
             "[keymap.insert]\n\"ctrl+b\" = \"window.close\"\n\"alt+q\" = \"window.quit\"\n\"ctrl+j ctrl+j\" = \"panel.showOutput\"\n",

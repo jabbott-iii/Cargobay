@@ -331,8 +331,8 @@ five diagrams. Every arrow is an edge of the dependency matrix. Only
 (on `core`, `platform`, `gfx` and `font`, M2.6, and `ui`, M3.2), the
 binary (on `core`, `platform` and `gui`, M2.6, `ui`, M3.8, `codec`
 and `editor`, M3.4, and `workspace`, M4.7), `editor` (on `core` and `ui`,
-M3.4, `text`, M4.1, and `codec`, M4.6), `workspace` (on `core`, `codec`
-and `text`, M4.7, and `platform`, M4.11) and `ui` (on
+M3.4, `text`, M4.1, `codec`, M4.6, and `workspace`, M4.13), `workspace`
+(on `core`, `codec` and `text`, M4.7, and `platform`, M4.11) and `ui` (on
 `core`, M3.1, `codec`, M3.2, and `text`, M3.6) declare dependencies yet; their
 edges, and the three dev-dependencies on `cargobay-core` that the tests
 of `codec`, `text` and `font` use, are solid. Every
@@ -526,12 +526,13 @@ flowchart LR
 `cargobay-editor` is where every feature is written once (ADR-0003); it
 draws through `ui` and never depends on `gui` or `tui`. Its thirteen edges
 are added as its parts land: those to `core` and `ui` came with the shell
-(M3.4), the one to `text` with the editor view (M4.1), and the one to
-`codec` with the keymaps (M4.6).
+(M3.4), the one to `text` with the editor view (M4.1), the one to
+`codec` with the keymaps (M4.6), and the one to `workspace` with the
+workbench, whose editors edit `workspace`'s buffers (M4.13, ADR-0077).
 
 ```mermaid
 flowchart LR
-    k_editor["cargobay-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)<br/>planned: vim mode M7.2<br/>every panel"]
+    k_editor["cargobay-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)<br/>the workbench: explorer,<br/>groups, dialogs (M4.13)<br/>planned: vim mode M7.2<br/>the other panels"]
 
     subgraph L3["Layer 3"]
         k_lang["cargobay-lang<br/>planned M6.7"]
@@ -555,9 +556,9 @@ flowchart LR
 
     k_editor -->|"input, geometry (M3.4)"| k_core
     k_editor -->|"Rope, Selection,<br/>clusters (M4.1)"| k_text
-    k_editor -->|"Tree, controls,<br/>palette (M3.4);<br/>the view's widgets,<br/>scrollbars (M4.1)"| k_ui
+    k_editor -->|"Tree, controls,<br/>palette (M3.4);<br/>the view's widgets,<br/>scrollbars (M4.1);<br/>tree view, dimmed rows,<br/>modals (M4.13)"| k_ui
     k_editor -->|"toml: keymaps (M4.6)"| k_codec
-    k_editor -.->|"planned M4.13:<br/>explorer, tabs"| k_workspace
+    k_editor -->|"files, buffers, session,<br/>trust's Verdict: the<br/>workbench (M4.13)"| k_workspace
     k_editor -.->|"planned M4.4:<br/>find and replace"| k_regex
     k_editor -.->|"planned M5.4:<br/>terminal panel"| k_term
     k_editor -.->|"planned M6.2:<br/>highlighting"| k_syntax
@@ -583,8 +584,9 @@ them with the shell (M3.4, ADR-0060), whose activity bar shows `gui`'s
 first icons; `tui` is to map them onto cells (M7.1). The frontends
 know nothing of editors, languages or tools
 (`docs/subsystems/frontends.md`). `app` connects
-them to `editor`'s shell (M3.4), and is to show its editor view from
-M4.3, when files open (ADR-0063); it reads its settings through
+them to `editor`'s shell (M3.4), and is to show its workbench, with its
+editors (M4.13), from M4.3, when folders and files open (ADR-0063,
+ADR-0070); it reads its settings through
 `workspace::settings` (M4.7, ADR-0067). The matrix lets `app` use every
 crate in the rows above its own; only eight edges are drawn, each
 labelled with the task whose work needs it.
@@ -593,7 +595,7 @@ labelled with the task whose work needs it.
 flowchart LR
     k_app["cargobay, crates/app:<br/>the binary<br/>--print-startup-time (M2.6)<br/>the main loop (M3.8)<br/>the shell's wiring,<br/>settings (M3.4, M4.7)"]
     subgraph L4["Layer 4: views, frontends"]
-        k_editor["cargobay-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)"]
+        k_editor["cargobay-editor<br/>the shell (M3.4)<br/>the editor view (M4.1)<br/>commands, keymaps (M4.6)<br/>the workbench (M4.13)"]
         k_gui["cargobay-gui<br/>Gui, first_frame,<br/>GuiError (M2.6)<br/>the theme's text<br/>colors (M3.2)<br/>Painter, FontMetrics,<br/>Icon (M3.5)<br/>render, the backdrop's<br/>builders (M3.8)<br/>icons, set_icon (M3.4)"]
         k_tui["cargobay-tui<br/>planned M7.1: renderer<br/>and input decoder"]
     end
@@ -612,7 +614,7 @@ flowchart LR
 
     k_app -->|"Gui (M2.6)"| k_gui
     k_app -.->|"planned M7.1: --tui"| k_tui
-    k_app -->|"the shell (M3.4),<br/>the user's keymap (M4.6),<br/>planned M4.3:<br/>the editor view"| k_editor
+    k_app -->|"the shell (M3.4),<br/>the user's keymap (M4.6),<br/>planned M4.3:<br/>the workbench"| k_editor
     k_app -->|"Tree: input (M3.8),<br/>the shell's tree (M3.4)"| k_ui
     k_app -->|"toml: settings (M3.4),<br/>[keymap] (M4.6)"| k_codec
     k_app -->|"settings: Schema,<br/>SettingsFile (M4.7)"| k_workspace
@@ -626,10 +628,11 @@ flowchart LR
     k_tui -.->|"planned M7.1"| k_core
     k_tui -.->|"planned M7.1:<br/>terminal guard"| k_platform
     k_tui -.->|"planned M7.1:<br/>draw lists, theme"| k_ui
-    k_editor -->|"Tree, controls,<br/>palette (M3.4);<br/>the view's widgets,<br/>scrollbars (M4.1)"| k_ui
+    k_editor -->|"Tree, controls,<br/>palette (M3.4);<br/>the view's widgets,<br/>scrollbars (M4.1);<br/>tree view, dimmed rows,<br/>modals (M4.13)"| k_ui
     k_editor -->|"input, geometry (M3.4)"| k_core
     k_editor -->|"Rope, Selection,<br/>clusters (M4.1)"| k_text
     k_editor -->|"toml: keymaps (M4.6)"| k_codec
+    k_editor -->|"files, buffers, session,<br/>trust's Verdict: the<br/>workbench (M4.13)"| k_workspace
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
@@ -1054,7 +1057,7 @@ flowchart LR
     c_bench -->|"measures its text<br/>with FontMetrics (M3.3);<br/>paints the view<br/>with Painter (M4.1)"| k_gui
     c_bench -->|"scrolls an EditorView<br/>(M4.1)"| k_editor
     c_bench -->|"the window's<br/>framebuffers (M4.1)"| k_gfx
-    c_bench -->|"opens a 100 MB file<br/>with Buffers (M4.11)"| k_workspace
+    c_bench -->|"opens a 100 MB file<br/>with Buffers (M4.11);<br/>loads the keystroke<br/>suites' buffers (M4.13)"| k_workspace
     c_testkit -.->|"planned M5.1"| k_core
     c_testkit -.->|"planned M6.1"| k_codec
     c_testkit -.->|"planned M6.1"| k_rpc
@@ -1185,15 +1188,15 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
 | `cargobay-syntax` | `crates/syntax` | 2, services | deny | nothing | M6.2, M13.2, M13.3, M15.8 | none |
 | `cargobay-term` | `crates/term` | 2, services | deny | nothing | M5.8, M5.4 | none |
 | `cargobay-workspace` | `crates/workspace` | 2, services | deny | `folder` with its ignore files, `trust`, `settings` and the error, and fuzz targets `ignore` and `settings` (M4.7); `buffers`, the file tree model of `files`, `session`, the error's variants for them, and fuzz target `session` (M4.11); answers bound to one question, `buffers::Answer`, `Buffer::asked` and `WorkspaceError::AnswerToAnotherBuffer` (M4.12); the folders `trust` never trusts, `trust::check` and `WorkspaceError::TrustRefused` (M4.14) | M4.4, M4.5 | `core`, `platform`, `codec`, `text` |
-| `cargobay-ui` | `crates/ui` | 2, services | deny | `tree`, `layout`, `focus`, `input`, `metrics`, `draw`, `a11y` and the error (M3.1); `theme`, with the bundled `themes/cargobay-dark.toml`, the error's theme variants and fuzz target `theme` (M3.2); `widgets`, the controls, the theme the tree holds and `UiError::WrongWidget` (M3.6); `widgets`' collections (list, tree view, table), tab strip, splitter, card and code block, which each layout binds (M3.7); `overlay`, `widgets`' modal dialog, tooltip, toast, and command palette, `Row::matched`, `Response::blocked`, the accessibility tree's `modal`, `description`, and `active`, `TextMetrics::scale`, `input::PRESS_SLOP`, and the error's overlay variants (M3.3); the `current-line` token, and `widgets::is_hidden` and `widgets::flag_at` made public for the editor view (M4.1) | none: `anim` has no task yet | `core`, `codec`, `text` |
+| `cargobay-ui` | `crates/ui` | 2, services | deny | `tree`, `layout`, `focus`, `input`, `metrics`, `draw`, `a11y` and the error (M3.1); `theme`, with the bundled `themes/cargobay-dark.toml`, the error's theme variants and fuzz target `theme` (M3.2); `widgets`, the controls, the theme the tree holds and `UiError::WrongWidget` (M3.6); `widgets`' collections (list, tree view, table), tab strip, splitter, card and code block, which each layout binds (M3.7); `overlay`, `widgets`' modal dialog, tooltip, toast, and command palette, `Row::matched`, `Response::blocked`, the accessibility tree's `modal`, `description`, and `active`, `TextMetrics::scale`, `input::PRESS_SLOP`, and the error's overlay variants (M3.3); the `current-line` token, and `widgets::is_hidden` and `widgets::flag_at` made public for the editor view (M4.1); `Row::dimmed` and `Row::is_dimmed`, with their two contrast pairs in the theme (M4.13) | none: `anim` has no task yet | `core`, `codec`, `text` |
 | `cargobay-lang` | `crates/lang` | 3, language and tool features | deny | nothing | M6.7, M6.8, M6.3, M6.4, M6.6, M13.1 | none |
 | `cargobay-vcs` | `crates/vcs` | 3, language and tool features | deny | nothing | M8.1, M8.3 | none |
 | `cargobay-agent` | `crates/agent` | 3, language and tool features | deny | nothing | M9.3, M9.4 | none |
 | `cargobay-mobile` | `crates/mobile` | 3, language and tool features | deny | nothing | M10.2, M10.3, M10.4, M10.5, M10.6, M11.3, M11.4, M11.5 | none |
-| `cargobay-editor` | `crates/editor` | 4, views and frontends | deny | the shell, `shell`, with its commands and matcher, `shell::commands`, and its widgets, `shell::parts` (M3.4); the editor view, `view`, with its error, `EditorError` (M4.1); the command registry, `command`, and the keymaps and their engine, `keymap`, with the default keymap `keymaps/default.toml` and fuzz target `keymap` (M4.6); editing, `edit`, with the editing commands' bindings in the default keymap (M4.2) | M4.3, M4.4, M5.4, M5.6, M6.2, M6.7, M6.8, M6.3, M6.6, M7.2, M7.3, M7.4, M8.2, M8.3, M9.4, M9.5, M10.6, M11.6, M13.4, M15.5, M15.6, M15.7, M15.8 | `core`, `codec`, `text`, `ui` |
+| `cargobay-editor` | `crates/editor` | 4, views and frontends | deny | the shell, `shell`, with its commands and matcher, `shell::commands`, and its widgets, `shell::parts` (M3.4); the editor view, `view`, with its error, `EditorError` (M4.1); the command registry, `command`, and the keymaps and their engine, `keymap`, with the default keymap `keymaps/default.toml` and fuzz target `keymap` (M4.6); editing, `edit`, with the editing commands' bindings in the default keymap (M4.2); the workbench, `workbench`, with the explorer, editor groups, the trust prompt and the save question, its commands' bindings in the default keymap, `edit`'s editors over `workspace`'s buffers and the error's `Workspace` and `OutOfStep` (M4.13) | M4.3, M4.4, M5.4, M5.6, M6.2, M6.7, M6.8, M6.3, M6.6, M7.2, M7.3, M7.4, M8.2, M8.3, M9.4, M9.5, M10.6, M11.6, M13.4, M15.5, M15.6, M15.7, M15.8 | `core`, `codec`, `text`, `ui`, `workspace` |
 | `cargobay-gui` | `crates/gui` | 4, views and frontends | deny | `Gui`, `first_frame`, the error, and the window test (M2.6), with `Gui::render` painting `ui` frames, the backdrop built on threads of its own and `first_frame::tree` (M3.8); the first frame's text colors from `ui`'s bundled theme (M3.2); `paint::Painter`, `metrics::FontMetrics`, `icon::Icon` and `ui`'s golden scenes (M3.5); the golden scenes of `ui`'s controls in `tests/controls/mod.rs` (M3.6); the golden scenes of `ui`'s M3.7 components in `tests/components/mod.rs` (M3.7); the golden scenes of `ui`'s overlays in `tests/overlays/mod.rs` (M3.3); the activity bar's six icons, `icons`, and `Gui::set_icon` (M3.4) | — | `core`, `platform`, `gfx`, `font`, `ui` |
 | `cargobay-tui` | `crates/tui` | 4, views and frontends | deny | nothing | M7.1, M7.5 | none |
-| `cargobay` (app) | `crates/app` | 5, application | deny | a `main` (M0.1) that opens the window, shows the first frame and takes `--print-startup-time` (M2.6); the event-driven main loop, with its window test (M3.8); the shell's wiring, the settings and the shell's golden scenes (M3.4); the editor view's golden scenes (M4.1); the user's keymap, `settings.toml`'s `[keymap]` (M4.6); the settings read through `workspace::settings` (M4.7) | M4.9, M7.1, M7.5, M14.4 | `core`, `platform`, `codec`, `workspace`, `gui`, `ui`, `editor` |
+| `cargobay` (app) | `crates/app` | 5, application | deny | a `main` (M0.1) that opens the window, shows the first frame and takes `--print-startup-time` (M2.6); the event-driven main loop, with its window test (M3.8); the shell's wiring, the settings and the shell's golden scenes (M3.4); the editor view's golden scenes (M4.1); the user's keymap, `settings.toml`'s `[keymap]` (M4.6); the settings read through `workspace::settings` (M4.7); the workbench's golden scenes (M4.13) | M4.9, M7.1, M7.5, M14.4 | `core`, `platform`, `codec`, `workspace`, `gui`, `ui`, `editor` |
 | `xtask` | `xtask` | 6, tools | deny | `deps`, `layers`, `unsafe-audit`, `ci` (M0.3), with `unsafe-audit`'s rules for doc tests, proc macros and pass-through macros (M0.15); `headers` (M0.7); `workflows` (M0.8); `crates` (M0.9), with ADR-0028's sections and order and the `LICENSE` and `NOTICE` copies (M0.13); escaped paths, links never resolved (M0.10); `ucd` (M1.1); `fuzz-smoke` (M1.6); `features` and `site`, with `headers` for HTML, CSS and JS (M0.14, which awaits its published page); `bench` (M1.9); `golden`, a step of `ci` (M2.4); `theme`, the last step of `ci` (M3.2) | `tools` (M5.1), `package` (M11.6, M12.4, M14.4) | `core`, `codec` |
 | `cargobay-bench` | `bench` | 6, tools | deny | `harness`, `baseline`, `cli`, `suites::text` and the binary (M1.9); `suites::font` (M2.5); `suites::ui` (M3.3); `suites::editor` (M4.1), with the keystroke suites (M4.2); `suites::workspace`, opening a 100 MB file (M4.11) | suites for M4.4, M9.4, M14.3, M15.2, M15.5 | `core`, `codec`, `text`, `font`, `gfx`, `ui`, `gui`, `editor`, `workspace` |
 | `cargobay-testkit` | `crates/testkit` | 6, tools (dev-only) | deny | nothing | M5.1, M6.1 | none |
@@ -1238,4 +1241,4 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
 - `docs/decisions.md`: ADR-0002, ADR-0003, ADR-0008, ADR-0009, ADR-0010,
   ADR-0017, ADR-0018, ADR-0027, ADR-0028, ADR-0029, ADR-0044, ADR-0046,
   ADR-0047, ADR-0049, ADR-0052, ADR-0053, ADR-0054, ADR-0055, ADR-0056,
-  ADR-0067, ADR-0068 and ADR-0069
+  ADR-0067, ADR-0068, ADR-0069, ADR-0070 and ADR-0077

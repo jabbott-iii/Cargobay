@@ -235,6 +235,19 @@ text = "text-2"
 on = ["row-hover", "teal-glow"]
 size = "large"
 
+# A dimmed row's text, the explorer's ignored entries (ADR-0077):
+# `text-3` at rest and hovered, `text-2` selected, on `teal-glow`, where
+# `text-3` falls below AA.
+[[contrast.use]]
+text = "text-3"
+on = ["row-hover"]
+size = "normal"
+
+[[contrast.use]]
+text = "text-2"
+on = ["teal-glow"]
+size = "normal"
+
 # A card's tab label on its pill, and a card's kicker and line of text on
 # its `ghost` fill.
 [[contrast.use]]

@@ -423,6 +423,23 @@ impl EditorView {
         self.area(tree).map(Area::position)
     }
 
+    /// Scrolls to `position`, as a session saved it: the next layout moves
+    /// it into the text, to its last line, that line's last row and less
+    /// than a row's height past it, and no further left than the widest
+    /// line laid out allows, or to the left edge with soft wrap on.
+    ///
+    /// # Errors
+    ///
+    /// As for [`text`](Self::text).
+    pub fn set_position(
+        &self,
+        tree: &mut Tree,
+        position: ScrollPosition,
+    ) -> Result<(), EditorError> {
+        self.area_mut(tree)?.set_position(position);
+        Ok(())
+    }
+
     /// Shows `text` with `selection`, dropping the layouts kept of the old
     /// text; the position is kept, moved up if the text is shorter.
     ///

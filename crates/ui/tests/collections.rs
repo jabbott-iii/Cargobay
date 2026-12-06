@@ -1830,6 +1830,85 @@ fn each_collection_paints_each_state_in_the_theme_s_tokens() {
     }
 }
 
+#[test]
+fn a_dimmed_row_paints_its_text_in_text_3_and_text_2_while_selected() {
+    use Token::*;
+    let c = |tokens: &[Token]| tokens.iter().map(|&token| color(token)).collect::<Vec<_>>();
+    let list = || Collection::list("Files", vec![Row::new("target").dimmed(true)]);
+    let folder = || {
+        Collection::tree_view(
+            "Explorer",
+            vec![Row::new("target").expanded(false).dimmed(true)],
+        )
+    };
+    // A search's match stays `teal-hi`; the rest of the label is dimmed.
+    let matched = || {
+        Collection::list(
+            "Files",
+            vec![Row::new("target").matched(Some(0..3)).dimmed(true)],
+        )
+    };
+    let cases: Vec<(&str, Collection, In, Vec<Color>)> = vec![
+        ("list", list(), In::Rest, c(&[Text3])),
+        ("list", list(), In::Hover, c(&[RowHover, Text3])),
+        ("list", list(), In::Selected, c(&[TealGlow, Text2])),
+        ("list", list(), In::SelectedHover, c(&[TealGlow, Text2])),
+        ("list", list(), In::Disabled, c(&[Text3])),
+        // The chevron keeps its `text-2`.
+        ("tree", folder(), In::Rest, c(&[Text2, Text2, Text3])),
+        (
+            "tree",
+            folder(),
+            In::Hover,
+            c(&[RowHover, Text2, Text2, Text3]),
+        ),
+        (
+            "tree",
+            folder(),
+            In::Selected,
+            c(&[TealGlow, Text2, Text2, Text2]),
+        ),
+        ("matched", matched(), In::Rest, c(&[TealHi, Text3])),
+        (
+            "matched",
+            matched(),
+            In::Selected,
+            c(&[TealGlow, TealHi, Text2]),
+        ),
+    ];
+    for (name, collection, state, expected) in cases {
+        assert_eq!(looks(collection, state), expected, "{name} {state:?}");
+    }
+}
+
+#[test]
+fn a_dimmed_row_s_cells_in_a_table_paint_as_they_are() {
+    use Token::*;
+    let c = |tokens: &[Token]| tokens.iter().map(|&token| color(token)).collect::<Vec<_>>();
+    let table = Collection::table(
+        "Problems",
+        [Column::new("Severity", 80.0), Column::new("Message", 240.0)],
+        vec![Row::cells(["error", "mismatched types"]).dimmed(true)],
+    );
+    assert_eq!(
+        looks(table, In::Rest),
+        c(&[TableHead, Teal, Teal, Teal, Line, Text, Text])
+    );
+}
+
+#[test]
+fn dimming_a_row_repaints_it() {
+    let (mut tree, id) = single(Collection::list("Files", vec![Row::new("target")]));
+    let _ = painted(&mut tree);
+    widgets::update(&mut tree, id, |view: &mut Collection| {
+        view.set_model(vec![Row::new("target").dimmed(true)]);
+    })
+    .expect("dim");
+    let frame = tree.frame(WINDOW, &METRICS).expect("a frame");
+    assert!(!frame.damage.is_empty(), "no damage");
+    assert_eq!(colors(frame.list.commands()), vec![color(Token::Text3)]);
+}
+
 /// Whether `commands` hold a focus outline: a `teal` border
 /// [`FOCUS_WIDTH`] wide at `bounds`, inside them.
 fn outline(commands: &[Command], bounds: Rect) -> bool {

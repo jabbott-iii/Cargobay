@@ -31,7 +31,7 @@ use std::ops::Range;
 use cargobay_ui::draw::IconId;
 
 use crate::command::Registry;
-use crate::edit;
+use crate::{edit, workbench};
 
 pub use crate::command::{MATCH, MAX_QUERY_CHARS, RUN, WORD_START};
 
@@ -256,16 +256,21 @@ impl Command {
 
 /// A registry of the shell's commands, each with its id and title, in
 /// [`Command::ALL`]'s order, then the editing commands, in
-/// [`edit::Command::ALL`]'s (M4.2, ADR-0065): the registry the default
-/// keymap and the user's bindings are read against. The palette lists the
-/// commands of it that the shell runs.
+/// [`edit::Command::ALL`]'s (M4.2, ADR-0065), then the workbench's, in
+/// [`workbench::Command::ALL`]'s (M4.13): the registry the default keymap
+/// and the user's bindings are read against. The shell's palette lists
+/// the commands of it that the shell runs, and a
+/// [`Workbench`](workbench::Workbench)'s every one.
 ///
 /// ```
-/// use cargobay_editor::edit;
 /// use cargobay_editor::shell::commands::{Command, registry};
+/// use cargobay_editor::{edit, workbench};
 ///
 /// let registry = registry();
-/// assert_eq!(registry.len(), Command::ALL.len() + edit::Command::ALL.len());
+/// assert_eq!(
+///     registry.len(),
+///     Command::ALL.len() + edit::Command::ALL.len() + workbench::Command::ALL.len()
+/// );
 /// assert_eq!(
 ///     registry.get("palette.open").map(|entry| entry.title()),
 ///     Some(Command::OpenPalette.title())
@@ -285,6 +290,8 @@ pub fn registry() -> Registry {
     edit::Command::register(&mut registry).expect(
         "the editing ids are valid, distinct and the shell's are not among them: tests check them",
     );
+    workbench::Command::register(&mut registry)
+        .expect("the workbench's ids are valid, distinct and none of the others: tests check them");
     registry
 }
 
@@ -501,12 +508,21 @@ mod tests {
     #[test]
     fn the_registry_holds_every_command_in_order_with_its_title() {
         let registry = registry();
-        assert_eq!(registry.len(), 14 + 40, "the shell's, then the editor's");
-        let (shell, editing) = registry.entries().split_at(Command::ALL.len());
+        assert_eq!(
+            registry.len(),
+            14 + 40 + 5,
+            "the shell's, then the editor's, then the workbench's"
+        );
+        let (shell, rest) = registry.entries().split_at(Command::ALL.len());
+        let (editing, workbench) = rest.split_at(edit::Command::ALL.len());
         for (entry, command) in shell.iter().zip(Command::ALL) {
             assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
         }
         for (entry, command) in editing.iter().zip(edit::Command::ALL) {
+            assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
+        }
+        assert_eq!(workbench.len(), workbench::Command::ALL.len());
+        for (entry, command) in workbench.iter().zip(workbench::Command::ALL) {
             assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
         }
     }

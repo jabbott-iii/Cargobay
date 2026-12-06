@@ -223,8 +223,10 @@ their rules, names and limits; in short:
   registry's titles with M3.4's subsequence matcher, which moved into
   `editor::command`;
 - the shell registers its 14 commands, `view.showExplorer` to
-  `window.close` and `palette.open` ("Command Palette: Show"), and from
-  M4.2 the 40 editing commands after them ("Editing" below);
+  `window.close` and `palette.open` ("Command Palette: Show"), from M4.2
+  the 40 editing commands after them ("Editing" below), and from M4.13
+  the workbench's 5 after those, `view.splitEditor` and
+  `view.focusGroup1` to `view.focusGroup4` ("Workbench" below);
 - keys are steps separated by one space, each its modifiers (`ctrl`,
   `shift`, `alt`, `super`, each at most once, in any order) and one key,
   joined by `+`: `ctrl+shift+p`, `ctrl+k ctrl+s`. A key is named by its
@@ -238,8 +240,9 @@ their rules, names and limits; in short:
   `keymaps/default.toml`, compiled in from `cargobay-editor`'s copy of it,
   `crates/editor/keymaps/default.toml`, which `cargo xtask crates` keeps
   byte for byte the same (ADR-0076): `start = "insert"`, and
-  `[keymap.insert]` with the four shortcuts the shell had, and from M4.2
-  the editing commands' 41 bindings. The user's
+  `[keymap.insert]` with the four shortcuts the shell had, from M4.2
+  the editing commands' 41 bindings, and from M4.13 the workbench's five:
+  Ctrl+\ and Ctrl+1 to Ctrl+4. The user's
   bindings are `settings.toml`'s `[keymap.<mode>]` tables, a layer over
   it, read once at start by the binary, where an empty string unbinds the
   default's keys;
@@ -273,16 +276,24 @@ builds the keymap viewer, and the status bar shows a mode from vim mode on
 ### Editing
 
 What is built (M4.2, ADR-0065): `editor::edit::Editor`, an editor view
-over a buffer's rope and its `History`, which runs the editing commands on
-every cursor at once, answers typed text and the mouse, and asks its owner
-for the clipboard. The rustdoc of `editor::edit` is authoritative for its
-rules; in short:
+over an open buffer of `workspace::buffers`, which runs the editing
+commands on every cursor at once, answers typed text and the mouse, and
+asks its owner for the clipboard. The rustdoc of `editor::edit` is
+authoritative for its rules; in short:
 
+- the text and its `History` are the buffer's, not the editor's, since
+  ADR-0077 (an open file's text lives in its buffer, which every editor of
+  it edits): its owner gives each call the editor's buffer, an edit goes
+  through `Buffer::edit`, and the changes come back for the owner to have
+  every other editor of the buffer `follow`, its selection moved through
+  them. A read-only buffer refuses edits, and its editors still move and
+  copy. An editor given another buffer, or one that changed without it,
+  returns `EditorError::OutOfStep`;
 - 40 commands with `editor.` ids (`editor.cursorWordLeftSelect`,
   `editor.deleteLeft`, `editor.undo`, `editor.copy`…), registered by the
   shell after its own 14, so that the default keymap binds them. The
-  palette lists the commands the shell runs, so it lists these once M4.13
-  puts an editor in the shell;
+  shell's palette lists only the commands the shell runs; the
+  workbench's lists every one ("Workbench" below);
 - motions, each with a `…Select` twin: a grapheme cluster (what a reader
   sees as one character) left or right, a selection collapsing to its
   start or end; a word, a run of word characters or of Visual Studio
@@ -321,8 +332,121 @@ arrows, Ctrl+arrows, Home and End, Ctrl+Home and Ctrl+End, Page Up and
 Page Down, each with Shift to select; Backspace, Delete, Ctrl+Backspace and
 Ctrl+Delete; Enter, Tab and Shift+Tab; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y;
 Ctrl+C, Ctrl+X and Ctrl+V; Ctrl+A; Shift+Alt+Up and Shift+Alt+Down; and
-Escape. The binary shows no editor until M4.3, which also routes the
-window's clipboard to it.
+Escape. The binary shows no editor until M4.3, which puts the workbench
+in the window and routes the window's clipboard to it.
+
+### Workbench
+
+What is built (M4.13, ADR-0070, ADR-0077): `editor::workbench::Workbench`,
+the shell with a folder's files, the open editors, editor groups, and the
+trust prompt and the save question. Its owner keeps the
+`workspace::buffers::Buffers`: the workbench never touches the file
+system, and hands what needs it back as a `Request` (read a folder, open
+a file, the clipboard, an answer), which the owner runs on a worker
+(`AGENTS.md` rule 6). The rustdoc of `editor::workbench` is authoritative
+for its rules; in short:
+
+- **The explorer.** The Explorer view shows the open editors, a list
+  under an `OPEN EDITORS` eyebrow while any is open, and the open
+  folder's files, a tree view under a `FILES` eyebrow, as
+  `workspace::files` gives them: every entry, folders first, those the
+  ignore files leave out dimmed (`Row::dimmed`, `text-3`, `text-2` while
+  selected) in every folder, trusted or not, so no file hides from a user
+  deciding whether to trust the folder (ADR-0070). Folders stay closed
+  until opened, and each is read once, the first time. Enter or a press
+  opens or closes a folder and asks to open a file. A symbolic link shows
+  and is never followed or opened. The open editors list keeps the
+  user's own moves in it until another editor shows. A file's name, in a
+  tab, the open editors or the files, shows each hidden character as
+  U+FFFD.
+- **Editors and groups.** Each editor is an `edit::Editor` over a buffer
+  ("Editing" above), and every other editor of the buffer follows its
+  edits. The editor area holds one to `MAX_GROUPS` (4) groups side by
+  side, with a `ui` splitter between each two, each a tab strip of at
+  most `ui::widgets::MAX_TABS` editors over the one it shows; the welcome
+  shows while no editor is open. A file opens in the active group, the
+  one focus was in last: its editor there, or a new one after the active
+  tab. Ctrl+\ splits the active editor to the right, into a new group
+  after the active one, with the same buffer, selection and scroll.
+  Ctrl+1 to Ctrl+4 focus the editor a group shows. A press on a tab shows
+  and focuses its editor; Left, Right, Home and End on a tab strip show
+  the tab they move to and leave focus on the strip; Delete or the close
+  control closes a tab, and a group's last tab closes the group, unless
+  it is the only one. Each time the number of groups changes, each
+  splitter gives the group before it an equal share of the space left
+  (a quarter of four, a third of three, a half of two), so each divider
+  comes out of the groups after it. When a buffer's last editor closes,
+  the buffer closes too, unless it has unsaved changes, a save running or
+  a question asked, which the owner keeps (M4.3).
+- **Sessions.** `Workbench::restore` lays out a `workspace::session`'s
+  groups side by side in the order the session gives, a stacked split's
+  too, with each editor's selection and scroll; a fifth group's editors
+  and later ones go to the fourth, and each group keeps at most
+  `MAX_TABS` editors.
+- **Events.** Each input event goes to the `ui` tree first, then to the
+  editors (typing, presses and drags on their text), then to the
+  workbench's widgets (tabs, the explorer, the dialogs) and the shell's.
+  A key no widget handled and no modal blocked goes to the keymap: the
+  shell runs its commands, the workbench its five, and the editor whose
+  text has focus the editing commands, as the palette does, which lists
+  every command.
+- **The trust prompt.** `Workbench::ask_trust` opens a modal dialog for a
+  folder with what `workspace::trust::check` found (ADR-0078, the check
+  before trust): its title "Trust this folder?", that trusting a folder
+  trusts every folder inside it and lets their code run, the folder's
+  path, and either the reason it is never trusted (the root folder, the
+  home folder or one holding it) with a single **Close** button, or each
+  warning, as `trust::Warning`'s `Display` gives it, in a column that
+  scrolls past 160 units, or a line saying none was found, with **Don't
+  trust** and **Trust**. Both say what the check does not see (ADR-0078):
+  it compares paths, so another path to the home folder, such as a bind
+  mount or a spelling in another case, is not refused; it follows links,
+  and describes each folder as it was when it ran; on a network or FUSE
+  file system the server decides who may write; and it sees whether a
+  folder has an access control list, not what the list allows.
+- **The save question.** `Workbench::ask_save` opens a modal dialog for a
+  `workspace::buffers::SaveQuestion` a save asked (ADR-0068, ADR-0070):
+  the file's path, from the open folder when it is inside it, why it asks
+  (another hard link, another owner or group for a new file, or a file
+  that appeared at the path), and its three answers, **In place**, **New
+  file** and **Cancel**. An answer comes back as `Request::Save`, with
+  the `SaveMode` that only that question makes, for the owner to give to
+  `Buffers::save`.
+- Each dialog leaves focus on itself, so Enter or Space alone answers
+  nothing. Its buttons that act, **Trust**, **In place** and **New file**,
+  open disabled, so keys typed ahead of it, such as Tab, Tab and Space,
+  pass over them and can only decline or cancel it, and a press on them
+  does nothing (ADR-0079, the dialogs' delay). They are enabled once
+  `workbench::DIALOG_DELAY`, 500 ms from the time `ask_trust` or
+  `ask_save` is given, has passed and no key is held: a key held when the
+  dialog opened, or pressed since, counts until it comes up, a modifier
+  too, and the window's loss of focus forgets them, as their releases go
+  to another window. `Workbench::next_deadline` gives the main loop the
+  delay's end, and `update` and `handle` enable the buttons, without
+  moving focus. Escape declines or cancels, and a dialog opened over
+  another closes the first, declined or canceled, giving that answer
+  back, and starts a delay of its own. A press the tree blocks after a
+  dialog closes (ADR-0055) opens no row of the explorer. While a modal is
+  open, a file that opens or a group that splits shows its editor and
+  leaves focus on the modal. A
+  path shows each character that shows nothing or changes how the text
+  around it reads (`ui::widgets::is_hidden`: a control, bidirectional
+  formatting or invisible format character) as U+FFFD, as the explorer
+  does, so `invoice\u{202E}fdp.exe` cannot pass for `invoiceexe.pdf`; a
+  warning's `Display` writes such a character as an escape already. A
+  paragraph longer than `MAX_PARAGRAPH_LINES` (6) lines is cut on screen,
+  its last line ending in an ellipsis, and the accessibility tree has all
+  of it.
+
+Left for later: M4.3 puts the workbench in the window, opens a folder,
+asks trust, captures and saves the session, and binds a save; until then
+the title strip says `NO FOLDER`. No prompt yet asks to discard a modified
+buffer whose last editor closes (the owner keeps it open). `restore`
+ignores a split's axis and weights, and a split or a close shares the
+space anew rather than keeping the user's splitter positions. Tabs show
+no modified or read-only mark, and the open editors list names two
+editors of one file the same, with no group. A folder's read that was
+cut short or failed shows no message yet.
 
 ### Shell layout (jabbott.dev look, `docs/subsystems/ui-and-theme.md`)
 
@@ -359,7 +483,8 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
 - every view and bottom tab empty until its task, saying so in a line;
   the editor area shows the backdrop, with a welcome line;
 - the command palette lists the 14 commands of the shell's command
-  registry (M4.6), ranked by a subsequence matcher that scores word starts
+  registry (M4.6), and in the workbench every command of it, ranked by a
+  subsequence matcher that scores word starts
   and runs higher; in the default keymap, Ctrl+Shift+P or F1 opens it,
   and Ctrl+B and Ctrl+J toggle the panels, on a key going down, for a key
   no widget handled and no modal blocked;
@@ -387,7 +512,10 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
 
 ### Dialogs that protect the user
 
-- **Trust prompt** when opening a folder.
+- **Trust prompt** when opening a folder (built in M4.13, "Workbench"
+  above; the window shows it from M4.3).
+- **Save question** when a save would split a hard link or change a
+  file's owner or group (built in M4.13, ADR-0068, ADR-0070).
 - **Install plan** before any managed install (steps, sources, licenses).
 - **Edit proposal** diff before any agent change.
 - **Signing** password prompts that never echo and never persist.
@@ -513,4 +641,34 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
 - The open budget (M4.11): `cargobay-bench`'s `workspace/buffers/open/100mb`
   opens a 100 MB file as a worker and the main loop would
   (`docs/04-quality.md` → "Benchmarks").
+- The workbench, headless (`crates/editor/tests/workbench.rs`, M4.13):
+  a folder's entries in the explorer with ignored ones dimmed, in trusted
+  and untrusted folders, a nested ignore file's entries too, and a link
+  shown and never opened; a folder opened and closed, and a file
+  asked to be opened; tabs opening, switching and closing, the open
+  editors following; Ctrl+\ splitting up to four groups side by side,
+  each with its exact share, and Ctrl+1 to Ctrl+4 focusing them; a split
+  keeping the selection and the scroll, and a paste reaching the editor
+  that asked; a read-only buffer refusing typing while its editor moves;
+  a session's stacked groups, and more than four, restoring side by
+  side; the trust prompt refusing the root, the home folder and one
+  holding it, warning about each concern, saying when it found none and
+  that subfolders are trusted too, a bidirectional override in a path
+  shown as U+FFFD, and its answers; a file opened and a group split under
+  a dialog leaving focus on it; a press the tree blocks after a dialog
+  closes opening no row; a restored group kept to `MAX_TABS` editors,
+  showing its selected tab; a tab naming a file with a hidden character
+  by U+FFFD; the save question
+  with its file and reasons, each of its three answers reported to the
+  owner and carried out through `Buffers` (in place writing through both
+  names of a hard link, a new file splitting it, and Cancel, Escape and
+  another dialog saving nothing); the palette listing all 59 commands
+  and running the workbench's; and the explorer's parts showing only in
+  the Explorer view. Unit tests in `workbench/dialogs.rs` check a
+  paragraph's hidden characters made U+FFFD, the three flags kept whole,
+  and the ellipsis that ends a cut paragraph.
+- Golden frames of the workbench at 1280 × 800, drawn by the binary's
+  `tests/golden.rs` (M4.13): the explorer with a folder open, ignored
+  entries dimmed and a file open; two groups after a split, a file in
+  each; and the trust prompt with three warnings.
 - Responsiveness suite with slow fakes (`docs/04-quality.md`).

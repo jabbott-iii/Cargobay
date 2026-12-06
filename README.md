@@ -45,8 +45,10 @@ folder, layered settings, checked and
 written back with their comments kept, open buffers, loaded and saved on
 worker threads, which ask before a save would split a hard link or change
 a file's owner or group, and take an answer only for the file and the
-question it was given for, the file tree, read a folder at a time, and each
-folder's session in the user data folder, are built;
+question it was given for, the file tree, read a folder at a time, each
+folder's session in the user data folder, and the workbench (the explorer,
+tabs, up to four editor groups side by side, the trust prompt and the
+save's question), which the window shows from M4.3, are built;
 and
 `cargo cb` opens a Linux window and runs the event-driven main loop,
 which waits until something happens and draws only what changed: it shows

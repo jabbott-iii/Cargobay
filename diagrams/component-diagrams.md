@@ -52,7 +52,7 @@ window (M2.2, M2.7) and file metadata (M4.10), `gfx`'s rasterizer (M2.3), `font`
 (M2.5), `gui`'s first frame (M2.6), painter (M3.5) and rendering of `ui`
 frames in its window (M3.8), and `ui`'s tree,
 layout, input routing, draw lists and accessibility tree (M3.1), its
-theme (M3.2), its controls (M3.6), its collections (M3.7) and its overlays (M3.3), `editor`'s shell (M3.4) and editor view (M4.1), and `workspace`'s folders, trust and settings (M4.7) and its buffers, file tree and sessions (M4.11), have code behind their interfaces; the app's main loop opens that window and hands the tree its input (M3.8). Each arrow names the crate in
+theme (M3.2), its controls (M3.6), its collections (M3.7) and its overlays (M3.3), `editor`'s shell (M3.4), editor view (M4.1) and workbench (M4.13), and `workspace`'s folders, trust and settings (M4.7) and its buffers, file tree and sessions (M4.11), have code behind their interfaces; the app's main loop opens that window and hands the tree its input (M3.8). Each arrow names the crate in
 its group that will use an interface and the task that adds that use.
 
 ### 1.1 The app, the frontends and the editor
@@ -64,10 +64,10 @@ flowchart TB
     i_gui(("Gui (M2.6),<br/>render (M3.8)"))
     i_front(("Frontend<br/>planned M7.1"))
     i_shell(("Shell, Panels,<br/>Flow, View (M3.4)"))
-    i_editor(("EditorView (M4.1)<br/>command Registry,<br/>keymap Engine (M4.6)<br/>Editor, editing (M4.2)"))
+    i_editor(("EditorView (M4.1)<br/>command Registry,<br/>keymap Engine (M4.6)<br/>Editor, editing (M4.2)<br/>Workbench, Request,<br/>Reply (M4.13)"))
 
     c_front["Frontends<br/>cargobay-gui (M2.6, M3.5)<br/>cargobay-tui<br/>planned M7.1"]
-    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
+    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
 
     i_draw(("Tree, Widget,<br/>DrawList, Frame,<br/>TextMetrics (M3.1)"))
     i_theme(("Theme, Token<br/>(M3.2)"))
@@ -86,7 +86,7 @@ flowchart TB
     c_app -->|"app: Tree::handle (M3.8)"| i_draw
     c_app -.->|"app:<br/>planned M7.1"| i_front
     c_app -->|"app (M3.4),<br/>set_keymap (M4.6)"| i_shell
-    c_app -.->|"app: shows a view,<br/>planned M4.3"| i_editor
+    c_app -.->|"app: shows the<br/>workbench, planned M4.3"| i_editor
     i_gui --- c_front
     i_front -.- c_front
     i_shell --- c_editor
@@ -97,8 +97,8 @@ flowchart TB
     c_front -->|"gui (M3.2)"| i_theme
     c_front -->|"gui (M2.6)"| i_raster
     c_front -->|"gui (M2.6)"| i_glyphs
-    c_editor -->|"editor: the shell (M3.4),<br/>the view (M4.1)"| i_draw
-    c_editor -->|"editor: the shell (M3.4),<br/>the view (M4.1)"| i_theme
+    c_editor -->|"editor: the shell (M3.4),<br/>the view (M4.1),<br/>the workbench (M4.13)"| i_draw
+    c_editor -->|"editor: the shell (M3.4),<br/>the view (M4.1),<br/>the workbench (M4.13)"| i_theme
     c_editor -.->|"editor:<br/>planned M9.4, M9.5"| i_agentf
     c_editor -.->|"editor:<br/>planned M6.2, M6.6, M6.7"| i_langf
     c_editor -.->|"editor:<br/>planned M5.4, M8.2, M10.6"| i_toolf
@@ -138,7 +138,7 @@ flowchart TB
     c_lang["Languages<br/>cargobay-syntax<br/>cargobay-markdown<br/>cargobay-rpc<br/>cargobay-lang<br/>planned M6.1, M6.2,<br/>M6.5, M6.7"]
     i_ws(("folders, trust,<br/>settings (M4.7),<br/>buffers, files,<br/>session (M4.11)"))
     i_tools(("tool registry,<br/>Spawn, sessions<br/>planned M5.1, M5.2"))
-    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
+    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
     c_tools["Toolchains<br/>cargobay-toolchain<br/>cargobay-vcs<br/>cargobay-term<br/>cargobay-mobile<br/>planned M5.1, M5.8,<br/>M8.1, M10.2"]
     e_progs["Outside programs<br/>rust-analyzer, git,<br/>curl, SDK tools"]
 
@@ -167,7 +167,7 @@ flowchart TB
 ```mermaid
 flowchart LR
     c_front["Frontends<br/>cargobay-gui (M2.6, M3.5)<br/>cargobay-tui<br/>planned M7.1"]
-    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
+    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
     c_agents["Agents<br/>cargobay-agent<br/>planned M9.3, M9.4"]
     c_lang["Languages<br/>cargobay-syntax<br/>cargobay-markdown<br/>cargobay-rpc<br/>cargobay-lang<br/>planned M6.1, M6.2,<br/>M6.5, M6.7"]
     c_tools["Toolchains<br/>cargobay-toolchain<br/>cargobay-vcs<br/>cargobay-term<br/>cargobay-mobile<br/>planned M5.1, M5.8,<br/>M8.1, M10.2"]
@@ -338,7 +338,8 @@ the cuts of what its M3.7 components show (ADR-0052), the matches its
 rows draw, widened to whole clusters (M3.3), the editor view, which
 shows a rope and its selection and cuts long lines at a cluster boundary
 (M4.1), the editing commands, which move by cluster and edit every
-cursor through `change_each` and `History` (M4.2, ADR-0065), and
+cursor through `change_each` and `History` (M4.2, ADR-0065), a buffer's
+since M4.13, its other editors following each edit (ADR-0077), and
 `workspace`'s buffers, which hold a rope and its `History` and save in
 `file`'s two steps or write in place (M4.11, ADR-0069), and
 who will, and 2.3 how its modules use one another. Each module box names
@@ -346,7 +347,7 @@ the task that built it.
 
 ```mermaid
 flowchart LR
-    c_editor["cargobay-editor<br/>the editor view (M4.1),<br/>editing (M4.2)<br/>planned M4.4"]
+    c_editor["cargobay-editor<br/>the editor view (M4.1),<br/>editing (M4.2), over<br/>buffers (M4.13)<br/>planned M4.4"]
     c_workspace["cargobay-workspace<br/>settings, trust (M4.7)<br/>buffers, session (M4.11)<br/>planned M4.4"]
     c_syntax["cargobay-syntax<br/>planned M6.2, M13.2"]
     c_lang["cargobay-lang<br/>planned M6.7"]
@@ -374,10 +375,10 @@ flowchart LR
     c_lang -.->|"UTF-16 positions,<br/>planned M6.7"| i_pos
     c_editor -->|"the view: cuts long<br/>lines at a cluster<br/>boundary (M4.1);<br/>motions by cluster,<br/>in a window on<br/>long lines (M4.2)"| i_graph
     c_ui -->|"carets and deletes<br/>by cluster (M3.6),<br/>cuts at a cluster<br/>boundary (M3.7),<br/>widens matches (M3.3)"| i_graph
-    c_editor -->|"multi-cursor edits,<br/>change_each (M4.2)"| i_tx
+    c_editor -->|"multi-cursor edits,<br/>change_each (M4.2);<br/>other editors follow<br/>the change sets (M4.13)"| i_tx
     c_syntax -.->|"re-lex new ranges,<br/>planned M6.2"| i_tx
     c_lang -.->|"didChange,<br/>planned M6.7"| i_tx
-    c_editor -->|"one step a command,<br/>undo and redo (M4.2)"| i_hist
+    c_editor -->|"one step a command,<br/>undo and redo (M4.2),<br/>in the buffer's<br/>History (M4.13)"| i_hist
     c_workspace -->|"buffers: checkpoint,<br/>mark_saved (M4.11)"| i_hist
     c_workspace -->|"saves settings and<br/>trust.toml (M4.7)"| i_file
     c_workspace -->|"buffers: load, prepare,<br/>commit, write_in_place;<br/>sessions: save (M4.11)"| i_file
@@ -585,11 +586,14 @@ its main root, each anchored to a node or the window: a modal one makes
 the layers below it inert and keeps Tab within itself (ADR-0053), and
 what it keeps from the window comes back `Response::blocked` (ADR-0055).
 The modal dialog, the tooltip, the toast, and the command palette are
-overlays, and `gui`'s golden tests paint each in each state.
+overlays, and `gui`'s golden tests paint each in each state. A `Row` can
+be dimmed (M4.13, ADR-0077): a list or tree view shows its text in
+`text-3`, and `text-2` while selected, as `editor`'s workbench shows the
+entries a folder's ignore files leave out.
 
 ```mermaid
 flowchart TB
-    c_editor["cargobay-editor<br/>the shell, M3.4<br/>the editor view, M4.1<br/>planned M4.13"]
+    c_editor["cargobay-editor<br/>the shell, M3.4<br/>the editor view, M4.1<br/>the workbench, M4.13"]
     c_gui["cargobay-gui<br/>the first frame, M2.6<br/>the painter, M3.5<br/>the window, M3.8"]
     c_guigold["cargobay-gui tests<br/>golden.rs with<br/>controls/mod.rs (M3.6),<br/>components/mod.rs (M3.7),<br/>overlays/mod.rs (M3.3)"]
     c_app["cargobay, the app<br/>the main loop, M3.8<br/>the shell's wiring and<br/>golden scenes, M3.4"]
@@ -597,7 +601,7 @@ flowchart TB
     c_bridge["OS accessibility bridges<br/>AT-SPI, NSAccessibility,<br/>UI Automation<br/>planned M14.2"]
 
     i_controls(("widgets: Control,<br/>update, focus_outline;<br/>Button, Chip, TextInput,<br/>ScrollBar, StatusDot,<br/>SectionTitle, Eyebrow,<br/>Kicker, Breadcrumbs<br/>(M3.6); is_hidden,<br/>flag_at public (M4.1)"))
-    i_collections(("widgets: Collection,<br/>Rows, Row, Column;<br/>TabStrip, Tab, Splitter,<br/>Card, CodeBlock,<br/>CodeSpan (M3.7)"))
+    i_collections(("widgets: Collection,<br/>Rows, Row, Column;<br/>TabStrip, Tab, Splitter,<br/>Card, CodeBlock,<br/>CodeSpan (M3.7)<br/>Row::dimmed (M4.13)"))
     i_overlays(("overlay: open_overlay,<br/>close_overlay, Anchor,<br/>OverlayKind, modal, inert;<br/>Response::blocked;<br/>widgets: Modal, Tooltip,<br/>Toast, Palette (M3.3)"))
     i_tree(("Tree, Node, Widget,<br/>Style, handle,<br/>focus_next (M3.1)<br/>theme, set_theme (M3.6)"))
     i_theme(("Theme: parse,<br/>cargobay_dark, color,<br/>solid, ansi; Token,<br/>TokenColor (M3.2)<br/>bundled (M3.6)"))
@@ -610,10 +614,10 @@ flowchart TB
     c_editor -->|"the shell (M3.4),<br/>the view (M4.1)"| i_tree
     c_editor -->|"the view paints<br/>its text (M4.1)"| i_drawlist
     c_editor -->|"the view lays out<br/>its text (M4.1)"| i_metrics
-    c_editor -->|"the shell's tab strip<br/>and splitters (M3.4),<br/>planned M4.13: explorer"| i_collections
-    c_editor -->|"the shell's section title,<br/>kicker, status dots (M3.4);<br/>the view's scrollbars,<br/>is_hidden, flag_at (M4.1)"| i_controls
-    c_editor -->|"the shell's palette<br/>and tooltips (M3.4)"| i_overlays
-    c_app -->|"its golden scenes<br/>paint the shell (M3.4)<br/>and the view (M4.1)"| i_drawlist
+    c_editor -->|"the shell's tab strip<br/>and splitters (M3.4);<br/>the explorer's list and<br/>tree view, dimmed rows,<br/>the groups' tab strips<br/>and splitters (M4.13)"| i_collections
+    c_editor -->|"the shell's section title,<br/>kicker, status dots (M3.4);<br/>the view's scrollbars,<br/>is_hidden, flag_at (M4.1);<br/>the workbench's eyebrows,<br/>buttons (M4.13)"| i_controls
+    c_editor -->|"the shell's palette<br/>and tooltips (M3.4);<br/>the trust prompt and<br/>save question, Modals<br/>(M4.13)"| i_overlays
+    c_app -->|"its golden scenes<br/>paint the shell (M3.4),<br/>the view (M4.1) and<br/>the workbench (M4.13)"| i_drawlist
     c_gui -->|"paints (M3.5)"| i_drawlist
     c_gui -->|"implements as<br/>FontMetrics (M3.5)"| i_metrics
     c_gui -->|"text, text-3 of<br/>cargobay_dark (M3.2)"| i_theme
@@ -1472,7 +1476,7 @@ Docs:
 - `docs/roadmap.md`: every task ID drawn; `docs/decisions.md`: ADR-0002,
   ADR-0010, ADR-0017, ADR-0027, ADR-0028, ADR-0029, ADR-0035, ADR-0044,
   ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0052, ADR-0053, ADR-0054,
-  ADR-0055, ADR-0056, ADR-0068, ADR-0069.
+  ADR-0055, ADR-0056, ADR-0068, ADR-0069, ADR-0077.
 - `AGENTS.md` (workspace map) and each member's `README.md` (`## Status`).
 
 Code:
@@ -1497,6 +1501,7 @@ Code:
   `paint.rs`, `metrics.rs`, `icon.rs`.
 - `crates/workspace/src/`: `lib.rs`, `buffers.rs`, `files.rs`,
   `session.rs`; `crates/platform/src/file.rs`.
+- `crates/editor/src/`: `edit.rs`, `workbench.rs` and `workbench/`.
 - Tests: `crates/codec/tests/fuzz.rs`, `json.rs`, `toml.rs`, `qoi.rs`;
   `crates/text/tests/fuzz.rs`, `model.rs`, `positions.rs`, `edits.rs`;
   `crates/gfx/tests/golden.rs`; `crates/font/tests/golden.rs`;

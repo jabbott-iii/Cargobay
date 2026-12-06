@@ -534,10 +534,12 @@ impl Tree {
                 view.expansion,
                 view.selected,
             ) != (next.0.as_str(), next.1, next.2, next.3)
-                || view.matched != matched;
+                || view.matched != matched
+                || view.dimmed != row.is_dimmed();
             if changed {
                 (view.label, view.depth, view.expansion, view.selected) = next;
                 view.matched = matched;
+                view.dimmed = row.is_dimmed();
             }
             changed
         });
@@ -630,6 +632,7 @@ fn row_node(kind: CollectionKind) -> Node {
         depth: 0,
         expansion: None,
         selected: false,
+        dimmed: false,
         cut: 0.0,
         matched: Vec::new(),
     })
@@ -714,6 +717,9 @@ struct RowView {
     depth: u16,
     expansion: Option<bool>,
     selected: bool,
+    /// Whether its row is [dimmed](Row::dimmed): a list's or tree view's
+    /// text in `text-3`, and `text-2` while selected (ADR-0077).
+    dimmed: bool,
     cut: f32,
     /// The ranges of its label a search matched, on cluster boundaries,
     /// sorted and apart.
@@ -729,6 +735,7 @@ impl fmt::Debug for RowView {
             .field("depth", &self.depth)
             .field("expansion", &self.expansion)
             .field("selected", &self.selected)
+            .field("dimmed", &self.dimmed)
             .field("cut", &self.cut)
             .finish()
     }
@@ -772,24 +779,37 @@ impl Widget for RowView {
 }
 
 impl RowView {
+    /// The token of the text that no search matched: `text`, or for a
+    /// dimmed row `text-3`, and `text-2` while it is selected, on
+    /// `teal-glow`, where `text-3` would be too faint to read (ADR-0077).
+    const fn text_token(&self) -> Token {
+        match (self.dimmed, self.selected) {
+            (false, _) => Token::Text,
+            (true, false) => Token::Text3,
+            (true, true) => Token::Text2,
+        }
+    }
+
     /// Paints the row's text from `x`, in the whole `row`: its matched
     /// ranges in [`MATCH_TEXT`] (Saira Bold) and `teal-hi`, the rest in
-    /// [`ROW_TEXT`] and `text`. Each run starts at the pen the runs before
-    /// it leave, each measured once in its own style, so the text runs at
-    /// the bold widths; none starts past the row's right edge, where the
-    /// row is cut, so a long label costs only what shows of it.
+    /// [`ROW_TEXT`] and its [text token](Self::text_token). Each run
+    /// starts at the pen the runs before it leave, each measured once in
+    /// its own style, so the text runs at the bold widths; none starts past
+    /// the row's right edge, where the row is cut, so a long label costs
+    /// only what shows of it.
     fn paint_text(&self, cx: &PaintContext<'_>, row: Rect, x: f32, list: &mut DrawList) {
         if self.label.is_empty() {
             return;
         }
         let y = baseline(row, cx.metrics(), &ROW_TEXT);
         let theme = cx.theme();
+        let rest = self.text_token();
         if self.matched.is_empty() {
             list.text(
                 Point::new(x, y),
                 self.label.clone(),
                 ROW_TEXT,
-                theme.color(Token::Text),
+                theme.color(rest),
             );
             return;
         }
@@ -817,7 +837,7 @@ impl RowView {
             let (style, token) = if matched {
                 (MATCH_TEXT, Token::TealHi)
             } else {
-                (ROW_TEXT, Token::Text)
+                (ROW_TEXT, rest)
             };
             list.text(Point::new(pen, y), text, style, theme.color(token));
             pen += cx.metrics().width(text, &style);
@@ -1060,6 +1080,7 @@ mod tests {
             depth: 0,
             expansion: None,
             selected: false,
+            dimmed: false,
             cut: 0.0,
             matched: Vec::new(),
         };

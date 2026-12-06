@@ -202,7 +202,21 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   declared in `cargobay-sys`, by `platform::file::acl`), that a group
   other than the user's own private one may write, that another user
   owns, that has the overflow id as owner or group, or that cannot be
-  read (M4.14, ADR-0077, ADR-0078).
+  read (M4.14, ADR-0077, ADR-0078); and in `cargobay-editor` the
+  workbench, `editor::workbench`: the shell with the explorer, the open
+  editors and every entry of a folder, ignored ones dimmed (`ui`'s
+  `Row::dimmed`, with its two contrast pairs), trusted or not; editors
+  over the owner's `workspace` buffers, every editor of a buffer
+  following the others' edits; one to four groups side by side, each a
+  tab strip over its editor, Ctrl+\ splitting and Ctrl+1 to Ctrl+4
+  focusing them; a session's groups restored side by side; and the trust
+  prompt and the save question, modal dialogs whose paths show hidden
+  characters as U+FFFD and whose buttons that act stay disabled for
+  500 ms after they open, then until no key is held; what needs the file
+  system goes back to the owner as a `workbench::Request`, and the
+  binary shows the workbench from M4.3; with golden scenes of the
+  explorer, two groups and the trust prompt (M4.13, ADR-0070, ADR-0077,
+  ADR-0079).
 - **Not built:** everything else. 12 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

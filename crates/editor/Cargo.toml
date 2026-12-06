@@ -15,12 +15,15 @@ categories.workspace = true
 # `lang`, `vcs`, `agent` and `mobile`. The shell (M3.4) uses `core`'s input
 # and geometry and `ui`'s tree, layout and controls; the editor view (M4.1)
 # also uses `text`'s rope, selections and grapheme cluster boundaries; the
-# keymaps (M4.6) are TOML, read with `codec::toml`.
+# keymaps (M4.6) are TOML, read with `codec::toml`; the workbench (M4.13)
+# shows `workspace`'s file tree, buffers, session and trust check, and its
+# editors edit the buffers' texts (ADR-0077).
 [dependencies]
 cargobay-core.workspace = true
 cargobay-codec.workspace = true
 cargobay-text.workspace = true
 cargobay-ui.workspace = true
+cargobay-workspace.workspace = true
 
 [lints]
 workspace = true

@@ -7,8 +7,9 @@ agent's context, and fuzz smoke. Sections 6 to 14 are state diagrams: the
 fuzz engine's run, a text `History`, a saved file, workspace trust, vim
 mode, a managed tool, a language session, `ui`'s press guard around a
 modal, and a toast and the column of toasts. The text engine, the fuzz engine, fuzz smoke,
-`ui`'s overlays, and the workspace's trust (M4.7) and its buffers, file
-tree and sessions (M4.11) are built; the rest is planned.
+`ui`'s overlays, the workspace's trust (M4.7) and its buffers, file
+tree and sessions (M4.11), and `editor`'s workbench (M4.13) are built;
+the rest is planned.
 
 Drawn from the code and docs as of roadmap task M3.3 (2026-11-22, version 0.1). What the code has is drawn solid; what the roadmap plans is dashed and labelled with the task that builds it (ADR-0029).
 
@@ -106,20 +107,22 @@ flowchart TB
   group, but is not atomic: a crash or a full disk during it leaves the
   new text's start over the old text's end.
 
-## 2. Data flow: buffers, the file tree, watching and sessions around the text engine (built, and planned where the views, watching and recovery add to it)
+## 2. Data flow: buffers, the file tree, watching and sessions around the text engine (built, and planned where the binary, watching and recovery add to it)
 
 The workspace wraps section 1: buffers keyed by canonical path, loaded
 and saved by jobs that a worker runs, a folder's file tree read a folder
 at a time, watched for outside changes, and remembered in a session. The
 buffers, the file tree model and the sessions are built (M4.11, ADR-0068,
 ADR-0069), with the text engine they call, `platform`'s file metadata
-(M4.10), the ignore files (M4.7), and the editing commands, which commit
-to a rope's `History` themselves until M4.13 puts them over a buffer
-(M4.2, ADR-0065). The views that show buffers and rows and the save
-dialog are M4.13's, and tying the dialog's answer to its file M4.12's
-(ADR-0070); who runs the jobs, the channel that brings their results
-back to the main loop, and restoring a session are M4.3's; watching is
-M4.5's, and recovery M4.9's.
+(M4.10), the ignore files (M4.7), the editing commands (M4.2,
+ADR-0065), which edit a buffer through `Buffer::edit` since M4.13, and
+`editor`'s workbench (M4.13, ADR-0070, ADR-0077), which shows the open
+folder's file tree and the open buffers, lays out a session, and asks
+the save's question, whose answer is tied to its file (M4.12). Who runs
+the jobs, the channel that brings their results back to the main loop,
+showing the workbench in the window, and restoring a session when a
+folder opens and saving it are M4.3's; watching is M4.5's, and recovery
+M4.9's.
 
 ```mermaid
 flowchart TB
@@ -127,7 +130,8 @@ flowchart TB
     fsEvents["OS file events<br/>inotify on Linux"]
     disk[("Files on disk")]
     text(["cargobay-text<br/>file::load, History,<br/>prepare and commit,<br/>save, write_in_place,<br/>as in section 1"])
-    cmds(["editor commands, editor::edit<br/>edits as Transactions,<br/>one command one<br/>undo step (M4.2)"])
+    wb(["editor::workbench<br/>Workbench: the explorer,<br/>editor groups and tabs,<br/>the save question (M4.13)"])
+    cmds(["editor commands, editor::edit<br/>edits as Transactions,<br/>one command one<br/>undo step (M4.2), on a<br/>buffer (M4.13)"])
     buffers(["workspace::buffers<br/>Buffers keyed by canonical<br/>path, each a Rope, its<br/>History and a Version;<br/>read-only above<br/>16 MiB (M4.11)"])
     worker(["LoadJob, SaveJob and<br/>ReadDirJob run on a<br/>worker thread (M4.11);<br/>the binary's workers,<br/>planned M4.3"])
     meta(["platform::file<br/>metadata: link count,<br/>owner and group (M4.10),<br/>the FileId (M4.12)"])
@@ -139,9 +143,10 @@ flowchart TB
     sessionStore[("sessions/ in the user<br/>data folder, one TOML<br/>file a folder, named by<br/>the SHA-256 of its<br/>path (M4.11)")]
     recovery[("recovery/<br/>unsaved buffers<br/>after a crash<br/>planned M4.9")]
 
-    user -.->|"keys and commands,<br/>planned M4.3: the binary<br/>shows an editor"| cmds
-    cmds -->|"commit, undo, redo<br/>through History (M4.2)"| text
-    cmds -.->|"Transactions through<br/>Buffer::edit, planned M4.13"| buffers
+    user -.->|"keys and commands,<br/>planned M4.3: the binary<br/>shows the workbench"| wb
+    wb -->|"keys and commands to<br/>the editor whose text<br/>has focus (M4.13)"| cmds
+    cmds -->|"commit, undo, redo<br/>through the buffer's<br/>History (M4.2, M4.13)"| text
+    cmds -->|"Transactions through<br/>Buffer::edit (M4.13)"| buffers
     buffers -->|"History::new, checkpoint,<br/>mark_saved, clear_saved<br/>(M4.11)"| text
     buffers -->|"LoadJob: a path;<br/>SaveJob: the Checkpoint's<br/>text, Format, SaveMode<br/>(M4.11)"| worker
     worker -->|"load; prepare, then<br/>commit or drop; save;<br/>write_in_place (M4.11)"| text
@@ -150,21 +155,24 @@ flowchart TB
     disk -->|"link count, owner,<br/>group (M4.10)"| meta
     meta -->|"the target's links, owner<br/>and group, and the temp<br/>file's owner and group,<br/>before the rename (M4.11)"| worker
     worker -->|"LoadDone; SaveDone:<br/>saved, asks with a<br/>SaveQuestion, or failed,<br/>with the buffer's<br/>version (M4.11)"| buffers
-    buffers -.->|"SaveReport::Asks: in place,<br/>a new file or cancel; its<br/>dialog, planned M4.13"| user
+    buffers -->|"SaveReport::Asks: the<br/>SaveQuestion, for<br/>Workbench::ask_save (M4.13)"| wb
+    wb -->|"Request::Save: the<br/>SaveMode the question<br/>makes, for Buffers::save<br/>(M4.13)"| buffers
+    wb -.->|"the explorer, the editors,<br/>the save question (in place,<br/>a new file or cancel),<br/>planned M4.3: in the window"| user
     files -->|"ReadDirJob: a folder<br/>of the tree (M4.11)"| worker
     disk -->|"a folder's entries,<br/>links not followed<br/>(M4.11)"| worker
     disk -->|"the ignore files<br/>(M4.7)"| folder
     folder -->|"Ignore: the rules from<br/>the root down to the<br/>folder (M4.11)"| worker
     worker -->|"ReadDirDone: a Listing,<br/>or its error (M4.11)"| files
-    files -.->|"the explorer's rows,<br/>planned M4.13"| user
+    wb -->|"open_folder, expand,<br/>collapse (M4.13)"| files
+    files -->|"FileTree::rows: the<br/>explorer's rows, ignored<br/>ones dimmed (M4.13)"| wb
     buffers -.->|"reload or merge prompts<br/>after an outside change,<br/>planned M4.5"| user
     fsEvents -.->|"changed paths,<br/>planned M4.5"| watcher
     watcher -.->|"file events,<br/>planned M4.5"| watch
     watch -.->|"a file changed on disk,<br/>planned M4.5"| buffers
-    cmds -.->|"each editor's path,<br/>selection and scroll,<br/>planned M4.3"| session
+    wb -.->|"each editor's path,<br/>selection and scroll,<br/>planned M4.3"| session
     session -->|"Session::save: to_text,<br/>then text::file::save<br/>(M4.11)"| sessionStore
     sessionStore -->|"Session::load: parse,<br/>another folder's<br/>refused (M4.11)"| session
-    session -.->|"restored when the<br/>folder opens,<br/>planned M4.3"| cmds
+    session -->|"Workbench::restore: the<br/>groups, editors, selections<br/>and scroll (M4.13); when the<br/>folder opens, planned M4.3"| wb
     buffers -.->|"the panic hook saves<br/>unsaved buffers,<br/>planned M4.9"| recovery
     recovery -.->|"offered on the next<br/>start, planned M4.9"| user
 
@@ -175,7 +183,7 @@ flowchart TB
     classDef store fill:#1168bd,stroke:#0b4884,color:#ffffff
     class user person
     class fsEvents,disk external
-    class text,cmds,buffers,worker,meta,files,folder,session built
+    class text,wb,cmds,buffers,worker,meta,files,folder,session built
     class sessionStore store
     class watcher,watch,recovery planned
 ```
@@ -628,7 +636,7 @@ stateDiagram-v2
     saving --> clean: one name, and the temp<br/>file's owner and group<br/>are the file's, so<br/>commit and mark_saved
     saving --> asked: a second hard link,<br/>another owner or group,<br/>or one not known, so<br/>the temp file is removed
     saving --> dirty: failed, or edited<br/>since the checkpoint
-    asked --> answered: saved again in InPlace<br/>or NewFile mode, which<br/>the question makes; the<br/>dialog that asks the<br/>user, planned M4.13
+    asked --> answered: saved again in InPlace<br/>or NewFile mode, which<br/>the question makes; the<br/>workbench's save question<br/>asks the user (M4.13)
     asked --> dirty: cancel, nothing<br/>was written
     answered --> saving: another file than the one<br/>asked about, another question,<br/>or a used answer, so as in<br/>Check mode (M4.12)
     answered --> clean: saved, mark_saved
@@ -666,7 +674,7 @@ stateDiagram-v2
   `SyncInPlace`, `finish_save` forgets which revision is on disk
   (`History::clear_saved`), so the buffer reads as modified.
 
-## 9. State: workspace trust (built, and planned where the editor adds to it)
+## 9. State: workspace trust (built, and planned where the binary and later tasks add to it)
 
 A folder opens untrusted until the user trusts it, and the decision is
 stored in user data (ADR-0014, ADR-0067): `workspace::trust`'s
@@ -675,8 +683,10 @@ folder and every folder inside it, so the root folder, the home folder
 and a folder that holds it are never trusted: `trust` refuses them, and a
 grant of one in the file trusts nothing and is logged (M4.14, ADR-0077).
 Before the user is asked, `trust::check` warns about each folder on the
-path that someone else may change (M4.14, ADR-0070). The prompt is the
-editor's trust prompt (M4.13), which the binary shows from M4.3.
+path that someone else may change (M4.14, ADR-0070). The prompt is
+`editor`'s workbench's `ask_trust`, with `check`'s `Verdict`, whose
+answer comes back as `Request::Trust` with a `TrustAnswer` (M4.13); the
+binary shows it, and saves a grant for `TrustAnswer::Trust`, from M4.3.
 
 ```mermaid
 stateDiagram-v2
@@ -686,7 +696,7 @@ stateDiagram-v2
     [*] --> untrusted: a folder opens that no grant covers (is_trusted is false)
     [*] --> trusted: a folder opens that is a grant or inside one
     untrusted --> untrusted: trust of the root or home folder, or one holding it, is refused (TrustRefused, M4.14)
-    untrusted --> trusted: trust, a grant saved in trust.toml, after check's warnings (M4.14); the prompt that asks is planned M4.13
+    untrusted --> trusted: trust, a grant saved in trust.toml, after check's warnings (M4.14) in the workbench's trust prompt (M4.13); the binary asks from M4.3
     trusted --> untrusted: revoke of the grant, when no other grant covers it
 
     note right of untrusted
@@ -1036,9 +1046,12 @@ The docs and code these diagrams were drawn from:
   M9.5, M10.4, M3.3
 - `docs/decisions.md`: ADR-0002, ADR-0006, ADR-0009, ADR-0014, ADR-0016,
   ADR-0019, ADR-0020, ADR-0025, ADR-0027, ADR-0029, ADR-0047, ADR-0052,
-  ADR-0053, ADR-0054, ADR-0055, ADR-0056, ADR-0067, ADR-0068, ADR-0069
+  ADR-0053, ADR-0054, ADR-0055, ADR-0056, ADR-0067, ADR-0068, ADR-0069,
+  ADR-0070, ADR-0077
 - `crates/workspace/src/buffers.rs`, `files.rs`, `session.rs`,
   `folder.rs`; `crates/platform/src/file.rs`
+- `crates/editor/src/edit.rs`, `workbench.rs`, `workbench/explorer.rs`,
+  `workbench/dialogs.rs`
 - `crates/text/src/file.rs`, `encoding.rs`, `history.rs`,
   `transaction.rs`, `rope.rs`, `selection.rs`, `error.rs`, `lib.rs`
 - `crates/core/src/testing/fuzz.rs`, `testing/fuzz/engine.rs`,

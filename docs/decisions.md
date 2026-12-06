@@ -3721,7 +3721,7 @@ to its new name.
 
 ## ADR-0055 — M3.3's guards around a modal: a press waits for the pointer to move, and only toasts shown after it are live and kept clear of it
 
-- **Status:** Accepted; extended by ADR-0056 (the press guard ends only once the pointer has moved more than 4 device pixels, and also applies after the active modal closes)
+- **Status:** Accepted; extended by ADR-0056 (the press guard ends only once the pointer has moved more than 4 device pixels, and also applies after the active modal closes); ADR-0079 adds the owner's delay for the workbench's dialogs, against keys typed ahead
 - **Date:** 2026-11-22
 - **Context:**
   - ADR-0053 keeps an Enter pressed as a dialog opens from accepting it,
@@ -6678,3 +6678,77 @@ to its new name.
   a private group numbered apart from its user;
   someone trusts a home folder through a bind mount; or macOS (M11.8) or
   Windows (M12.2) read file metadata.
+
+## ADR-0079 — The workbench's dialogs keep their buttons that act disabled for 500 ms after opening, and then until no key is held
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Context:**
+  - M4.13 built the trust prompt and the save question as `ui` modals
+    (ADR-0070). Each leaves focus on itself, so that Enter or Space alone
+    answers nothing (ADR-0053), and a press after it opens waits for the
+    pointer to move (ADR-0055, ADR-0056). Keys have no such guard.
+  - The `security-reviewer` subagent's review of M4.13 on 2026-12-05
+    found, as a medium problem, that keys typed ahead of a dialog can
+    answer it: Tab, Tab, then Space or Enter, typed as the trust prompt
+    opens, reach **Trust** and press it. A user typing in an editor when
+    a save asks, or when a folder's trust prompt opens, can answer
+    without having read the question.
+  - ADR-0055 turned down the owner's delay timer for presses, because it
+    protects only the dialogs whose owners remember it. The workbench
+    owns both of these dialogs, so here one place remembers it.
+  - Asked on 2026-12-06 with the review's finding, the user chose to
+    build the guard in M4.13, before its tick.
+- **Decision** (the user chose the recommended option on 2026-12-06):
+  - **The buttons that act start disabled.** **Trust** on the trust
+    prompt, and **In place** and **New file** on the save question, are
+    disabled when the dialog opens: they take no focus, so Tab passes
+    them, and no press or key reaches them. The answers that change
+    nothing, **Don't trust**, **Close**, **Cancel** and Escape, work at
+    once.
+  - **They are enabled once the delay has passed and no key is held.**
+    The delay is `workbench::DIALOG_DELAY`, 500 ms from the dialog's
+    opening. After it, the buttons stay disabled until no key is down: a
+    key held when the dialog opened, or pressed since, counts until it
+    comes up, a modifier too, so a key held down and repeating cannot
+    reach a button the moment it is enabled. The user's words, "every
+    key held at that moment", are read as at the moment the delay ends,
+    which also covers a key held from before the dialog opened.
+  - **The window's loss of focus forgets the keys held.** Their releases
+    go to another window, so the guard does not wait for them.
+  - **The workbench keeps the time.** `ask_trust` and `ask_save` take the
+    time the dialog opens; `Workbench::next_deadline` gives the main loop
+    the delay's end while it runs, and `Workbench::update` and
+    `Workbench::handle` enable the buttons at the first time and event
+    that allow it. Tests pass the time in, so they need no clock.
+- **Consequences:**
+  - Good: keys typed ahead of a dialog can only decline or cancel it,
+    which the user can change by asking again: the folder opens
+    untrusted, or nothing is saved.
+  - Good: a click on a button that acts in its first 500 ms does
+    nothing, as Firefox delays the buttons of its security dialogs.
+  - Bad: a user who reads fast waits half a second, and must let go of
+    every key, before trusting or saving. A key whose release never
+    comes while the window has focus keeps the buttons disabled until
+    the window loses focus; Escape and the other buttons still work.
+  - Bad: keys typed in the 500 ms after the delay ends can still answer,
+    if the user types Tab to reach the button first. The delay assumes
+    the user has seen the dialog by then.
+  - Follow-up: M4.3 gives the workbench's deadline to the main loop, as
+    it does the shell's today.
+- **Alternatives considered:**
+  - Leave it to M4.3, which first shows the dialogs in the window: the
+    dialogs would ship in the workbench unguarded until then.
+  - Start the delay again whenever the window gains focus, as Firefox
+    does: it guards keys typed into another window that land here when
+    focus moves, which this does not, at the cost of a delay after every
+    switch of windows.
+  - Extend the delay while keys keep coming fast, as Chromium protects
+    its prompts from repeated input: a stream of keys could then never
+    answer, at the cost of a guard whose end the user cannot predict.
+  - A guard in `ui` for every modal's buttons: it would delay buttons of
+    dialogs that change nothing, and `ui` keeps no time today.
+- **Revisit when:** users report the delay in the way, or a key that
+  keeps the buttons disabled; a dialog that acts is shown when the
+  window gains focus, as a prompt from an agent might be (M9); or `ui`
+  gains a clock of its own.

@@ -34,6 +34,12 @@
 //!   lines, scrolled to the end and sideways, with pointer focus, which
 //!   shows the cursor and no focus outline; and a line past
 //!   [`MAX_LINE_BYTES`], scrolled sideways to its cut marker.
+//! - **The workbench** (`workbench_*`, M4.13, ADR-0070), over the
+//!   backdrop at 1280 × 800: the explorer of a folder [`project`] writes,
+//!   its `src` folder open and its ignored entries dimmed, with `main.rs`
+//!   open; two groups, `main.rs` split to the right and `lib.rs` opened
+//!   there; and the trust prompt over the explorer, for a path written
+//!   here, with a warning about each of three folders.
 //!
 //! When [`DIR_VAR`] names a directory, each scene writes what it painted
 //! there as `<scene>.pam`; `cargo xtask golden` sets it, and compares each
@@ -44,13 +50,15 @@
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use cargobay_core::geom::{DevicePoint, DeviceSize, Point, Scale, Size};
 use cargobay_core::input::{InputEvent, Key, Modifiers, ScrollDelta};
 use cargobay_editor::shell::{Panels, Shell, View};
 use cargobay_editor::view::{CUT_MARKER, EditorView, MAX_LINE_BYTES};
+use cargobay_editor::workbench::{self, DIALOG_DELAY, Workbench};
 use cargobay_gfx::backdrop::{Backdrop, BackdropStyle};
 use cargobay_gfx::framebuffer::Framebuffer;
 use cargobay_gui::{Icon, Painter, icons};
@@ -61,6 +69,9 @@ use cargobay_ui::layout::Axis;
 use cargobay_ui::metrics::TextMetrics;
 use cargobay_ui::theme::Token;
 use cargobay_ui::widgets::ScrollBar;
+use cargobay_workspace::buffers::{BufferId, Buffers};
+use cargobay_workspace::folder::Folder;
+use cargobay_workspace::trust::{Concern, Verdict, Warning};
 
 /// Names the directory the scenes write to; `cargo xtask golden` sets it.
 const DIR_VAR: &str = "CARGOBAY_GOLDEN_DIR";
@@ -504,4 +515,278 @@ fn editor_view_400x240_scale_2() {
         &fixture(),
         |tree, view, _| mark(tree, view),
     );
+}
+
+/// A folder of its own for a scene, holding the folder the workbench
+/// opens, `cargobay`, whose path no scene paints; removed when dropped
+/// unless the scene failed.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(scene: &str) -> Self {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let dir = env::temp_dir().join(format!(
+            "cargobay-golden-{scene}-{}-{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        // A folder left by an earlier run with the same process id.
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("cargobay")).expect("make a scratch folder");
+        Self(dir)
+    }
+
+    /// The folder the workbench opens.
+    fn project(&self) -> PathBuf {
+        self.0.join("cargobay")
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            // Best effort: a folder left behind is only clutter.
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+/// `main.rs` of [`project`].
+const MAIN: &str =
+    "fn main() {\n    let greeting = \"Hello, Cargobay\";\n    println!(\"{greeting}\");\n}\n";
+
+/// `lib.rs` of [`project`].
+const LIB: &str =
+    "//! Adds numbers.\n\npub fn add(left: u64, right: u64) -> u64 {\n    left + right\n}\n";
+
+/// Writes a small Rust project in `dir`: an ignore file, an ignored
+/// folder and file, `src` with `main.rs` and `lib.rs`, and a manifest and
+/// a README.
+fn project(dir: &Path) {
+    let files: [(&str, &str); 7] = [
+        (".gitignore", "target/\n*.log\n"),
+        ("Cargo.toml", "[package]\nname = \"hello\"\n"),
+        ("README.md", "# Hello\n"),
+        ("build.log", ""),
+        ("src/main.rs", MAIN),
+        ("src/lib.rs", LIB),
+        ("target/debug/hello", ""),
+    ];
+    for (path, text) in files {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("make the folders");
+        fs::write(path, text).expect("write the file");
+    }
+}
+
+/// The workbench of a scene, with the owner's buffers and the painter's
+/// metrics, which events are handled with.
+struct Bench<'m> {
+    tree: Tree,
+    workbench: Workbench,
+    buffers: Buffers,
+    metrics: &'m dyn TextMetrics,
+    size: Size,
+}
+
+impl Bench<'_> {
+    /// Gives `event` to the workbench at `now`, then lays out.
+    fn send(&mut self, event: &InputEvent, now: Instant) -> Vec<workbench::Request> {
+        let reply = self
+            .workbench
+            .handle(&mut self.tree, &mut self.buffers, event, now, self.metrics)
+            .expect("handled");
+        let _ = self.tree.frame(self.size, self.metrics);
+        reply.requests
+    }
+
+    /// Opens `folder` in the explorer, its top folder read, then `src`.
+    fn open_folder(&mut self, folder: &Path, now: Instant) {
+        let folder = Folder::open(folder).expect("a folder");
+        let job = self
+            .workbench
+            .open_folder(&mut self.tree, folder)
+            .expect("opens")
+            .expect("a read");
+        let done = job.run();
+        assert!(
+            self.workbench
+                .finish_read(&mut self.tree, done)
+                .expect("shown")
+        );
+        let _ = self.tree.frame(self.size, self.metrics);
+        self.tree
+            .set_focus(self.workbench.files(), false)
+            .expect("focusable");
+        let keys = [Key::Home, Key::Right];
+        let mut requests = Vec::new();
+        for key in keys {
+            let modifiers = Modifiers::NONE;
+            let down = InputEvent::KeyDown {
+                key,
+                modifiers,
+                repeat: false,
+            };
+            requests.extend(self.send(&down, now));
+            // Let go, as a keyboard does: a key held keeps a dialog's
+            // buttons that act disabled (ADR-0079).
+            requests.extend(self.send(&InputEvent::KeyUp { key, modifiers }, now));
+        }
+        let [workbench::Request::ReadDir(job)] = <[_; 1]>::try_from(requests).expect("a read")
+        else {
+            panic!("a read of `src`");
+        };
+        assert!(
+            self.workbench
+                .finish_read(&mut self.tree, job.run())
+                .expect("shown")
+        );
+        let _ = self.tree.frame(self.size, self.metrics);
+    }
+
+    /// Loads the file at `path` and opens it in the active group.
+    fn open(&mut self, path: &Path) -> BufferId {
+        let id = self
+            .buffers
+            .finish_load(self.buffers.open(path).run())
+            .expect("loads")
+            .id;
+        assert!(
+            self.workbench
+                .open(&mut self.tree, &self.buffers, id)
+                .expect("opens")
+        );
+        let _ = self.tree.frame(self.size, self.metrics);
+        id
+    }
+
+    /// Draws frames and updates each group's editor, as the main loop
+    /// does, until nothing is left to do.
+    fn settle(&mut self) {
+        for _ in 0..8 {
+            let drew = self.tree.frame(self.size, self.metrics).is_some();
+            let mut changed = false;
+            for group in 0..self.workbench.group_count() {
+                if let Some(editor) = self.workbench.shown(group) {
+                    changed |= editor
+                        .view()
+                        .update(&mut self.tree, &[], self.metrics)
+                        .expect("updated");
+                }
+            }
+            if !drew && !changed {
+                return;
+            }
+        }
+        panic!("the workbench never settled");
+    }
+}
+
+/// Builds the workbench with a folder [`project`] writes, lets `prepare`
+/// act on it after a first layout, settles it, and paints the window of
+/// 1280 × 800 over the backdrop, as `name`.
+fn render_workbench(name: &str, prepare: impl FnOnce(&mut Bench<'_>, &Path, Instant)) {
+    let size = Size::new(1280.0, 800.0);
+    let scale = Scale::new(1.0).expect("a scale");
+    let scratch = Scratch::new(name);
+    project(&scratch.project());
+    let mut painter = painter();
+    let frame = {
+        let metrics = painter.metrics(scale);
+        let mut tree = Tree::new();
+        let workbench = Workbench::new(&mut tree, Panels::default()).expect("builds");
+        let mut bench = Bench {
+            tree,
+            workbench,
+            buffers: Buffers::new(),
+            metrics: &metrics,
+            size,
+        };
+        let _ = bench.tree.frame(size, &metrics);
+        prepare(&mut bench, &scratch.project(), Instant::now());
+        bench.settle();
+        bench.tree.invalidate_all();
+        let frame = bench.tree.frame(size, &metrics).expect("a whole frame");
+        assert!(
+            bench.tree.frame(size, &metrics).is_none(),
+            "the workbench is idle after it"
+        );
+        frame
+    };
+    let device = DeviceSize::new(size.width as i32, size.height as i32);
+    let mut backdrop = Backdrop::new();
+    backdrop
+        .ensure(device, scale, &BackdropStyle::jabbott_dev())
+        .expect("a backdrop");
+    let mut target = Framebuffer::new(device).expect("a window");
+    let painted = painter
+        .paint(&mut target, &backdrop.base().view(), &frame, scale)
+        .expect("painted");
+    assert_eq!(painted.rects(), [target.bounds()], "the frame is whole");
+    save(name, &target);
+}
+
+#[test]
+fn workbench_explorer_1280x800() {
+    render_workbench("workbench_explorer_1280x800", |bench, project, now| {
+        bench.open_folder(project, now);
+        bench.open(&project.join("src").join("main.rs"));
+        assert_eq!(bench.workbench.group_count(), 1);
+    });
+}
+
+#[test]
+fn workbench_groups_1280x800() {
+    render_workbench("workbench_groups_1280x800", |bench, project, now| {
+        bench.open_folder(project, now);
+        let main = bench.open(&project.join("src").join("main.rs"));
+        let split = InputEvent::KeyDown {
+            key: Key::Backslash,
+            modifiers: Modifiers::CTRL,
+            repeat: false,
+        };
+        assert!(bench.send(&split, now).is_empty());
+        let lib = bench.open(&project.join("src").join("lib.rs"));
+        assert_eq!(bench.workbench.group_count(), 2);
+        assert_eq!(bench.workbench.shown(0).map(|e| e.buffer()), Some(main));
+        assert_eq!(bench.workbench.shown(1).map(|e| e.buffer()), Some(lib));
+    });
+}
+
+#[test]
+fn workbench_trust_1280x800() {
+    render_workbench("workbench_trust_1280x800", |bench, project, now| {
+        bench.open_folder(project, now);
+        // A path written here, so that the scene is the same wherever it
+        // runs.
+        let folder = Path::new("/home/me/src/cargobay");
+        let warnings = vec![
+            Warning {
+                folder: folder.to_path_buf(),
+                concern: Concern::OthersWrite,
+            },
+            Warning {
+                folder: PathBuf::from("/home/me/src"),
+                concern: Concern::GroupWrites { group: 100 },
+            },
+            Warning {
+                folder: PathBuf::from("/home"),
+                concern: Concern::OtherOwner { user: 1001 },
+            },
+        ];
+        let closed = bench
+            .workbench
+            .ask_trust(&mut bench.tree, folder, &Verdict::Allowed(warnings), now)
+            .expect("asks");
+        assert!(closed.is_none());
+        assert!(bench.workbench.dialog().is_some());
+        // Its delay over, with no key held, **Trust** is enabled, as the
+        // user sees it once they have read the prompt (ADR-0079).
+        assert!(
+            bench
+                .workbench
+                .update(&mut bench.tree, now + DIALOG_DELAY)
+                .expect("updated")
+        );
+    });
 }

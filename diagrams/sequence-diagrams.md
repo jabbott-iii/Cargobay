@@ -472,7 +472,7 @@ sequenceDiagram
     end
 ```
 
-### 6.2 A buffer's save, which looks before the rename (M4.11, M4.12)
+### 6.2 A buffer's save, which looks before the rename (M4.11, M4.12, M4.13)
 
 The rename puts a new file at the path: it splits a hard link, and the
 new file takes the owner and group the file system gives a file made
@@ -483,13 +483,16 @@ rename would change the file's links, owner or group, or it cannot tell
 writes, the job compares that file's identity with the one the path
 reaches now (M4.12, ADR-0070). The tests of `cargobay-workspace` own the `Buffers`
 and run each job on a thread of their own; the binary's main loop, its
-workers and the channel back are planned (M4.3), and the dialog that
-asks the user (M4.13).
+workers and the channel back are planned (M4.3). `editor`'s workbench
+asks the question in a modal dialog, and the answer it gives back
+carries the `SaveMode` the question makes (M4.13, ADR-0070); the binary
+shows the workbench from M4.3.
 
 ```mermaid
 sequenceDiagram
     participant Owner as owner of the Buffers,<br/>on the main thread
     participant Bufs as workspace Buffers
+    participant WB as editor Workbench<br/>(M4.13)
     participant Worker as worker thread:<br/>SaveJob run
     participant TFile as text file
     participant PFile as platform file metadata
@@ -523,10 +526,12 @@ sequenceDiagram
         Bufs-->>Owner: SaveReport::Saved with the version
     else asks
         Bufs-->>Owner: SaveReport::Asks with<br/>the SaveQuestion
-        Note over Owner,Bufs: The owner asks the user: write in<br/>place, save as a new file, or cancel,<br/>which is doing nothing. The dialog<br/>is planned (M4.13).
         Bufs->>Bufs: the buffer keeps the<br/>question until its next save
+        Owner->>WB: ask_save(tree, question, now)
+        WB->>WB: a modal dialog: write in place,<br/>save as a new file, or cancel,<br/>which is doing nothing; the first<br/>two disabled until DIALOG_DELAY<br/>has passed and no key is held<br/>(ADR-0079)
         opt the user answers
-            Owner->>Bufs: save(id, question.write_in_place()<br/>or question.save_as_new_file()),<br/>InPlace or NewFile naming the<br/>buffer and its save (M4.12)
+            WB-->>Owner: in handle's Reply, Request::Save<br/>(SaveAnswer::Save): the buffer, and<br/>the SaveMode the question made,<br/>write_in_place() or save_as_new_file()
+            Owner->>Bufs: save(id, mode), InPlace or<br/>NewFile naming the buffer<br/>and its save (M4.12)
             Bufs->>Bufs: take the buffer's question: an<br/>answer to it keeps its mode, any<br/>other runs in Check mode; another<br/>buffer's is AnswerToAnotherBuffer
             Bufs-->>Owner: a new SaveJob
             Owner-)Worker: the SaveJob
@@ -600,7 +605,7 @@ with the cursors unmoved.
 
 ```mermaid
 sequenceDiagram
-    participant Caller as caller: editor::edit's<br/>commands (M4.2), tests
+    participant Caller as caller: editor::edit's<br/>commands (M4.2), through<br/>Buffer::edit (M4.13), tests
     participant Tx as Transaction
     participant Cs as ChangeSet
     participant Hist as History
@@ -776,8 +781,10 @@ thread, which never waits on I/O, a child, a server or an agent
 (`AGENTS.md` rule 6, `docs/01-architecture.md` → "Data flow"). Work that
 could wait goes to other threads with a rope snapshot and the buffer's
 version, and comes back as a message the loop reads on a later turn. The
-flow is planned in M4.3, which puts an editor in the shell and routes
-keys to it; `Transaction` and `History`
+flow is planned in M4.3, which shows `editor`'s workbench in the window
+and gives it the window's input. The workbench, which routes keys to its
+editors and has the other editors of a buffer follow each edit, is built
+(M4.13, ADR-0077); `Transaction` and `History`
 are built (M1.2), and so are the keymap engine, which resolves a key in
 its mode to a named command (M4.6, ADR-0064), the editing commands, which
 run on every cursor and commit through the history (M4.2, ADR-0065), the
@@ -799,18 +806,21 @@ sequenceDiagram
     participant Plat as platform events<br/>(built)
     participant Fe as gui Gui<br/>(built, M3.8)
     participant ML as app main loop<br/>(built, M3.8)
+    participant WB as editor workbench<br/>(built, M4.13)
     participant Ui as ui Tree: input<br/>and focus (built)
 
-    Note over User,Ui: planned M4.3: the binary shows an editor<br/>and routes keys to it. core's InputEvent (M0.2),<br/>platform's events (M2.2), ui's routing (M3.1), the loop<br/>(M3.8), the view (M4.1) and editing (M4.2) are built.
+    Note over User,Ui: planned M4.3: the binary shows the workbench<br/>and gives it the window's input. core's InputEvent (M0.2),<br/>platform's events (M2.2), ui's routing (M3.1), the loop<br/>(M3.8), the view (M4.1), editing (M4.2) and the<br/>workbench (M4.13) are built.
     ML->>Fe: wait_events(deadline,<br/>events)
     Fe->>Plat: wait_events: poll on<br/>the X connection<br/>and the self-pipe
     User->>Disp: presses a key
     Disp->>Plat: a key event on<br/>the X connection
     Plat-->>Fe: Event::Input: the Key from<br/>the key code, then the text<br/>from Xutf8LookupString
     Fe-->>ML: Event::Input with an<br/>InputEvent, core input (built)
-    ML->>Ui: Tree::handle(event)
+    ML->>WB: Workbench::handle(tree, buffers,<br/>event, now, metrics)
+    WB->>Ui: Tree::handle(event)
     Ui->>Ui: to the focused node's Widget::event,<br/>the editor view's (M4.1), which leaves keys<br/>to the keymap (M4.2), then up through<br/>its ancestors until one handles it
-    Ui-->>ML: a Response: the actions widgets<br/>emitted, and whether it was handled
+    Ui-->>WB: a Response: the actions widgets<br/>emitted, and whether it was handled
+    WB->>WB: typed text goes to the editor<br/>whose text has focus; the tabs',<br/>explorer's and dialogs' actions<br/>are the workbench's (M4.13)
 ```
 
 ### 9.2 The edit, and the work sent off
@@ -818,19 +828,24 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant ML as app main loop<br/>(built, M3.8)
+    participant WB as editor workbench<br/>(built, M4.13)
     participant Keys as editor keymap<br/>engine (built, M4.6)
-    participant Cmd as editor command (built, M4.2)<br/>and buffer (built, M4.11)
+    participant Cmd as editor Editor (built, M4.2)<br/>and its Buffer (built, M4.11)
     participant Txt as text Transaction<br/>and History (built)
     participant Bg as syntax worker, lang,<br/>agent (M6.2, M6.7, M9.4)
 
-    Note over ML,Bg: planned M4.3. Transaction and History (M1.2),<br/>the loop (M3.8), the keymap engine (M4.6),<br/>the editing commands (M4.2) and the<br/>buffers (M4.11) are built.
-    ML->>Keys: the key, in the current<br/>mode: the default keymap<br/>has one, vim mode adds<br/>the rest (M7.2)
-    Keys->>Cmd: a named command, such<br/>as typing a character
+    Note over ML,Bg: planned M4.3. Transaction and History (M1.2),<br/>the loop (M3.8), the keymap engine (M4.6),<br/>the editing commands (M4.2), the buffers<br/>(M4.11) and the workbench (M4.13) are built.
+    WB->>Keys: through the shell, a key no<br/>widget handled, in the current<br/>mode: the default keymap<br/>has one, vim mode adds<br/>the rest (M7.2)
+    Keys-->>WB: a command id the shell<br/>does not run, such as<br/>editor.deleteLeft
+    WB->>Cmd: Editor::run(tree, buffer, command,<br/>now, metrics), on the editor<br/>whose text has focus
     Cmd->>Cmd: Buffer::edit: the buffer's<br/>version goes up by one, and<br/>its Rope and History are lent
     Cmd->>Txt: Transaction::change_each(text,<br/>selection, an edit per cursor)
     Txt-->>Cmd: a Transaction
     Cmd->>Txt: History::commit(text, transaction,<br/>selection before, now,<br/>Group::Coalesce)
     Txt-->>Cmd: a Step: the change<br/>sets and the selection
+    Cmd-->>WB: an Outcome with<br/>the change sets
+    WB->>Cmd: follow(tree, buffer, changes) on<br/>each other editor of the buffer<br/>(M4.13, ADR-0077)
+    WB-->>ML: a Reply: the Flow, and the<br/>requests for the owner
     Cmd-)Bg: a rope snapshot, a cheap clone,<br/>with the version: highlight,<br/>didChange, agent request
     Note over ML,Bg: The main thread sends, and never waits.<br/>A slow LSP server or agent adds 0 ms.
 ```
@@ -1214,6 +1229,7 @@ sequenceDiagram
   `history.rs`, `pos.rs`, `lib.rs`
 - `crates/workspace/src/buffers.rs`, `crates/workspace/tests/buffers.rs`;
   `crates/platform/src/file.rs`
+- `crates/editor/src/edit.rs`, `workbench.rs`, `workbench/dialogs.rs`
 - `crates/core/src/cli.rs`, `input.rs`, `hash.rs`
 - `crates/app/src/main.rs`, `crates/app/README.md`
 - `crates/gui/src/frontend.rs`, `first_frame.rs`, `paint.rs`
@@ -1231,5 +1247,6 @@ sequenceDiagram
   `agents.md`, `mobile.md`
 - `docs/decisions.md`: ADR-0002, ADR-0007, ADR-0009, ADR-0012, ADR-0014,
   ADR-0016, ADR-0017, ADR-0020, ADR-0025, ADR-0027, ADR-0029, ADR-0044,
-  ADR-0045, ADR-0046, ADR-0047, ADR-0048, ADR-0052, ADR-0068, ADR-0069
+  ADR-0045, ADR-0046, ADR-0047, ADR-0048, ADR-0052, ADR-0068, ADR-0069,
+  ADR-0070, ADR-0077
 - `docs/roadmap.md`: the tasks named in each section

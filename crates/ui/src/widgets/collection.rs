@@ -166,6 +166,7 @@ pub struct Row {
     expanded: Option<bool>,
     parent: Option<usize>,
     matched: Vec<Range<usize>>,
+    dimmed: bool,
 }
 
 impl Row {
@@ -263,6 +264,22 @@ impl Row {
     pub fn matched_ranges(&self) -> &[Range<usize>] {
         &self.matched
     }
+
+    /// The same, dimmed or not: a list or tree view paints a dimmed row's
+    /// text in `text-3`, and in `text-2` while it is selected, on
+    /// `teal-glow`, where `text-3` is too faint to read; what a search
+    /// matched stays `teal-hi`. The explorer dims the entries a folder's
+    /// ignore files leave out (ADR-0070, ADR-0077). A table paints its
+    /// cells as they are, dimmed or not.
+    #[must_use]
+    pub fn dimmed(self, dimmed: bool) -> Self {
+        Self { dimmed, ..self }
+    }
+
+    /// Whether it is dimmed.
+    pub const fn is_dimmed(&self) -> bool {
+        self.dimmed
+    }
 }
 
 /// Shows each cell as its length only (ADR-0043).
@@ -275,6 +292,7 @@ impl fmt::Debug for Row {
             .field("expanded", &self.expanded)
             .field("parent", &self.parent)
             .field("matched", &self.matched)
+            .field("dimmed", &self.dimmed)
             .finish()
     }
 }

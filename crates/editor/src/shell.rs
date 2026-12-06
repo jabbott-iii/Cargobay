@@ -90,7 +90,7 @@ use std::time::{Duration, Instant};
 use cargobay_core::geom::Size;
 use cargobay_core::input::InputEvent;
 use cargobay_ui::a11y::{Role, Semantics};
-use cargobay_ui::input::{Action, ActionKind};
+use cargobay_ui::input::{Action, ActionKind, Response};
 use cargobay_ui::layout::{Align, Axis, Insets, Length, Style};
 use cargobay_ui::metrics::TextStyle;
 use cargobay_ui::theme::Token;
@@ -210,12 +210,12 @@ struct Ids {
     status: NodeId,
 }
 
-/// The palette while it is open: its root, and the commands its rows show,
-/// in their order.
+/// The palette while it is open: its root, and the ids of the commands its
+/// rows show, in their order.
 #[derive(Clone, Debug)]
 struct OpenPalette {
     node: NodeId,
-    commands: Vec<Command>,
+    commands: Vec<String>,
 }
 
 /// The shell around the editor (the [module documentation](self)).
@@ -234,6 +234,9 @@ pub struct Shell {
     due: Option<Instant>,
     /// The shell's commands, which the palette lists.
     registry: Registry,
+    /// Whether the palette lists every command of the registry, for an
+    /// owner that runs the rest, or only the shell's.
+    lists_all: bool,
     /// The keymap engine that keys no widget handled go to.
     keys: Engine,
 }
@@ -317,6 +320,7 @@ impl Shell {
             seen: None,
             due: None,
             registry,
+            lists_all: false,
             keys,
         };
         shell.set_side(tree, panels.side)?;
@@ -407,21 +411,57 @@ impl Shell {
         now: Instant,
     ) -> Result<Flow, UiError> {
         let response = tree.handle(event);
+        // The shell's palette lists only its own commands, so no other
+        // comes back.
+        let (flow, _) = self.respond(tree, event, &response)?;
+        self.update(tree, now)?;
+        Ok(flow)
+    }
+
+    /// Acts on `response`, what came of giving `event` to the tree, as
+    /// [`handle`](Self::handle) does, but without following the tooltip:
+    /// for an owner that gave the event to the tree itself, which calls
+    /// [`update`](Self::update) once it has acted too. Returns the flow,
+    /// and the ids of the commands resolved, from the palette or the
+    /// keymap, that are not the shell's own, for the owner to run.
+    pub(crate) fn respond(
+        &mut self,
+        tree: &mut Tree,
+        event: &InputEvent,
+        response: &Response,
+    ) -> Result<(Flow, Vec<String>), UiError> {
         let mut flow = Flow::Continue;
+        let mut others = Vec::new();
         for &action in &response.actions {
-            if self.act(tree, action)? == Flow::Quit {
+            if self.act(tree, action, &mut others)? == Flow::Quit {
                 flow = Flow::Quit;
             }
         }
-        if !response.handled
-            && !response.blocked
-            && let Some(command) = self.shortcut(event)
-            && self.run(tree, command)? == Flow::Quit
-        {
-            flow = Flow::Quit;
+        if !response.handled && !response.blocked {
+            match self.shortcut(event) {
+                Some(Ok(command)) => {
+                    if self.run(tree, command)? == Flow::Quit {
+                        flow = Flow::Quit;
+                    }
+                }
+                Some(Err(id)) => others.push(id),
+                None => {}
+            }
         }
-        self.update(tree, now)?;
-        Ok(flow)
+        Ok((flow, others))
+    }
+
+    /// Makes the palette list every command of the registry, for an owner
+    /// that runs the ones that are not the shell's, which
+    /// [`respond`](Self::respond) gives back.
+    pub(crate) fn list_every_command(&mut self) {
+        self.lists_all = true;
+    }
+
+    /// The side panel's line that says what the view shows while it is
+    /// empty.
+    pub(crate) const fn side_text(&self) -> NodeId {
+        self.ids.side_text
     }
 
     /// Follows the tree's tooltip target and fires the tooltip's timer at
@@ -504,8 +544,14 @@ impl Shell {
         self.rank(tree)
     }
 
-    /// Acts on one of the widgets' actions.
-    fn act(&mut self, tree: &mut Tree, action: Action) -> Result<Flow, UiError> {
+    /// Acts on one of the widgets' actions, adding to `others` the id of a
+    /// command the palette ran that is not the shell's.
+    fn act(
+        &mut self,
+        tree: &mut Tree,
+        action: Action,
+        others: &mut Vec<String>,
+    ) -> Result<Flow, UiError> {
         if let Some(view) = View::ALL
             .into_iter()
             .find(|&view| self.button(view) == action.node)
@@ -538,11 +584,14 @@ impl Shell {
         } else if action.node == node {
             match action.kind {
                 ActionKind::Activate => {
-                    let command = Palette::selected(tree, node)
-                        .and_then(|index| open.commands.get(index).copied());
+                    let id = Palette::selected(tree, node)
+                        .and_then(|index| open.commands.get(index).cloned());
                     self.close_palette(tree)?;
-                    if let Some(command) = command {
-                        return self.run(tree, command);
+                    if let Some(id) = id {
+                        match Command::from_id(&id) {
+                            Some(command) => return self.run(tree, command),
+                            None => others.push(id),
+                        }
                     }
                 }
                 ActionKind::Dismiss => self.close_palette(tree)?,
@@ -552,17 +601,21 @@ impl Shell {
         Ok(Flow::Continue)
     }
 
-    /// The shell's command that `event` resolves to in its keymap, if any:
-    /// on a key going down, not on an auto-repeat.
-    fn shortcut(&mut self, event: &InputEvent) -> Option<Command> {
+    /// The command that `event` resolves to in the keymap, if any, on a
+    /// key going down, not on an auto-repeat: the shell's own, or the id
+    /// of another.
+    fn shortcut(&mut self, event: &InputEvent) -> Option<Result<Command, String>> {
         match self.keys.handle(event) {
-            Resolution::Command { id, repeat: false } => Command::from_id(id),
+            Resolution::Command { id, repeat: false } => {
+                Some(Command::from_id(id).ok_or_else(|| id.to_owned()))
+            }
             _ => None,
         }
     }
 
     /// Ranks the registry's commands for the open palette's query, and
-    /// gives it them.
+    /// gives it them: the shell's own, or every one when its owner runs
+    /// the rest.
     fn rank(&mut self, tree: &mut Tree) -> Result<(), UiError> {
         let Some(open) = &mut self.palette else {
             return Ok(());
@@ -570,16 +623,17 @@ impl Shell {
         let query = Palette::query(tree, open.node)
             .unwrap_or_default()
             .to_string();
-        let (rows, ranked): (Vec<Row>, Vec<Command>) = self
+        let lists_all = self.lists_all;
+        let (rows, ranked): (Vec<Row>, Vec<String>) = self
             .registry
             .rank(&query)
             .into_iter()
-            .filter_map(|ranked| {
-                let command = Command::from_id(ranked.entry.id())?;
-                Some((
+            .filter(|ranked| lists_all || Command::from_id(ranked.entry.id()).is_some())
+            .map(|ranked| {
+                (
                     Row::new(ranked.entry.title()).matched(ranked.matched),
-                    command,
-                ))
+                    ranked.entry.id().to_owned(),
+                )
             })
             .unzip();
         open.commands = ranked;

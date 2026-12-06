@@ -56,6 +56,10 @@
 //! heights and the gaps; a row: the transpose; a stack: the widest and the
 //! tallest; a grid: the widest child times its columns, with the gaps
 //! between them, and the tallest child of each row), plus its padding.
+//! The space its widget and children are measured in is the hint, less
+//! its padding, where a [`Length::Fixed`] length, or else its maximum, is
+//! smaller than the hint: a widget that wraps its text, in a node of a
+//! fixed width, wraps it to that width.
 //! Natural sizes are remembered for the rest of a layout pass, for the last
 //! four hints each node was measured with, so measuring takes time about
 //! linear in the nodes times the depth, never exponential, and memory

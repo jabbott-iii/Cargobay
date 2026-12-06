@@ -21,7 +21,9 @@
 //! also be given a position or a selection its text does not have, which is
 //! an error, never a panic (ADR-0019), so it returns [`EditorError`],
 //! which holds either. The [command registry](crate::command) and the
-//! [keymap](crate::keymap) reader return it too (M4.6).
+//! [keymap](crate::keymap) reader return it too (M4.6), and so do an
+//! [editor](crate::edit) and the [workbench](crate::workbench), whose
+//! buffer may refuse an edit (M4.13).
 
 use std::error::Error;
 use std::fmt::{self, Write as _};
@@ -29,6 +31,7 @@ use std::fmt::{self, Write as _};
 use cargobay_codec::CodecError;
 use cargobay_text::TextError;
 use cargobay_ui::UiError;
+use cargobay_workspace::WorkspaceError;
 
 use crate::keymap::FileError;
 
@@ -36,8 +39,9 @@ use crate::keymap::FileError;
 /// [command registry](crate::command) and [keymap](crate::keymap) reader.
 ///
 /// A call that returns one changes nothing. Messages hold numbers, node
-/// ids, command ids and the names of a keymap's keys, never any of a
-/// view's text. Ids and names may come from a file, so a message writes
+/// ids, command ids, the names of a keymap's keys and the paths of a
+/// workspace's files, never any of a view's text. Ids and names may come
+/// from a file, so a message writes
 /// their control characters, line and paragraph separators and
 /// bidirectional controls as escapes (`\u{1b}`), and shows at most their
 /// first 512 characters.
@@ -70,6 +74,19 @@ pub enum EditorError {
     /// A keymap file that is TOML but not a keymap of
     /// [`keymap::VERSION`](crate::keymap::VERSION).
     Keymap(FileError),
+    /// The workspace refused: an edit of a read-only buffer
+    /// ([`WorkspaceError::ReadOnlyBuffer`]), or a buffer that is not open.
+    Workspace(WorkspaceError),
+    /// An [editor](crate::edit::Editor) given a buffer whose text it does
+    /// not show: another buffer than its own, or its own changed by
+    /// another editor of it that it did not
+    /// [follow](crate::edit::Editor::follow).
+    OutOfStep {
+        /// The number of the editor's buffer.
+        editor: u64,
+        /// The number of the buffer it was given.
+        given: u64,
+    },
 }
 
 impl fmt::Display for EditorError {
@@ -92,6 +109,15 @@ impl fmt::Display for EditorError {
             ),
             Self::KeymapSyntax(error) => write!(f, "the keymap is not TOML: {error}"),
             Self::Keymap(error) => error.fmt(f),
+            Self::Workspace(error) => error.fmt(f),
+            Self::OutOfStep { editor, given } if editor == given => write!(
+                f,
+                "the editor of buffer {editor} does not show its text: another editor changed it, \
+                 and this one did not follow"
+            ),
+            Self::OutOfStep { editor, given } => {
+                write!(f, "the editor of buffer {editor} was given buffer {given}")
+            }
         }
     }
 }
@@ -103,7 +129,10 @@ impl Error for EditorError {
             Self::Text(error) => Some(error),
             Self::KeymapSyntax(error) => Some(error),
             Self::Keymap(error) => Some(error),
-            Self::BadCommandId { .. } | Self::TakenCommandId { .. } => None,
+            Self::Workspace(error) => Some(error),
+            Self::BadCommandId { .. } | Self::TakenCommandId { .. } | Self::OutOfStep { .. } => {
+                None
+            }
         }
     }
 }
@@ -117,6 +146,12 @@ impl From<UiError> for EditorError {
 impl From<TextError> for EditorError {
     fn from(error: TextError) -> Self {
         Self::Text(error)
+    }
+}
+
+impl From<WorkspaceError> for EditorError {
+    fn from(error: WorkspaceError) -> Self {
+        Self::Workspace(error)
     }
 }
 

@@ -36,21 +36,31 @@
 //!   the short line, and `type`, an `x`.
 //!
 //! Each iteration is the keystroke as the main loop handles it: the
-//! command run, or the text given to [`Editor::handle`], then
-//! [`Tree::frame`], [`Painter::paint`](cargobay_gui::Painter::paint) of
-//! the frame's damage, and
-//! [`EditorView::update`](cargobay_editor::view::EditorView::update),
+//! command run on the editor's buffer, or the text given to
+//! [`Editor::handle`], then [`Tree::frame`],
+//! [`Painter::paint`](cargobay_gui::Painter::paint) of the frame's damage,
+//! and [`EditorView::update`](cargobay_editor::view::EditorView::update),
 //! framing and painting again while it says there is more to draw. It
 //! starts from a new editor, focused, with its selection set and its first
-//! frame drawn and painted, outside the timing; the old editor is the
-//! iteration's output, which the harness drops outside the timing. The
-//! 10,000-caret suite builds each editor over a rope of its own, built
-//! outside the timing, so that the keystroke frees the 10,000 leaves its
-//! edit replaced, as the editor does once nothing else holds the text
-//! before; a crafted-line suite's editor is over an O(1) clone of one rope. Before it is measured, each suite
-//! checks, untimed, that one keystroke does what it should.
+//! frame drawn and painted, outside the timing; the old editor and its
+//! buffer are the iteration's output, which the harness drops outside the
+//! timing.
+//!
+//! An editor edits a buffer's text and history (ADR-0077), and a buffer
+//! is made only by loading a file, so each suite writes its text to a file
+//! once, in a scratch folder it makes anew and removes when it ends, and
+//! each new editor's buffer is loaded from it, outside the timing, and
+//! made editable, as a file past 16 MiB opens read-only (ADR-0068). So the
+//! buffer's rope is its own, shared with nothing outside it, and a
+//! keystroke frees the leaves its edit replaced as the editor's does. A
+//! load of 100 MB takes about a third of a second (the
+//! `workspace/buffers/open/100mb` suite), so a run of these suites spends
+//! most of its time in their untimed setup. Before it is measured, each
+//! suite checks, untimed, that one keystroke does what it should.
 
-use std::time::Instant;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use cargobay_core::geom::Scale;
 use cargobay_core::input::InputEvent;
@@ -61,6 +71,7 @@ use cargobay_gui::FontMetrics;
 use cargobay_text::{Cursor, Rope, RopeBuilder, Selection};
 use cargobay_ui::Tree;
 use cargobay_ui::metrics::TextMetrics;
+use cargobay_workspace::buffers::Buffers;
 
 use super::{LINES, Setup, WINDOW, broke, check, failed, source};
 use crate::{BenchError, Bencher};
@@ -169,30 +180,80 @@ fn crafted(line: Line, scale: usize) -> (Rope, usize) {
     }
 }
 
+/// A scratch folder in the system's temporary folder, made anew under a
+/// name no other run has, and removed when dropped: a folder that exists
+/// already, perhaps another user's holding a link, fails the suite rather
+/// than being written into.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Result<Self, BenchError> {
+        let since = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos());
+        let dir = std::env::temp_dir().join(format!(
+            "cargobay-bench-keystroke-{}-{since}",
+            std::process::id()
+        ));
+        fs::create_dir(&dir).map_err(|e| broke("making a fresh scratch folder", e))?;
+        Ok(Self(dir))
+    }
+
+    /// Writes `text` to a file in it, and returns its path.
+    fn write(&self, text: &Rope) -> Result<PathBuf, BenchError> {
+        let path = self.0.join("text");
+        fs::write(&path, text.to_string()).map_err(|e| broke("writing the text", e))?;
+        Ok(path)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // Best effort: a leftover folder only takes space.
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// An editor in a tree of its own, filling [`WINDOW`], focused, with its
-/// first frame drawn and painted.
+/// first frame drawn and painted, and the buffer it edits.
 struct Session {
     tree: Tree,
     editor: Editor,
+    buffers: Buffers,
 }
 
 impl Session {
     fn new(
-        rope: &Rope,
+        file: &Path,
         selection: &Selection,
         setup: &mut Setup,
         metrics: &dyn TextMetrics,
     ) -> Result<Self, String> {
+        let mut buffers = Buffers::new();
+        let id = buffers
+            .finish_load(buffers.open(file).run())
+            .map_err(|e| format!("loading the text: {e}"))?
+            .id;
+        let buffer = buffers
+            .get_mut(id)
+            .ok_or("the buffer loaded is not there")?;
+        buffer
+            .make_editable()
+            .map_err(|e| format!("making the buffer editable: {e}"))?;
         let mut tree = Tree::new();
         let root = tree.root();
-        let mut editor = Editor::insert(&mut tree, root, "main.rs", rope.clone())
+        let mut editor = Editor::insert(&mut tree, root, "main.rs", buffer)
             .map_err(|e| format!("building the editor: {e}"))?;
         tree.set_focus(editor.view().text_node(), false)
             .map_err(|e| format!("focusing it: {e}"))?;
         editor
             .set_selection(&mut tree, selection.clone())
             .map_err(|e| format!("selecting: {e}"))?;
-        let mut session = Self { tree, editor };
+        let mut session = Self {
+            tree,
+            editor,
+            buffers,
+        };
         session.draw(setup, metrics)?;
         let view = session.editor.view();
         let head = selection.primary().head;
@@ -234,16 +295,21 @@ impl Session {
         setup: &mut Setup,
         metrics: &dyn TextMetrics,
     ) -> Result<usize, String> {
+        let buffer = self
+            .buffers
+            .get_mut(self.editor.buffer())
+            .ok_or("the buffer is not open")?;
         match key.command() {
             Some(command) => {
                 self.editor
-                    .run(&mut self.tree, command, now, metrics)
+                    .run(&mut self.tree, buffer, command, now, metrics)
                     .map_err(|e| e.to_string())?;
             }
             None => {
                 self.editor
                     .handle(
                         &mut self.tree,
+                        buffer,
                         &InputEvent::Text("x".to_string()),
                         now,
                         metrics,
@@ -254,6 +320,13 @@ impl Session {
         self.draw(setup, metrics)
     }
 
+    /// The length of the buffer's text, 0 if it is not open.
+    fn text_len(&self) -> usize {
+        self.buffers
+            .get(self.editor.buffer())
+            .map_or(0, |buffer| buffer.text().len())
+    }
+
     fn heads(&self) -> Vec<usize> {
         self.editor
             .selection(&self.tree)
@@ -262,12 +335,11 @@ impl Session {
     }
 }
 
-/// Measures `key` on the text `text` makes, from `selection`, after
-/// `checked` says, untimed, that one keystroke from there does what it
-/// should.
+/// Measures `key` on a buffer of `text`, from `selection`, after `checked`
+/// says, untimed, that one keystroke from there does what it should.
 fn measure(
     b: &mut Bencher,
-    text: impl Fn() -> Rope,
+    text: &Rope,
     selection: &Selection,
     key: Key,
     checked: impl Fn(&Session) -> Result<(), BenchError>,
@@ -275,9 +347,11 @@ fn measure(
     let faces = bundled::load()?;
     let metrics = FontMetrics::new(&faces, Scale::ONE);
     let mut setup = Setup::new()?;
+    let scratch = Scratch::new()?;
+    let file = scratch.write(text)?;
     let now = Instant::now();
-    let mut probe = Session::new(&text(), selection, &mut setup, &metrics)
-        .map_err(|e| broke("setting up", e))?;
+    let mut probe =
+        Session::new(&file, selection, &mut setup, &metrics).map_err(|e| broke("setting up", e))?;
     // A keystroke that changes nothing on screen, such as a caret moving
     // inside a cluster the view shows whole, draws no frame.
     probe
@@ -289,7 +363,7 @@ fn measure(
     let mut failure: Option<String> = None;
     let setup = std::cell::RefCell::new(setup);
     b.iter_batched(
-        || Session::new(&text(), selection, &mut setup.borrow_mut(), &metrics),
+        || Session::new(&file, selection, &mut setup.borrow_mut(), &metrics),
         |session| {
             let mut session = match session {
                 Ok(session) => session,
@@ -349,15 +423,11 @@ pub(super) fn ten_thousand_carets(b: &mut Bencher, copies: usize) -> Result<(), 
     )?;
     let heads: Vec<usize> = selection.cursors().iter().map(|c| c.head).collect();
     let len = rope.len();
-    drop(rope);
-    // A rope of its own each time, shared with nothing outside the editor,
-    // so that the keystroke frees the leaves its edit replaced, as the
-    // editor's does.
-    let own = || Rope::from(text.as_str());
-    measure(b, own, &selection, Key::Type, |session| {
+    drop(text);
+    measure(b, &rope, &selection, Key::Type, |session| {
         let moved: Vec<usize> = heads.iter().enumerate().map(|(k, h)| h + k + 1).collect();
         check(
-            session.editor.text().len() == len + CARETS && session.heads() == moved,
+            session.text_len() == len + CARETS && session.heads() == moved,
             "an x is typed at every caret, each moving past its own",
         )
     })
@@ -378,38 +448,32 @@ pub(super) fn crafted_line(
     // Each keystroke reads at most the window either side, rounded to a
     // char boundary.
     let reach = MAX_LINE_BYTES + 4;
-    measure(
-        b,
-        || rope.clone(),
-        &selection,
-        key,
-        |session| {
-            let head = session.heads().first().copied().unwrap_or(at);
-            let text = session.editor.text().len();
-            let holds = match key {
-                Key::Right | Key::WordRight => head > at && head - at <= reach,
-                Key::Left | Key::WordLeft => head < at && at - head <= reach,
-                Key::DeleteLeft => head < at && text < len && len - text <= reach,
-                Key::Down => {
-                    head == short_start
-                        + match line {
-                            // Past the cut, the column is the cut's, which is 0 for a
-                            // line that is one cluster; the indicators' pairs fill it.
-                            Line::OneCluster | Line::CombiningMarks => 0,
-                            Line::RegionalIndicators => SHORT.len(),
-                        }
-                }
-                Key::Type => text == len + 1 && head == at + 1,
-            };
-            if holds {
-                Ok(())
-            } else {
-                Err(failed(&format!(
-                    "{key:?} on {line:?} from {at} went to {head}, the text {len} bytes to {text}"
-                )))
+    measure(b, &rope, &selection, key, |session| {
+        let head = session.heads().first().copied().unwrap_or(at);
+        let text = session.text_len();
+        let holds = match key {
+            Key::Right | Key::WordRight => head > at && head - at <= reach,
+            Key::Left | Key::WordLeft => head < at && at - head <= reach,
+            Key::DeleteLeft => head < at && text < len && len - text <= reach,
+            Key::Down => {
+                head == short_start
+                    + match line {
+                        // Past the cut, the column is the cut's, which is 0 for a
+                        // line that is one cluster; the indicators' pairs fill it.
+                        Line::OneCluster | Line::CombiningMarks => 0,
+                        Line::RegionalIndicators => SHORT.len(),
+                    }
             }
-        },
-    )
+            Key::Type => text == len + 1 && head == at + 1,
+        };
+        if holds {
+            Ok(())
+        } else {
+            Err(failed(&format!(
+                "{key:?} on {line:?} from {at} went to {head}, the text {len} bytes to {text}"
+            )))
+        }
+    })
 }
 
 #[cfg(test)]

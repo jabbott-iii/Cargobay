@@ -928,7 +928,7 @@ mod tests {
         assert_eq!(
             report.notes.last().map(String::as_str),
             Some(
-                "themes/cargobay-dark.toml: 70 pairs used for text, 70 at or above the contrast \
+                "themes/cargobay-dark.toml: 72 pairs used for text, 72 at or above the contrast \
                  their size needs"
             )
         );
@@ -942,6 +942,7 @@ mod tests {
         );
         let report = checked(&text);
         let at = line("text = \"text-3\"");
+        let dimmed = line("text = \"text-3\"\non = [\"row-hover\"]");
         let ghost = line("text = \"text-3\"\non = [\"ghost\"]");
         let bar = line("text = \"text-3\"\non = [\"code-bar\"]");
         let bar_ratio = "2.97";
@@ -964,6 +965,12 @@ mod tests {
                 format!(
                     "themes/t.toml:{at}: `text-3` on `bar` is 3.02:1, below the 4.5:1 that \
                      normal text needs"
+                ),
+                // A dimmed row's text, an ignored entry in the explorer
+                // (ADR-0077).
+                format!(
+                    "themes/t.toml:{dimmed}: `text-3` on `row-hover` is 3.36:1, below the 4.5:1 \
+                     that normal text needs"
                 ),
                 // A card's kicker, and a code block's language (ADR-0052).
                 format!(
@@ -1089,6 +1096,8 @@ mod tests {
         let pressed = line("text = \"teal-hi\"");
         let field = line("over = \"slate\"") - 2;
         let chevron = line("on = [\"row-hover\", \"teal-glow\"]\nsize = \"large\"") - 1;
+        // And a selected dimmed row's text (ADR-0077).
+        let dimmed = line("text = \"text-2\"\non = [\"teal-glow\"]\nsize = \"normal\"");
         assert_eq!(
             checked(&text).violations,
             [
@@ -1107,6 +1116,10 @@ mod tests {
                 format!(
                     "themes/t.toml:{chevron}: `text-2` on `teal-glow` is 2.68:1, below the 3:1 \
                      that large text needs"
+                ),
+                format!(
+                    "themes/t.toml:{dimmed}: `text-2` on `teal-glow` is 2.68:1, below the 4.5:1 \
+                     that normal text needs"
                 ),
             ]
         );
@@ -1478,7 +1491,7 @@ mod tests {
                 .lines()
                 .filter(|line| *line == "[[contrast.use]]")
                 .count();
-        assert!(room >= 990, "{room}");
+        assert!(room >= 988, "{room}");
         let mut text = THEME.to_string();
         for _ in 0..room {
             text.push_str(

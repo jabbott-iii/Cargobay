@@ -37,7 +37,10 @@ Built, with the roadmap task that built it:
   clipping, opacity, hiding and scrolling, with `scroll_into_view`, which
   takes effect at the next layout, so that several focus moves, scrolls
   or changes between two frames reveal the last node asked for, from the
-  offsets they left, and costs no pass when it scrolls nothing. The root
+  offsets they left, and costs no pass when it scrolls nothing. A node's
+  content is measured in the room its fixed length, or else its maximum,
+  leaves it, less its padding, so text that wraps in a node of a fixed
+  width wraps to that width (M4.13). The root
   fills the window, hidden or not. Every value is sanitized first, so NaN,
   infinite, negative and huge ones lay out without a panic, and children
   never overflow a parent that does not scroll, exactly in `f32`; natural
@@ -141,7 +144,11 @@ Built, with the roadmap task that built it:
   owner to sort. Its focus outline is inside its bounds. A collection put
   in another's place builds its own parts. The table's header row and its
   rows' hover wash are two more tokens, `table-head` and `row-hover`; the
-  selection is `teal-glow` — M3.7.
+  selection is `teal-glow` — M3.7. A `Row` can be dimmed
+  (`Row::dimmed`): a list or tree view paints its text in `text-3`, and
+  `text-2` while selected, as `text-3` on `teal-glow` falls below AA,
+  with both pairs in the theme's contrast check; the explorer dims the
+  entries a folder's ignore files leave out — M4.13 (ADR-0077).
 - `widgets`: M3.7's other components (ADR-0052) — `TabStrip`, a row of
   `Tab`s for panels (chrome, uppercase) or editors (file names, as
   written), one tab stop whose Left and Right (wrapping), Home and End

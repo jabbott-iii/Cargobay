@@ -19,13 +19,18 @@
 //! pastes; the mouse; Tab kept from the tree; motions bounded on crafted
 //! long lines; and a property test that random commands keep the
 //! selection in the text and undo takes it back to where it started.
+//! Each editor edits a buffer loaded from a scratch file, as the
+//! workbench's do (ADR-0077).
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use cargobay_core::geom::{Point, Size};
 use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
 use cargobay_core::rng::Pcg32;
 use cargobay_core::testing::check_sized;
+use cargobay_editor::EditorError;
 use cargobay_editor::command::is_valid_id;
 use cargobay_editor::edit::{
     Command, DOUBLE_CLICK, Editor, INDENT_SPACES, Motion, Outcome, Request, TYPING_WINDOW,
@@ -35,6 +40,8 @@ use cargobay_text::{Cursor, LineBreak, Rope, Selection};
 use cargobay_ui::Tree;
 use cargobay_ui::layout::Axis;
 use cargobay_ui::metrics::FixedMetrics;
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::buffers::{Buffer, Buffers, ReadOnly};
 
 /// 7 units an advance and rows 21 high, so that every position is exact.
 const METRICS: FixedMetrics = FixedMetrics {
@@ -55,30 +62,80 @@ const WINDOW: Size = Size::new(400.0, 220.0);
 /// The gutter at three digits.
 const GUTTER: f32 = 2.0 * GUTTER_PADDING + 3.0 * ADVANCE;
 
-/// An editor in a tree, at a time the test moves on.
+/// A scratch folder of its own, removed when dropped unless a test
+/// failed, so that what it held can be looked at.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cargobay-edit-{}-{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        // A folder left by an earlier run with the same process id.
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).expect("make a scratch folder");
+        Self(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            // Best effort: a folder left behind is only clutter.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+/// An editor of a buffer in a tree, at a time the test moves on.
 struct Ed {
     tree: Tree,
     editor: Editor,
+    buffers: Buffers,
     now: Instant,
+    _scratch: Scratch,
 }
 
-/// An editor over `text`, laid out, with keyboard focus.
+/// An editor of a buffer of `text`, loaded from a file, laid out, with
+/// keyboard focus.
 fn ed(text: &str) -> Ed {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("text");
+    std::fs::write(&path, text).expect("write the text");
+    let mut buffers = Buffers::new();
+    let id = buffers
+        .finish_load(buffers.open(&path).run())
+        .expect("load the text")
+        .id;
+    let buffer = buffers.get_mut(id).expect("open");
+    // A text past 16 MiB loads read-only (ADR-0068).
+    buffer.make_editable().expect("text");
+    assert_eq!(*buffer.text(), *text, "loaded as written");
     let mut tree = Tree::new();
     let root = tree.root();
-    let editor = Editor::insert(&mut tree, root, "main.rs", Rope::from(text)).expect("an editor");
+    let editor = Editor::insert(&mut tree, root, "main.rs", buffer).expect("an editor");
     tree.set_focus(editor.view().text_node(), false)
         .expect("focusable");
     let mut ed = Ed {
         tree,
         editor,
+        buffers,
         now: Instant::now(),
+        _scratch: scratch,
     };
     ed.settle();
     ed
 }
 
 impl Ed {
+    /// The editor's buffer.
+    fn buffer(&self) -> &Buffer {
+        self.buffers.get(self.editor.buffer()).expect("open")
+    }
+
     /// Draws frames and updates the view, as the main loop does.
     fn settle(&mut self) {
         for _ in 0..8 {
@@ -93,9 +150,10 @@ impl Ed {
     }
 
     fn run(&mut self, command: Command) -> Outcome {
+        let buffer = self.buffers.get_mut(self.editor.buffer()).expect("open");
         let outcome = self
             .editor
-            .run(&mut self.tree, command, self.now, &METRICS)
+            .run(&mut self.tree, buffer, command, self.now, &METRICS)
             .unwrap_or_else(|e| panic!("{command:?}: {e}"));
         self.settle();
         outcome
@@ -116,30 +174,33 @@ impl Ed {
     }
 
     fn typed(&mut self, typed: &str) {
+        let buffer = self.buffers.get_mut(self.editor.buffer()).expect("open");
         self.editor
-            .type_text(&mut self.tree, typed, self.now, &METRICS)
+            .type_text(&mut self.tree, buffer, typed, self.now, &METRICS)
             .expect("typed");
         self.settle();
     }
 
     fn paste(&mut self, pasted: &str) {
+        let buffer = self.buffers.get_mut(self.editor.buffer()).expect("open");
         self.editor
-            .paste(&mut self.tree, pasted, self.now, &METRICS)
+            .paste(&mut self.tree, buffer, pasted, self.now, &METRICS)
             .expect("pasted");
         self.settle();
     }
 
     fn event(&mut self, event: InputEvent) -> bool {
-        let response = self
+        let buffer = self.buffers.get_mut(self.editor.buffer()).expect("open");
+        let reply = self
             .editor
-            .handle(&mut self.tree, &event, self.now, &METRICS)
+            .handle(&mut self.tree, buffer, &event, self.now, &METRICS)
             .expect("handled");
         self.settle();
-        response.handled
+        reply.response.handled
     }
 
     fn text(&self) -> String {
-        self.editor.text().to_string()
+        self.buffer().text().to_string()
     }
 
     /// Each cursor as (anchor, head), and which is primary.
@@ -559,7 +620,7 @@ fn undo_and_redo_restore_the_text_and_the_selection_of_their_step() {
     assert!(!ed.run(Command::Redo).changed, "nothing to redo");
     ed.run(Command::Undo);
     assert!(!ed.run(Command::Undo).changed, "at the root");
-    assert!(!ed.editor.history().is_modified());
+    assert!(!ed.buffer().history().is_modified());
 }
 
 #[test]
@@ -637,10 +698,14 @@ fn several_cursors_copy_their_selections_and_a_paste_spreads_its_lines() {
     );
     assert_eq!(spread.run(Command::Paste).request, Some(Request::Paste));
     let before = spread.text();
+    let buffer = spread
+        .buffers
+        .get_mut(spread.editor.buffer())
+        .expect("open");
     assert!(
         !spread
             .editor
-            .paste(&mut spread.tree, "", spread.now, &METRICS)
+            .paste(&mut spread.tree, buffer, "", spread.now, &METRICS)
             .expect("ok")
             .changed
     );
@@ -713,10 +778,12 @@ fn an_edit_during_a_drag_ends_the_drag() {
     ed.run(Command::SelectAll);
     ed.run(Command::Cut);
     assert_eq!(ed.text(), "");
+    let buffer = ed.buffers.get_mut(ed.editor.buffer()).expect("open");
     let moved = ed
         .editor
         .handle(
             &mut ed.tree,
+            buffer,
             &InputEvent::MouseMove {
                 position: Ed::point(2, 0),
                 modifiers: Modifiers::NONE,
@@ -725,11 +792,11 @@ fn an_edit_during_a_drag_ends_the_drag() {
             &METRICS,
         )
         .expect("a move after the edit is no error");
-    assert!(!moved.handled, "the drag ended with the step");
+    assert!(!moved.response.handled, "the drag ended with the step");
     ed.settle();
     let selection = ed.editor.selection(&ed.tree).expect("a selection").clone();
     selection
-        .validate(ed.editor.text())
+        .validate(ed.buffer().text())
         .expect("a valid selection");
     // The press before the step makes no double click with one after it.
     ed.typed("ab");
@@ -774,7 +841,7 @@ fn every_command_runs_on_an_empty_text_and_at_the_ends() {
                 ed.run(command);
                 let selection = ed.editor.selection(&ed.tree).expect("a selection").clone();
                 selection
-                    .validate(ed.editor.text())
+                    .validate(ed.buffer().text())
                     .unwrap_or_else(|e| panic!("{command:?} on {text:?} at {at}: {e}"));
             }
         }
@@ -834,11 +901,11 @@ fn on_a_crafted_long_line_every_motion_reads_a_bounded_window() {
     assert_eq!(ed.heads(), [line.len() + 1], "the short line's start");
     ed.caret(middle);
     ed.run(Command::DeleteLeft);
-    assert_eq!(ed.editor.text().len(), line.len() + 6 - MAX_LINE_BYTES);
+    assert_eq!(ed.buffer().text().len(), line.len() + 6 - MAX_LINE_BYTES);
     ed.run(Command::Undo);
     ed.caret(middle);
     ed.typed("x");
-    assert_eq!(ed.editor.text().len(), line.len() + 7);
+    assert_eq!(ed.buffer().text().len(), line.len() + 7);
 }
 
 #[test]
@@ -927,22 +994,25 @@ fn random_commands_keep_the_selection_in_the_text_and_undo_goes_back() {
             for (step, op) in ops.iter().enumerate() {
                 match op {
                     Op::Run(command) => {
+                        let buffer = ed.buffers.get_mut(ed.editor.buffer()).expect("open");
                         ed.editor
-                            .run(&mut ed.tree, *command, ed.now, &METRICS)
+                            .run(&mut ed.tree, buffer, *command, ed.now, &METRICS)
                             .map_err(|e| format!("step {step}, {command:?}: {e}"))?;
                     }
                     Op::Type(typed) => {
+                        let buffer = ed.buffers.get_mut(ed.editor.buffer()).expect("open");
                         ed.editor
-                            .type_text(&mut ed.tree, typed, ed.now, &METRICS)
+                            .type_text(&mut ed.tree, buffer, typed, ed.now, &METRICS)
                             .map_err(|e| format!("step {step}, typing: {e}"))?;
                     }
                     Op::Paste(pasted) => {
+                        let buffer = ed.buffers.get_mut(ed.editor.buffer()).expect("open");
                         ed.editor
-                            .paste(&mut ed.tree, pasted, ed.now, &METRICS)
+                            .paste(&mut ed.tree, buffer, pasted, ed.now, &METRICS)
                             .map_err(|e| format!("step {step}, pasting: {e}"))?;
                     }
                     Op::Select(picks) => {
-                        let text = ed.editor.text().clone();
+                        let text = ed.buffer().text().clone();
                         let cursors: Vec<Cursor> = picks
                             .iter()
                             .map(|&(a, h)| Cursor::new(boundary(&text, a), boundary(&text, h)))
@@ -957,7 +1027,7 @@ fn random_commands_keep_the_selection_in_the_text_and_undo_goes_back() {
                 if step % 4 == 3 {
                     ed.settle();
                 }
-                let text = ed.editor.text();
+                let text = ed.buffer().text();
                 let selection = ed.editor.selection(&ed.tree).map_err(|e| e.to_string())?;
                 selection
                     .validate(text)
@@ -968,9 +1038,10 @@ fn random_commands_keep_the_selection_in_the_text_and_undo_goes_back() {
                 }
             }
             for _ in 0..=ops.len() {
+                let buffer = ed.buffers.get_mut(ed.editor.buffer()).expect("open");
                 if !ed
                     .editor
-                    .run(&mut ed.tree, Command::Undo, ed.now, &METRICS)
+                    .run(&mut ed.tree, buffer, Command::Undo, ed.now, &METRICS)
                     .map_err(|e| e.to_string())?
                     .changed
                 {
@@ -983,4 +1054,244 @@ fn random_commands_keep_the_selection_in_the_text_and_undo_goes_back() {
             Ok(())
         },
     );
+}
+
+/// Two editors of one buffer, the test's `Ed` and `second`, in one tree:
+/// `second` laid out beside the first.
+fn pair(text: &str) -> (Ed, Editor) {
+    let mut ed = ed(text);
+    let root = ed.tree.root();
+    let buffer = ed.buffers.get(ed.editor.buffer()).expect("open");
+    let second = Editor::insert(&mut ed.tree, root, "second", buffer).expect("a second editor");
+    ed.settle();
+    (ed, second)
+}
+
+#[test]
+fn the_editors_of_a_buffer_edit_its_one_text_and_follow_each_other() {
+    let (mut ed, mut second) = pair("one two\n");
+    let id = ed.editor.buffer();
+    assert_eq!(second.buffer(), id);
+    // Carets of the second editor where the first types, and after it.
+    let carets = Selection::new(Cursor::caret(4), [Cursor::caret(4), Cursor::caret(7)]);
+    second
+        .set_selection(&mut ed.tree, carets)
+        .expect("carets in the text");
+    ed.caret(4);
+    let before = ed.buffer().version();
+    let buffer = ed.buffers.get_mut(id).expect("open");
+    let typed = ed
+        .editor
+        .type_text(&mut ed.tree, buffer, "new ", ed.now, &METRICS)
+        .expect("typed");
+    assert_eq!(ed.text(), "one new two\n");
+    assert!(ed.buffer().version() > before, "an edit raises the version");
+    assert!(ed.buffer().is_modified());
+    assert_eq!(typed.changes.len(), 1);
+    // Until it follows, the second editor shows the old text and edits
+    // nothing.
+    let buffer = ed.buffers.get_mut(id).expect("open");
+    let stale = second.run(&mut ed.tree, buffer, Command::DeleteLeft, ed.now, &METRICS);
+    assert!(
+        matches!(stale, Err(EditorError::OutOfStep { editor, given }) if editor == id.get() && given == id.get()),
+        "{stale:?}"
+    );
+    assert_eq!(ed.text(), "one new two\n");
+    let buffer = ed.buffers.get(id).expect("open");
+    second
+        .follow(&mut ed.tree, buffer, &typed.changes)
+        .expect("follows the edit");
+    assert_eq!(
+        *second.view().text(&ed.tree).expect("its text"),
+        "one new two\n"
+    );
+    let heads: Vec<usize> = second
+        .selection(&ed.tree)
+        .expect("a selection")
+        .cursors()
+        .iter()
+        .map(|cursor| cursor.head)
+        .collect();
+    assert_eq!(heads, [4, 11], "before what was typed, and moved past it");
+    // An undo in the second editor takes back the first editor's typing,
+    // which follows it.
+    let buffer = ed.buffers.get_mut(id).expect("open");
+    let undone = second
+        .run(&mut ed.tree, buffer, Command::Undo, ed.now, &METRICS)
+        .expect("undone");
+    assert!(undone.changed);
+    assert_eq!(ed.text(), "one two\n");
+    let buffer = ed.buffers.get(id).expect("open");
+    ed.editor
+        .follow(&mut ed.tree, buffer, &undone.changes)
+        .expect("follows the undo");
+    ed.settle();
+    assert_eq!(
+        *ed.editor.view().text(&ed.tree).expect("its text"),
+        "one two\n"
+    );
+    assert_eq!(ed.heads(), [4]);
+    assert!(!ed.buffer().is_modified(), "back at the saved text");
+    ed.typed("x");
+    assert_eq!(ed.text(), "one xtwo\n", "the first edits again");
+}
+
+#[test]
+fn an_editor_follows_only_the_changes_that_take_it_to_its_buffer_s_text() {
+    let (mut ed, mut second) = pair("abc");
+    let id = ed.editor.buffer();
+    ed.caret(3);
+    let mut edits = Vec::new();
+    for typed in ["x", "yz"] {
+        let buffer = ed.buffers.get_mut(id).expect("open");
+        edits.push(
+            ed.editor
+                .type_text(&mut ed.tree, buffer, typed, ed.now, &METRICS)
+                .expect("typed")
+                .changes,
+        );
+    }
+    assert_eq!(ed.text(), "abcxyz");
+    // The second edit alone does not start at the text the editor shows,
+    // and the first alone does not reach the buffer's.
+    for changes in [&edits[1], &edits[0]] {
+        let buffer = ed.buffers.get(id).expect("open");
+        let result = second.follow(&mut ed.tree, buffer, changes);
+        assert!(matches!(result, Err(EditorError::Text(_))), "{result:?}");
+        assert_eq!(*second.view().text(&ed.tree).expect("its text"), "abc");
+    }
+    let both: Vec<_> = edits.concat();
+    let buffer = ed.buffers.get(id).expect("open");
+    second
+        .follow(&mut ed.tree, buffer, &both)
+        .expect("both edits, in order");
+    assert_eq!(*second.view().text(&ed.tree).expect("its text"), "abcxyz");
+    // Followed again, they do not fit.
+    let buffer = ed.buffers.get(id).expect("open");
+    let again = second.follow(&mut ed.tree, buffer, &both);
+    assert!(matches!(again, Err(EditorError::Text(_))), "{again:?}");
+}
+
+#[test]
+fn an_editor_given_another_buffer_edits_nothing() {
+    let (mut ed, _) = pair("abc");
+    let path = ed._scratch.0.join("other");
+    std::fs::write(&path, "other").expect("write the other text");
+    let other = ed
+        .buffers
+        .finish_load(ed.buffers.open(&path).run())
+        .expect("load the other text")
+        .id;
+    let mine = ed.editor.buffer();
+    assert_ne!(other, mine);
+    let buffer = ed.buffers.get_mut(other).expect("open");
+    let result = ed
+        .editor
+        .type_text(&mut ed.tree, buffer, "x", ed.now, &METRICS);
+    assert!(
+        matches!(result, Err(EditorError::OutOfStep { editor, given }) if editor == mine.get() && given == other.get()),
+        "{result:?}"
+    );
+    let buffer = ed.buffers.get(other).expect("open");
+    let follow = ed.editor.follow(&mut ed.tree, buffer, &[]);
+    assert!(
+        matches!(follow, Err(EditorError::OutOfStep { .. })),
+        "{follow:?}"
+    );
+    assert_eq!(*ed.buffers.get(other).expect("open").text(), "other");
+    assert_eq!(ed.text(), "abc");
+}
+
+#[test]
+fn a_read_only_buffer_refuses_every_edit_and_still_moves_and_copies() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("bytes");
+    std::fs::write(&path, b"ab\xffcd\nef").expect("write bytes that are not text");
+    let mut buffers = Buffers::new();
+    let id = buffers
+        .finish_load(buffers.open(&path).run())
+        .expect("load")
+        .id;
+    let mut tree = Tree::new();
+    let root = tree.root();
+    let buffer = buffers.get_mut(id).expect("open");
+    assert_eq!(buffer.read_only(), Some(ReadOnly::NotText));
+    let mut editor = Editor::insert(&mut tree, root, "bytes", buffer).expect("an editor");
+    tree.frame(WINDOW, &METRICS);
+    let now = Instant::now();
+    let (text, version) = (buffer.text().clone(), buffer.version());
+    let moved = editor
+        .run(
+            &mut tree,
+            buffer,
+            Command::Move {
+                motion: Motion::Right,
+                select: false,
+            },
+            now,
+            &METRICS,
+        )
+        .expect("a motion");
+    assert!(moved.changed);
+    let copied = editor
+        .run(&mut tree, buffer, Command::Copy, now, &METRICS)
+        .expect("a copy");
+    assert_eq!(
+        copied.request,
+        Some(Request::Copy(Rope::from("ab\u{fffd}cd\n")))
+    );
+    let undo = editor
+        .run(&mut tree, buffer, Command::Undo, now, &METRICS)
+        .expect("nothing to undo");
+    assert!(!undo.changed);
+    let refused = |result: Result<Outcome, EditorError>| {
+        matches!(
+            result,
+            Err(EditorError::Workspace(WorkspaceError::ReadOnlyBuffer {
+                why: ReadOnly::NotText,
+                ..
+            }))
+        )
+    };
+    for command in [
+        Command::DeleteLeft,
+        Command::DeleteRight,
+        Command::DeleteWordLeft,
+        Command::DeleteWordRight,
+        Command::NewLine,
+        Command::Indent,
+        Command::Outdent,
+        Command::Cut,
+    ] {
+        let result = editor.run(&mut tree, buffer, command, now, &METRICS);
+        assert!(refused(result), "{command:?}");
+    }
+    assert!(refused(
+        editor.type_text(&mut tree, buffer, "x", now, &METRICS)
+    ));
+    assert!(refused(editor.paste(&mut tree, buffer, "x", now, &METRICS)));
+    assert_eq!(*buffer.text(), text);
+    assert_eq!(buffer.version(), version, "a refused edit raises nothing");
+    let heads: Vec<usize> = editor
+        .selection(&tree)
+        .expect("a selection")
+        .cursors()
+        .iter()
+        .map(|cursor| cursor.head)
+        .collect();
+    assert_eq!(heads, [1], "where the motion left it");
+}
+
+#[test]
+fn a_motion_or_a_copy_leaves_the_buffer_s_version() {
+    let mut ed = ed("one two");
+    let version = ed.buffer().version();
+    ed.go(Motion::WordRight);
+    ed.run(Command::SelectAll);
+    ed.run(Command::Copy);
+    ed.run(Command::Undo);
+    ed.run(Command::Redo);
+    assert_eq!(ed.buffer().version(), version);
+    ed.typed("x");
+    assert!(ed.buffer().version() > version);
 }

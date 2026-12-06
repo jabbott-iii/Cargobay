@@ -3033,7 +3033,7 @@ jabbott.dev, reads as the same design (human review).
     through `TrustStore::load` with no home folder, so it does not reach
     the refusals.
 
-- [ ] **M4.13 — editor: explorer, open editors, tabs, splits, the trust prompt and the save's question**
+- [x] **M4.13 — editor: explorer, open editors, tabs, splits, the trust prompt and the save's question**
   - Depends: M4.11, M4.7, M4.2, M4.14
   - Do: per ADR-0070, ADR-0068 and `docs/subsystems/editor.md`:
     - in `cargobay-editor`, the explorer over `workspace::files`, every
@@ -3085,6 +3085,54 @@ jabbott.dev, reads as the same design (human review).
     check does not see: it compares paths, so another path to the home
     folder, a bind mount, is not refused, and it describes the path when
     it runs (ADR-0078).
+  - Note (2026-12-05): built, not ticked. `editor::workbench` holds the
+    explorer, the open editors, the groups and the two dialogs; editors
+    edit their buffer (ADR-0077); `ui` has `Row::dimmed`, and a node's
+    content is now measured in the room its fixed width or maximum
+    leaves, which a dialog's wrapping paragraphs need; the default keymap
+    gains Ctrl+\ and Ctrl+1 to Ctrl+4, 50 bindings. Two things wait on
+    the user. The three golden scenes `workbench_explorer_1280x800`,
+    `workbench_groups_1280x800` and `workbench_trust_1280x800` have no
+    reference until the user has looked at them and they are blessed.
+    The save question has no golden scene: a `SaveQuestion` comes only
+    from a save (ADR-0070), and until M11.8 and M12.2 `platform::file`
+    cannot read owners on macOS and Windows, so the question's reasons
+    there differ from Linux's, and one reference cannot match all three
+    systems; `tests/workbench.rs` checks the dialog's text and answers
+    headlessly. Left for later: no prompt asks to discard a modified
+    buffer whose last editor closes (the owner keeps the buffer open);
+    `restore` lays out groups side by side whatever the split's axis and
+    weights, and a split or a close shares the space anew; tabs show no
+    modified or read-only mark; the open editors list names two editors
+    of one file alike, with no group; a folder read that was cut short or
+    failed shows no message.
+  - Note (2026-12-06): the `security-reviewer` subagent found no critical
+    or high problem, two medium ones and seven low ones. Fixed, each with
+    a test that fails without it: a file opened, or a group split or
+    focused, while a dialog is open failed after changing the groups, and
+    now shows its editor and leaves focus on the dialog; a press the tree
+    blocked after a dialog closed still opened the selected row; a
+    restored group kept more editors than tabs; a file's name in a tab
+    showed hidden characters, which a dialog's path now also shows as
+    U+FFFD, a cut paragraph ending in an ellipsis; and the prompt now
+    states every limit ADR-0078 lists. Waiting on the user: keys typed
+    ahead of a dialog answer it (Tab, Tab, then Space or Enter), as ADR-0053
+    and ADR-0055 guard presses only, which needs a decision; the trust
+    prompt's warnings past its 160 units show only by the wheel; a long
+    path is cut at its end, and trailing spaces do not show; and
+    `Request::Trust` does not name the folder it answers for, which M4.3
+    is to remember.
+  - Note (2026-12-06): the user looked at the three golden scenes and
+    they were blessed. The user also chose that day, asked with the
+    review's findings: the save question's golden scene moves to M12.2,
+    the user's choice, as no reference can match all three systems until
+    macOS and Windows read file metadata; keys typed ahead of a dialog
+    are guarded here, before the tick (ADR-0079: **Trust**, **In place**
+    and **New file** stay disabled for 500 ms after the dialog opens,
+    then until no key is held); and `xtask`'s theme test
+    `many_violations_take_time_in_the_violations_not_the_file_squared`
+    keeps room for at least 988 extra entries, not 990, the two new
+    contrast pairs taking the other two.
 
 - [ ] **M4.3 — app: folders, trust, settings, the clipboard and sessions in the window**
   - Depends: M4.12, M4.13, M4.11, M4.7, M4.2
@@ -3176,6 +3224,19 @@ jabbott.dev, reads as the same design (human review).
     check on a worker before the prompt, and again each time a trusted
     folder opens, showing its warnings, since it looks only when it runs
     and nothing repeats it while a grant lasts (ADR-0078).
+  - Note (from M4.13): for this task to do: show
+    `editor::workbench::Workbench` in the window in place of the shell,
+    and carry out each `workbench::Request` it returns (`ReadDir` and
+    `Open` on a worker, `Clipboard` with the window's clipboard, `Trust`
+    with `TrustStore::trust`, `Save` through `Buffers::save`); open the
+    trust prompt with `Workbench::ask_trust` and `trust::check`'s verdict,
+    and the save question with `Workbench::ask_save` when a save reports
+    `SaveReport::Asks`; wait no longer than `Workbench::next_deadline`,
+    which holds the dialogs' delay (ADR-0079), and call
+    `Workbench::update` when it passes; and restore a session with
+    `Workbench::restore`.
+    M4.13 builds no way to capture the layout into a `Session` and binds
+    no key to a save.
 
 - [ ] **M4.8 — regex: the engine and Unicode classes**
   - Depends: M0.2, M1.6
@@ -3714,11 +3775,23 @@ builds both samples, and runs them on an emulator, all inside Cargobay.
 - [ ] **M12.2 — platform: ConPTY, ReadDirectoryChangesW, paths**
   - Depends: M12.1
   - Do: per `docs/03-platforms.md` → Windows.
-  - Accept: the terminal snapshot tests and watcher tests pass on Windows.
-  - Verify: `cargo test -p cargobay-platform -p cargobay-term` on Windows
+  - Accept: the terminal snapshot tests and watcher tests pass on Windows;
+    the save question's golden scene compares on Linux, macOS and Windows.
+  - Verify: `cargo test -p cargobay-platform -p cargobay-term` on Windows;
+    `cargo xtask golden` on Linux, macOS and Windows
   - Note (2026-11-23): this task also gives `platform`'s file metadata
     for saves on Windows: a file's link count, and whatever stands for
     its owner there (ADR-0068, M4.10).
+  - Note (2026-12-06): M4.13's golden scene of the save question
+    (`editor::workbench`'s modal for a `SaveQuestion`) moves here, the
+    user's choice that day. A `SaveQuestion` comes only from a real save
+    (ADR-0070), and until macOS (M11.8) and Windows (this task) read a
+    file's links, owner and group, its reasons there differ from Linux's,
+    so one reference cannot match all three systems. Draw it in the
+    binary's `tests/golden.rs` from a save of a file with a second hard
+    link, as `crates/editor/tests/workbench.rs` asks one, once its
+    reasons read the same on all three. It needs M11.8 too, which this
+    task's `Depends` line does not name.
 
 - [ ] **M12.3 — toolchain: winget plans, rustup-init.exe, JDK and SDK paths**
   - Depends: M12.1, M5.3

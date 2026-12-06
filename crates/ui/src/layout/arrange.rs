@@ -334,9 +334,20 @@ impl Tree {
                 Size::new(width, height)
             } else {
                 let pad = style.padding;
+                // A fixed length or a maximum bounds the room the content
+                // has, whatever the hint says: text that wraps wraps to it.
+                let room = |length: Length, hint: f32, max: f32| {
+                    match length {
+                        Length::Fixed(fixed) => fixed,
+                        Length::Content | Length::Fill(_) => hint,
+                    }
+                    .min(max)
+                };
                 let inner = Size::new(
-                    (available.width - pad.left - pad.right).max(0.0),
-                    (available.height - pad.top - pad.bottom).max(0.0),
+                    (room(style.width, available.width, style.max.width) - pad.left - pad.right)
+                        .max(0.0),
+                    (room(style.height, available.height, style.max.height) - pad.top - pad.bottom)
+                        .max(0.0),
                 );
                 let measured = node.widget.as_ref().map_or(Size::ZERO, |widget| {
                     sane_size(widget.measure(inner, metrics))
@@ -1175,6 +1186,68 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn content_is_measured_in_the_room_a_fixed_length_or_a_maximum_leaves() {
+        use crate::metrics::{FixedMetrics, TextMetrics};
+        use crate::tree::{Node, Widget};
+
+        /// 100 units of text in lines 10 high, wrapped to the width given.
+        struct Wrap;
+
+        impl Widget for Wrap {
+            fn measure(&self, available: Size, _metrics: &dyn TextMetrics) -> Size {
+                let lines = (100.0 / available.width).ceil().max(1.0);
+                Size::new(available.width.min(100.0), lines * 10.0)
+            }
+        }
+
+        let metrics = FixedMetrics::DEFAULT;
+        let window = Size::new(1000.0, 1000.0);
+        let padded = Insets::all(5.0);
+        let mut tree = Tree::new();
+        let root = tree.root();
+        // 40 wide less its padding: 30, so four lines.
+        let fixed = tree
+            .insert(
+                root,
+                Node::new(Style::column().width(Length::Fixed(40.0)).padding(padded)),
+            )
+            .expect("insert");
+        let first = tree
+            .insert(
+                fixed,
+                Node::new(Style::default().width(Length::Fill(1.0))).with_widget(Wrap),
+            )
+            .expect("insert");
+        // At most 50 wide less its padding: 40, so three lines.
+        let capped = tree
+            .insert(
+                root,
+                Node::new(
+                    Style::column()
+                        .max(Size::new(50.0, MAX_EXTENT))
+                        .padding(padded),
+                ),
+            )
+            .expect("insert");
+        let second = tree
+            .insert(
+                capped,
+                Node::new(Style::default().width(Length::Fill(1.0))).with_widget(Wrap),
+            )
+            .expect("insert");
+        // With neither, the window's width: one line.
+        let free = tree
+            .insert(root, Node::new(Style::default()).with_widget(Wrap))
+            .expect("insert");
+        tree.layout(window, &metrics);
+        assert_eq!(tree.bounds(fixed), Some(Rect::new(0.0, 0.0, 40.0, 50.0)));
+        assert_eq!(tree.bounds(first), Some(Rect::new(5.0, 5.0, 30.0, 40.0)));
+        assert_eq!(tree.bounds(capped), Some(Rect::new(0.0, 50.0, 50.0, 40.0)));
+        assert_eq!(tree.bounds(second), Some(Rect::new(5.0, 55.0, 40.0, 30.0)));
+        assert_eq!(tree.bounds(free), Some(Rect::new(0.0, 90.0, 100.0, 10.0)));
     }
 
     #[test]

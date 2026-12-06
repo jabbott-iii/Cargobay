@@ -223,6 +223,22 @@ impl Area {
         }
     }
 
+    /// Scrolls to `position`, dropping the scrolls asked for and not yet
+    /// made; the next resolve moves it into the text, as it does any top.
+    pub(super) fn set_position(&self, position: ScrollPosition) {
+        self.pending.set(Pending::default());
+        self.top.set(Top {
+            line: position.line,
+            row: position.row,
+            y: position.y,
+        });
+        self.left.set(if position.x.is_finite() {
+            position.x.max(0.0)
+        } else {
+            0.0
+        });
+    }
+
     /// Asks the next resolve to move to line position `offset`, as the
     /// vertical scrollbar says.
     pub(super) fn jump(&self, offset: f32) {

@@ -32,9 +32,10 @@ Built, with the roadmap task that built it:
   From M4.6 the palette lists the shell's 14 commands from its command
   registry, `palette.open` among them, and its four keys are the default
   keymap's, which the shell's owner can replace (`Shell::set_keymap`).
-  From M4.2 the registry also holds the 40 editing commands, which the
-  default keymap binds; the palette lists the commands the shell runs,
-  so it lists them once M4.13 gives the shell an editor.
+  From M4.2 the registry also holds the 40 editing commands, and from
+  M4.13 the workbench's 5, which the default keymap binds; the shell's
+  palette lists the commands the shell runs, and the workbench's every
+  one.
 - the editor view, `view::EditorView`: a `text` rope's text in a `ui`
   tree, with a gutter of line numbers, the selection's ranges and a
   steady cursor bar at each head while it has focus, the focus outline
@@ -64,8 +65,10 @@ Built, with the roadmap task that built it:
   `mode.leave`, and saying whether a key was an auto-repeat — M4.6
   (ADR-0064, ADR-0006). Nothing shows a pending sequence or the problems
   on screen yet: no task builds the keymap viewer.
-- editing, `edit::Editor`: an editor view over a buffer's rope and its
-  `text::History`, running 40 editing commands (`edit::Command`, ids such
+- editing, `edit::Editor`: an editor view over an open buffer of
+  `cargobay_workspace::buffers`, whose text and `text::History` it edits,
+  every other editor of the buffer following its edits (ADR-0077), and a
+  read-only buffer refusing them; it runs 40 editing commands (`edit::Command`, ids such
   as `editor.cursorWordLeftSelect` and `editor.undo`) on every cursor at
   once: motions by grapheme cluster, word, line (to a goal column), the
   line's ends, the text's ends and a page, each with a `…Select` twin;
@@ -82,10 +85,26 @@ Built, with the roadmap task that built it:
   editor, and does not route the window's clipboard to one, until M4.3 —
   M4.2 (ADR-0065; a keystroke at 10,000 carets of 100 MB takes about
   19 ms, ADR-0066).
+- the workbench, `workbench::Workbench`: the shell with the explorer, in
+  which the open editors and a folder's files show, every entry and
+  ignored ones dimmed, trusted or not, folders read when opened and a
+  link never followed; editors over the buffers its owner keeps, in one
+  to four groups side by side, each a tab strip over its editor, with
+  `ui` splitters between them, Ctrl+\ splitting the active editor to the
+  right and Ctrl+1 to Ctrl+4 focusing a group; a session's groups
+  restored side by side, a fifth's editors and later ones in the fourth;
+  the trust prompt, with what `workspace::trust::check` found, that
+  trusting a folder trusts every folder inside it, and what the check
+  does not see; and the save question, with its three answers; each
+  dialog's buttons that act disabled for 500 ms after it opens, then
+  until no key is held, so that keys typed ahead can only decline or
+  cancel it. What needs the file system goes back to its owner as a
+  `workbench::Request`. The binary shows it from M4.3, which opens a
+  folder and saves the session — M4.13 (ADR-0070, ADR-0077, ADR-0078,
+  ADR-0079).
+
 Not yet, with the roadmap task that adds it:
 
-- the explorer, open editors, tabs, editor groups side by side, the
-  trust prompt and the save's question — M4.13 (ADR-0070).
 - search — M4.4.
 - the terminal panel — M5.4.
 - the Toolchains panel — M5.6.
@@ -230,9 +249,10 @@ assert_eq!(engine.handle(&down(Key::S, Modifiers::CTRL)), Resolution::Unbound);
 # Ok::<(), cargobay_editor::EditorError>(())
 ```
 
-Run editing commands on an editor, and carry out its clipboard
-requests; the owner resolves keys with its keymap engine and runs the
-command an id names:
+Run editing commands on an editor of an open buffer, and carry out its
+clipboard requests; the owner keeps the buffers
+(`cargobay_workspace::buffers`), resolves keys with its keymap engine and
+runs the command an id names:
 
 ```rust
 use std::time::Instant;
@@ -242,27 +262,39 @@ use cargobay_editor::edit::{Command, Editor, Motion, Request};
 use cargobay_text::Rope;
 use cargobay_ui::Tree;
 use cargobay_ui::metrics::FixedMetrics;
+use cargobay_workspace::buffers::Buffers;
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let folder = std::env::temp_dir().join(format!("cargobay-readme-{}", std::process::id()));
+# std::fs::create_dir_all(&folder)?;
+# let path = folder.join("notes.md");
+std::fs::write(&path, "a\nb\n")?;
+let mut buffers = Buffers::new();
+let id = buffers.finish_load(buffers.open(&path).run())?.id;
+let buffer = buffers.get_mut(id).expect("it is open");
 
 let mut tree = Tree::new();
 let root = tree.root();
-let mut editor = Editor::insert(&mut tree, root, "main.rs", Rope::from("a\nb\n"))?;
+let mut editor = Editor::insert(&mut tree, root, "notes.md", buffer)?;
 let (size, metrics) = (Size::new(640.0, 480.0), FixedMetrics::DEFAULT);
 assert!(tree.frame(size, &metrics).is_some());
 let now = Instant::now();
 
-// A second cursor below the first, then typing at both.
-editor.run(&mut tree, Command::AddCursorBelow, now, &metrics)?;
-editor.type_text(&mut tree, "> ", now, &metrics)?;
-assert_eq!(*editor.text(), "> a\n> b\n");
+// A second cursor below the first, then typing at both, in the buffer.
+editor.run(&mut tree, buffer, Command::AddCursorBelow, now, &metrics)?;
+editor.type_text(&mut tree, buffer, "> ", now, &metrics)?;
+assert_eq!(*buffer.text(), "> a\n> b\n");
 
 // With only carets, a copy takes their whole lines.
-let copy = editor.run(&mut tree, Command::Copy, now, &metrics)?;
+let copy = editor.run(&mut tree, buffer, Command::Copy, now, &metrics)?;
 assert_eq!(copy.request, Some(Request::Copy(Rope::from("> a\n> b\n"))));
 
 // The id the keymap names runs the same command.
 let id = Command::Move { motion: Motion::End, select: false }.id();
 assert_eq!(Command::from_id(id).map(|c| c.title()), Some("Cursor: Move to Line End"));
-# Ok::<(), cargobay_editor::EditorError>(())
+# std::fs::remove_dir_all(&folder)?;
+# Ok(())
+# }
 ```
 
 ## Documentation

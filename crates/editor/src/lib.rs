@@ -25,10 +25,16 @@
 //! screen, in a `ui` tree too (M4.1, ADR-0063); and named [`command`]s
 //! with the [`keymap`]s that bind keys to them, read from TOML layers, and
 //! the modal engine that resolves keys as they go down, which the shell
-//! runs its shortcuts through (M4.6, ADR-0064). The view's, the registry's
-//! and the keymap reader's errors are [`EditorError`]s; the shell's are
-//! `ui`'s. The panels' content comes with their tasks, and the binary
-//! shows a view from M4.3.
+//! runs its shortcuts through (M4.6, ADR-0064); [`edit`]ing, an editor
+//! over an open buffer of `cargobay_workspace::buffers` that runs the
+//! editing commands on every cursor at once (M4.2, ADR-0065, ADR-0077);
+//! and the [`workbench`]: the shell with the explorer, editor groups side
+//! by side with their tabs, the trust prompt and the save question (M4.13,
+//! ADR-0070). The view's, the registry's, the keymap reader's, the
+//! editor's and most of the workbench's errors are [`EditorError`]s; the
+//! shell's, and the workbench's while it builds and updates the shell,
+//! are `ui`'s. The other panels' content comes with their tasks, and the
+//! binary shows the workbench from M4.3.
 
 // rustdoc does not apply the workspace `unsafe_code = "deny"` to doc tests,
 // so this forbids `unsafe` in them, README examples included (ADR-0036).
@@ -46,5 +52,6 @@ mod error;
 pub mod keymap;
 pub mod shell;
 pub mod view;
+pub mod workbench;
 
 pub use error::EditorError;

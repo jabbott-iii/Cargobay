@@ -12,12 +12,36 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Editing: the [`Editor`], an editor view over a buffer's text and its
-//! undo history, which runs the editing [`Command`]s and answers typed
-//! text and the mouse (M4.2, ADR-0065). Specification:
-//! `docs/subsystems/editor.md` → "Editing".
+//! Editing: the [`Editor`], an editor view over an open buffer
+//! ([`workspace::buffers`](cargobay_workspace::buffers)), which runs the
+//! editing [`Command`]s on the buffer's text and its undo history and
+//! answers typed text and the mouse (M4.2, ADR-0065, ADR-0077).
+//! Specification: `docs/subsystems/editor.md` → "Editing".
 //!
 //! New in Cargobay.
+//!
+//! # The buffer
+//!
+//! The text and its [`History`] are the buffer's, not the editor's, so
+//! that every editor of a file edits one text and saves write what they
+//! show (ADR-0077). An editor keeps its view and what its commands keep
+//! between keys: the goal columns, a drag, the last copy of whole lines
+//! and the line break. Its owner keeps the buffers and gives each call
+//! the editor's buffer:
+//!
+//! - An edit goes through [`Buffer::edit`], which raises the buffer's
+//!   version, and through its history (ADR-0020). A read-only buffer, a
+//!   large file's or one that is not text, refuses it with
+//!   [`EditorError::Workspace`]; motions, copies and pastes' requests still
+//!   work.
+//! - What the edit changed comes back in [`Outcome::changes`]. The owner
+//!   has every other editor of the buffer [`follow`](Editor::follow) it,
+//!   which shows the new text with that editor's selection moved through
+//!   the changes; its carets at an edit stay before what the edit
+//!   inserted.
+//! - An editor checks that the buffer it is given is its own and shows the
+//!   text it shows, and returns [`EditorError::OutOfStep`] otherwise. It
+//!   costs a comparison of two pointers while they are in step.
 //!
 //! # Commands
 //!
@@ -40,7 +64,8 @@
 //!   [`Editor::handle`]); deleting each selection or the cluster or word
 //!   before or after each caret; a new line, with the line's indentation;
 //!   indenting with [`INDENT_SPACES`] spaces, and outdenting.
-//! - **Undo and redo** through the [`History`], one command one step.
+//! - **Undo and redo** through the buffer's [`History`], one command one
+//!   step.
 //! - **The clipboard** ([`Request`]), the owner's to carry out.
 //! - **Cursors:** select all, add a cursor above or below, and cancel.
 //!
@@ -122,30 +147,46 @@
 //! use cargobay_text::Rope;
 //! use cargobay_ui::Tree;
 //! use cargobay_ui::metrics::FixedMetrics;
+//! use cargobay_workspace::buffers::Buffers;
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let folder = std::env::temp_dir().join(format!("cargobay-edit-{}", std::process::id()));
+//! # std::fs::create_dir_all(&folder)?;
+//! # let path = folder.join("notes.md");
+//! std::fs::write(&path, "one two\n")?;
+//! // The owner opens the file's buffer, loading it on a worker.
+//! let mut buffers = Buffers::new();
+//! let id = buffers.finish_load(buffers.open(&path).run())?.id;
+//! let buffer = buffers.get_mut(id).expect("it is open");
 //!
 //! let mut tree = Tree::new();
 //! let root = tree.root();
-//! let mut editor = Editor::insert(&mut tree, root, "notes.md", Rope::from("one two\n"))?;
+//! let mut editor = Editor::insert(&mut tree, root, "notes.md", buffer)?;
 //! let (size, metrics) = (Size::new(640.0, 480.0), FixedMetrics::DEFAULT);
 //! assert!(tree.frame(size, &metrics).is_some());
 //! let now = Instant::now();
 //!
-//! // Select the first word and type over it.
+//! // Select the first word and type over it, in the buffer.
 //! let select_word = Command::Move { motion: Motion::WordRight, select: true };
-//! editor.run(&mut tree, select_word, now, &metrics)?;
-//! editor.type_text(&mut tree, "1", now, &metrics)?;
-//! assert_eq!(*editor.text(), "1 two\n");
+//! editor.run(&mut tree, buffer, select_word, now, &metrics)?;
+//! let typed = editor.type_text(&mut tree, buffer, "1", now, &metrics)?;
+//! assert_eq!(*buffer.text(), "1 two\n");
+//! assert!(buffer.is_modified());
+//! assert_eq!(typed.changes.len(), 1, "for the buffer's other editors to follow");
 //!
 //! // Undo brings the word back, selected again.
-//! editor.run(&mut tree, Command::Undo, now, &metrics)?;
-//! assert_eq!(*editor.text(), "one two\n");
+//! editor.run(&mut tree, buffer, Command::Undo, now, &metrics)?;
+//! assert_eq!(*buffer.text(), "one two\n");
 //!
 //! // Copying asks the owner to put the selection on the clipboard.
-//! let copy = editor.run(&mut tree, Command::Copy, now, &metrics)?;
+//! let copy = editor.run(&mut tree, buffer, Command::Copy, now, &metrics)?;
 //! assert_eq!(copy.request, Some(Request::Copy(Rope::from("one"))));
-//! # Ok::<(), cargobay_editor::EditorError>(())
+//! # std::fs::remove_dir_all(&folder)?;
+//! # Ok(())
+//! # }
 //! ```
 //!
+//! [`History`]: cargobay_text::History
 //! [`TAB_STOP_SPACES`]: crate::view::TAB_STOP_SPACES
 //! [`MAX_LINE_BYTES`]: crate::view::MAX_LINE_BYTES
 
@@ -156,17 +197,18 @@ use std::time::{Duration, Instant};
 
 use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
 use cargobay_text::{
-    Assoc, ChangeSet, Cursor, Group, History, LineBreak, Place, Rope, Selection, TextError,
+    Assoc, ChangeSet, Cursor, Group, LineBreak, Place, Rope, Selection, Step, TextError,
     Transaction,
 };
 use cargobay_ui::NodeId;
 use cargobay_ui::Tree;
 use cargobay_ui::input::Response;
 use cargobay_ui::metrics::TextMetrics;
+use cargobay_workspace::buffers::{Buffer, BufferId};
 
 use crate::EditorError;
 use crate::command::Registry;
-use crate::view::{EDITOR_TEXT, EditorView, TAB_STOP_SPACES};
+use crate::view::{EDITOR_TEXT, EditorView, ScrollPosition, TAB_STOP_SPACES};
 
 use motion::{
     at_column, column, indent_end, line_of, next_cluster, prev_cluster, word_at, word_left,
@@ -436,6 +478,19 @@ pub enum Request {
     Paste,
 }
 
+/// What a view shows that its owner keeps when it builds the view again
+/// in another place, or another editor of the buffer like it
+/// ([`Editor::keep`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Kept {
+    /// The selection, in the buffer's text.
+    pub(crate) selection: Selection,
+    /// Where the view was scrolled.
+    pub(crate) position: ScrollPosition,
+    /// Whether soft wrap was on; `None` leaves the view's own.
+    pub(crate) wrap: Option<bool>,
+}
+
 /// What came of a command.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -445,6 +500,10 @@ pub struct Outcome {
     pub changed: bool,
     /// What the owner is asked to do with the clipboard.
     pub request: Option<Request>,
+    /// The change sets the command applied to the buffer's text, in order,
+    /// for the buffer's other editors to [follow](Editor::follow): none
+    /// when the text did not change. Each is O(1) to clone.
+    pub changes: Vec<ChangeSet>,
 }
 
 impl Outcome {
@@ -453,8 +512,20 @@ impl Outcome {
         Self {
             changed,
             request: None,
+            changes: Vec::new(),
         }
     }
+}
+
+/// What came of an event given to [`Editor::handle`].
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct Reply {
+    /// The tree's response, with `handled` set for what the editor took.
+    pub response: Response,
+    /// What the editor did with what the tree left: typed text, a press or
+    /// a drag.
+    pub outcome: Outcome,
 }
 
 /// The goal columns of a selection that vertical motions left.
@@ -466,16 +537,18 @@ struct Goals {
     columns: Vec<usize>,
 }
 
-/// An editor: an [`EditorView`] over a buffer's text and its [`History`],
-/// which runs the editing commands (the [module documentation](self)).
+/// An editor: an [`EditorView`] over an open buffer, which runs the
+/// editing commands on the buffer's text and its
+/// [`History`](cargobay_text::History) (the [module
+/// documentation](self)).
 ///
-/// The text changes only through it: every edit goes through its history
-/// (ADR-0020), and the view shows each step.
+/// Every edit goes through the buffer's history (ADR-0020), and the view
+/// shows each step.
 #[derive(Debug)]
 pub struct Editor {
     view: EditorView,
-    text: Rope,
-    history: History,
+    /// The buffer it shows and edits.
+    buffer: BufferId,
     line_break: LineBreak,
     goals: Option<Goals>,
     /// Which of [`TYPING`]'s kinds typing coalesces as now.
@@ -490,8 +563,8 @@ pub struct Editor {
 }
 
 impl Editor {
-    /// Builds an editor over `text` as the last child of `parent`: a new
-    /// [`EditorView`] named `name`, a caret at the start, a new history,
+    /// Builds an editor of `buffer` as the last child of `parent`: a new
+    /// [`EditorView`] named `name` showing its text, a caret at the start,
     /// and the text's first line break as its line break, or LF.
     ///
     /// # Errors
@@ -501,18 +574,18 @@ impl Editor {
         tree: &mut Tree,
         parent: NodeId,
         name: impl Into<String>,
-        text: Rope,
+        buffer: &Buffer,
     ) -> Result<Self, EditorError> {
-        let view = EditorView::insert(tree, parent, name, text.clone())?;
+        let text = buffer.text();
         let line_break = if text.len_lines() > 1 {
             text.line_span(0)?.line_break.unwrap_or(LineBreak::Lf)
         } else {
             LineBreak::Lf
         };
+        let view = EditorView::insert(tree, parent, name, text.clone())?;
         Ok(Self {
             view,
-            history: History::new(&text),
-            text,
+            buffer: buffer.id(),
             line_break,
             goals: None,
             typing: 0,
@@ -527,14 +600,9 @@ impl Editor {
         self.view
     }
 
-    /// The text.
-    pub const fn text(&self) -> &Rope {
-        &self.text
-    }
-
-    /// The undo history, which holds every step.
-    pub const fn history(&self) -> &History {
-        &self.history
+    /// The buffer it shows and edits.
+    pub const fn buffer(&self) -> BufferId {
+        self.buffer
     }
 
     /// The line break [`Command::NewLine`] inserts.
@@ -572,65 +640,92 @@ impl Editor {
         Ok(())
     }
 
-    /// Runs `command` at `now`, measuring with `metrics`, the metrics the
-    /// frames are drawn with.
+    /// Runs `command` on `buffer`, the editor's, at `now`, measuring with
+    /// `metrics`, the metrics the frames are drawn with.
     ///
     /// # Errors
     ///
-    /// [`EditorError::Ui`] if `tree` does not hold the editor's view; an
-    /// [`EditorError::Text`] only from a bug, as the selection is checked
-    /// against the text. Nothing changes then.
+    /// - [`EditorError::OutOfStep`] if `buffer` is not the editor's, or the
+    ///   editor did not follow its last edit;
+    /// - [`EditorError::Workspace`] for an edit of a read-only buffer;
+    /// - [`EditorError::Ui`] if `tree` does not hold the editor's view;
+    /// - an [`EditorError::Text`] only from a bug, as the selection is
+    ///   checked against the text.
+    ///
+    /// Nothing changes then.
     pub fn run(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         command: Command,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
+        self.check(tree, buffer)?;
         match command {
-            Command::Move { motion, select } => self.move_by(tree, motion, select, metrics),
+            Command::Move { motion, select } => {
+                self.move_by(tree, buffer.text(), motion, select, metrics)
+            }
             Command::DeleteLeft => {
-                self.delete(tree, now, metrics, Some(DELETE_LEFT), |text, at| {
+                self.delete(tree, buffer, now, metrics, Some(DELETE_LEFT), |text, at| {
                     Ok(prev_cluster(text, at)?..at)
                 })
             }
-            Command::DeleteRight => {
-                self.delete(tree, now, metrics, Some(DELETE_RIGHT), |text, at| {
-                    Ok(at..next_cluster(text, at)?)
-                })
-            }
-            Command::DeleteWordLeft => self.delete(tree, now, metrics, None, |text, at| {
+            Command::DeleteRight => self.delete(
+                tree,
+                buffer,
+                now,
+                metrics,
+                Some(DELETE_RIGHT),
+                |text, at| Ok(at..next_cluster(text, at)?),
+            ),
+            Command::DeleteWordLeft => self.delete(tree, buffer, now, metrics, None, |text, at| {
                 Ok(word_left(text, at)?..at)
             }),
-            Command::DeleteWordRight => self.delete(tree, now, metrics, None, |text, at| {
-                Ok(at..word_right(text, at)?)
-            }),
-            Command::NewLine => self.new_line(tree, now, metrics),
-            Command::Indent => self.indent(tree, now, metrics),
-            Command::Outdent => self.outdent(tree, now, metrics),
+            Command::DeleteWordRight => {
+                self.delete(tree, buffer, now, metrics, None, |text, at| {
+                    Ok(at..word_right(text, at)?)
+                })
+            }
+            Command::NewLine => self.new_line(tree, buffer, now, metrics),
+            Command::Indent => self.indent(tree, buffer, now, metrics),
+            Command::Outdent => self.outdent(tree, buffer, now, metrics),
             Command::Undo => {
-                let step = self.history.undo(&mut self.text)?;
-                self.show_step(tree, step.map(|step| step.selection), metrics)
+                // Nothing to undo edits nothing, so the version stays.
+                if !buffer.history().can_undo() {
+                    return Ok(Outcome::changed(false));
+                }
+                let (text, history) = buffer.edit()?;
+                let step = history.undo(text)?;
+                self.show_step(tree, buffer.text(), step, metrics)
             }
             Command::Redo => {
-                let step = self.history.redo(&mut self.text)?;
-                self.show_step(tree, step.map(|step| step.selection), metrics)
+                if !buffer.history().can_redo() {
+                    return Ok(Outcome::changed(false));
+                }
+                let (text, history) = buffer.edit()?;
+                let step = history.redo(text)?;
+                self.show_step(tree, buffer.text(), step, metrics)
             }
-            Command::Copy => Ok(Outcome {
-                changed: false,
-                request: Some(Request::Copy(self.copied(tree)?)),
-            }),
-            Command::Cut => self.cut(tree, now, metrics),
+            Command::Copy => {
+                let (copied, lines) = self.copied(tree, buffer.text())?;
+                self.line_copy = lines.then(|| copied.clone());
+                Ok(Outcome {
+                    request: Some(Request::Copy(copied)),
+                    ..Outcome::changed(false)
+                })
+            }
+            Command::Cut => self.cut(tree, buffer, now, metrics),
             Command::Paste => Ok(Outcome {
-                changed: false,
                 request: Some(Request::Paste),
+                ..Outcome::changed(false)
             }),
             Command::SelectAll => {
-                let all = Selection::single(Cursor::new(0, self.text.len()));
+                let all = Selection::single(Cursor::new(0, buffer.text().len()));
                 self.select(tree, all, None, metrics)
             }
-            Command::AddCursorAbove => self.add_cursor(tree, false, metrics),
-            Command::AddCursorBelow => self.add_cursor(tree, true, metrics),
+            Command::AddCursorAbove => self.add_cursor(tree, buffer.text(), false, metrics),
+            Command::AddCursorBelow => self.add_cursor(tree, buffer.text(), true, metrics),
             Command::Cancel => {
                 let selection = self.selection(tree)?;
                 let primary = selection.primary();
@@ -646,42 +741,66 @@ impl Editor {
     }
 
     /// Gives `event` to the view's tree, as [`EditorView::handle`] does,
-    /// then answers what it leaves that is the editor's, at `now`: text
-    /// typed while the text area has focus, and the mouse on the text area
-    /// (the [module documentation](self#the-mouse)). Tab and Shift+Tab,
-    /// while the text area has focus, go to no widget and come back
-    /// unhandled, for the owner's keymap. Returns the tree's response, with
-    /// `handled` set for what the editor took.
+    /// then answers what it leaves that is the editor's, at `now`, on
+    /// `buffer`, the editor's: text typed while the text area has focus,
+    /// and the mouse on the text area (the [module
+    /// documentation](self#the-mouse)). Tab and Shift+Tab, while the text
+    /// area has focus, go to no widget and come back unhandled, for the
+    /// owner's keymap.
     ///
     /// # Errors
     ///
-    /// As for [`run`](Self::run).
+    /// As for [`run`](Self::run); the event went to the tree first, unless
+    /// `buffer` is out of step.
     pub fn handle(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         event: &InputEvent,
         now: Instant,
         metrics: &dyn TextMetrics,
-    ) -> Result<Response, EditorError> {
-        let text_node = self.view.text_node();
-        let focused = tree.focused() == Some(text_node);
-        if focused
-            && let InputEvent::KeyDown {
-                key: Key::Tab,
-                modifiers,
-                ..
-            } = *event
-            && modifiers.difference(Modifiers::SHIFT).is_empty()
-        {
-            return Ok(Response::default());
+    ) -> Result<Reply, EditorError> {
+        self.check(tree, buffer)?;
+        if self.keeps_tab(tree, event) {
+            return Ok(Reply::default());
         }
         let mut response = self.view.handle(tree, event, metrics)?;
+        let outcome = self.answer(tree, buffer, event, &mut response, now, metrics)?;
+        Ok(Reply { response, outcome })
+    }
+
+    /// Whether `event` is Tab or Shift+Tab going down while the text area
+    /// has focus, which the editor keeps from the tree.
+    pub(crate) fn keeps_tab(&self, tree: &Tree, event: &InputEvent) -> bool {
+        tree.focused() == Some(self.view.text_node())
+            && matches!(
+                *event,
+                InputEvent::KeyDown { key: Key::Tab, modifiers, .. }
+                    if modifiers.difference(Modifiers::SHIFT).is_empty()
+            )
+    }
+
+    /// Answers what the tree's `response` to `event` left that is the
+    /// editor's, as [`handle`](Self::handle) does after the tree, setting
+    /// `handled` for what it takes; for an owner that gave the event to the
+    /// tree itself and [updated](EditorView::update) the view.
+    pub(crate) fn answer(
+        &mut self,
+        tree: &mut Tree,
+        buffer: &mut Buffer,
+        event: &InputEvent,
+        response: &mut Response,
+        now: Instant,
+        metrics: &dyn TextMetrics,
+    ) -> Result<Outcome, EditorError> {
         if response.blocked {
-            return Ok(response);
+            return Ok(Outcome::changed(false));
         }
+        let text_node = self.view.text_node();
+        let mut outcome = Outcome::changed(false);
         match event {
             InputEvent::Text(typed) if !response.handled && tree.focused() == Some(text_node) => {
-                self.type_text(tree, typed, now, metrics)?;
+                outcome = self.type_text(tree, buffer, typed, now, metrics)?;
                 response.handled = true;
             }
             InputEvent::MouseDown {
@@ -690,7 +809,7 @@ impl Editor {
                 modifiers,
             } if tree.hit_test(*position) == Some(text_node) => {
                 let at = self.view.point_to_byte(tree, *position, metrics)?;
-                self.press(tree, at, *modifiers, now, metrics)?;
+                outcome = self.press(tree, buffer.text(), at, *modifiers, now, metrics)?;
                 response.handled = true;
             }
             InputEvent::MouseMove { position, .. } => {
@@ -706,7 +825,7 @@ impl Editor {
                         .map(|(_, &cursor)| cursor)
                         .collect::<Vec<_>>();
                     let dragged = Selection::new(Cursor::new(anchor, at), others);
-                    self.select(tree, dragged, None, metrics)?;
+                    outcome = self.select(tree, dragged, None, metrics)?;
                     response.handled = true;
                 }
             }
@@ -717,14 +836,14 @@ impl Editor {
             | InputEvent::FocusLost => self.drag = None,
             _ => {}
         }
-        Ok(response)
+        Ok(outcome)
     }
 
     /// Types `typed` at every cursor, replacing each selection and leaving
-    /// a caret after it, at `now`, coalesced as the [module
-    /// documentation](self#undo-steps) says. Control characters are left
-    /// out, as a frontend leaves them out of typed text; text with none
-    /// left types nothing.
+    /// a caret after it, in `buffer`, the editor's, at `now`, coalesced as
+    /// the [module documentation](self#undo-steps) says. Control
+    /// characters are left out, as a frontend leaves them out of typed
+    /// text; text with none left types nothing.
     ///
     /// # Errors
     ///
@@ -732,40 +851,47 @@ impl Editor {
     pub fn type_text(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         typed: &str,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
+        self.check(tree, buffer)?;
         let typed: String = typed.chars().filter(|c| !c.is_control()).collect();
         if typed.is_empty() {
             return Ok(Outcome::changed(false));
         }
+        let text = buffer.text();
         let selection = self.selection(tree)?.clone();
         let start = selection.primary().start();
         let after_word = start > 0
-            && self
-                .text
-                .chars_in(self.text.floor_char_boundary(start - 1)..start)
+            && text
+                .chars_in(text.floor_char_boundary(start - 1)..start)
                 .ok()
                 .and_then(|mut chars| chars.next())
                 .is_some_and(|c| !c.is_whitespace());
-        if after_word && typed.starts_with(char::is_whitespace) {
-            self.typing = 1 - self.typing;
-        }
+        let typing = if after_word && typed.starts_with(char::is_whitespace) {
+            1 - self.typing
+        } else {
+            self.typing
+        };
         let group = Group::Coalesce {
-            kind: TYPING[self.typing],
+            kind: TYPING[typing],
             window: TYPING_WINDOW,
         };
         let new = Rope::from(typed);
-        let edit = Transaction::change_each(&self.text, &selection, |cursor| {
+        let edit = Transaction::change_each(text, &selection, |cursor| {
             Some((cursor.range(), new.clone(), Place::End))
         })?;
-        self.commit(tree, edit, &selection, now, group, metrics)
+        let outcome = self.commit(tree, buffer, edit, &selection, now, group, metrics)?;
+        self.typing = typing;
+        Ok(outcome)
     }
 
     /// Pastes `pasted`, the clipboard's text that a [`Request::Paste`] asked
-    /// for, at `now`, as the [module documentation](self#the-clipboard)
-    /// says. An empty text pastes nothing.
+    /// for, in `buffer`, the editor's, at `now`, as the [module
+    /// documentation](self#the-clipboard) says. An empty text pastes
+    /// nothing.
     ///
     /// # Errors
     ///
@@ -773,69 +899,198 @@ impl Editor {
     pub fn paste(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         pasted: &str,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
+        self.check(tree, buffer)?;
         if pasted.is_empty() {
             return Ok(Outcome::changed(false));
         }
+        let text = buffer.text();
         let selection = self.selection(tree)?.clone();
         let pasted = Rope::from(pasted);
         let all_carets = selection.cursors().iter().all(|cursor| cursor.is_caret());
         let edit = if all_carets && self.line_copy.as_ref() == Some(&pasted) {
             let mut starts = Vec::with_capacity(selection.cursors().len());
             for cursor in selection.cursors() {
-                starts.push(line_of(&self.text, cursor.head)?.1.start);
+                starts.push(line_of(text, cursor.head)?.1.start);
             }
             let mut starts = starts.into_iter();
-            Transaction::change_each(&self.text, &selection, |_| {
+            Transaction::change_each(text, &selection, |_| {
                 let start = starts.next()?;
                 Some((start..start, pasted.clone(), Place::Map))
             })?
         } else if let Some(pieces) = spread(&pasted, selection.cursors().len())? {
             let mut pieces = pieces.into_iter();
-            Transaction::change_each(&self.text, &selection, |cursor| {
+            Transaction::change_each(text, &selection, |cursor| {
                 Some((cursor.range(), pieces.next()?, Place::End))
             })?
         } else {
-            Transaction::change_each(&self.text, &selection, |cursor| {
+            Transaction::change_each(text, &selection, |cursor| {
                 Some((cursor.range(), pasted.clone(), Place::End))
             })?
         };
-        self.commit(tree, edit, &selection, now, Group::New, metrics)
+        self.commit(tree, buffer, edit, &selection, now, Group::New, metrics)
     }
 
-    /// Commits `edit`, made from `before`, through the history, and shows
-    /// the step.
+    /// Follows an edit another editor of the editor's buffer made: shows
+    /// `buffer`'s text, which the editor showed before `changes`, the
+    /// change sets that edit's [`Outcome`] gives, with the selection moved
+    /// through them; a caret where something was inserted stays before
+    /// it. The scroll position stays, moved up if the text is shorter. A
+    /// drag under way ends, and so do the goal columns.
+    ///
+    /// # Errors
+    ///
+    /// [`EditorError::OutOfStep`] if `buffer` is not the editor's;
+    /// [`EditorError::Text`] if `changes` do not take the text the editor
+    /// shows to `buffer`'s, as they would not for another edit's changes,
+    /// or for an edit the editor followed already; as for
+    /// [`selection`](Self::selection) otherwise. Nothing changes then.
+    pub fn follow(
+        &mut self,
+        tree: &mut Tree,
+        buffer: &Buffer,
+        changes: &[ChangeSet],
+    ) -> Result<(), EditorError> {
+        if buffer.id() != self.buffer {
+            return Err(EditorError::OutOfStep {
+                editor: self.buffer.get(),
+                given: buffer.id().get(),
+            });
+        }
+        let mut selection = self.selection(tree)?.clone();
+        let mut len = self.view.text(tree)?.len();
+        for change in changes {
+            if change.len_before() != len {
+                return Err(TextError::ByteOutOfBounds {
+                    byte: change.len_before(),
+                    len,
+                }
+                .into());
+            }
+            selection = selection.map(change, Assoc::Before)?;
+            len = change.len_after();
+        }
+        let text = buffer.text();
+        if len != text.len() {
+            return Err(TextError::ByteOutOfBounds {
+                byte: text.len(),
+                len,
+            }
+            .into());
+        }
+        selection.validate(text)?;
+        self.goals = None;
+        self.drag = None;
+        self.last_press = None;
+        self.view.show(tree, text.clone(), selection)?;
+        Ok(())
+    }
+
+    /// What the view shows that an owner keeps when it builds the view
+    /// again in another place ([`rebuild`](Self::rebuild)), or builds
+    /// another editor of the buffer like it.
+    pub(crate) fn keep(&self, tree: &Tree) -> Result<Kept, EditorError> {
+        Ok(Kept {
+            selection: self.selection(tree)?.clone(),
+            position: self.view.position(tree)?,
+            wrap: Some(self.view.wrap(tree)?),
+        })
+    }
+
+    /// Builds the view again as the last child of `parent`, named `name`,
+    /// showing `buffer`'s text as `kept` says, for an owner that removed
+    /// the old view with the nodes around it: a tree cannot move a node to
+    /// another parent. The editor's line break and undo coalescing stay; a
+    /// drag under way ends.
+    pub(crate) fn rebuild(
+        &mut self,
+        tree: &mut Tree,
+        parent: NodeId,
+        name: &str,
+        buffer: &Buffer,
+        kept: Kept,
+    ) -> Result<(), EditorError> {
+        if buffer.id() != self.buffer {
+            return Err(EditorError::OutOfStep {
+                editor: self.buffer.get(),
+                given: buffer.id().get(),
+            });
+        }
+        self.view = EditorView::insert(tree, parent, name, buffer.text().clone())?;
+        self.drag = None;
+        self.last_press = None;
+        self.apply(tree, kept)
+    }
+
+    /// Shows the selection, scroll position and soft wrap `kept` holds, a
+    /// selection that does not fit the text giving way to a caret at the
+    /// start.
+    pub(crate) fn apply(&mut self, tree: &mut Tree, kept: Kept) -> Result<(), EditorError> {
+        if let Some(wrap) = kept.wrap {
+            self.view.set_wrap(tree, wrap)?;
+        }
+        let text = self.view.text(tree)?;
+        let selection = match kept.selection.validate(text) {
+            Ok(()) => kept.selection,
+            Err(_) => Selection::caret(0),
+        };
+        self.set_selection(tree, selection)?;
+        self.view.set_position(tree, kept.position)
+    }
+
+    /// Checks that `buffer` is the editor's and shows the text the view
+    /// does: an O(1) comparison while they are in step, since the view
+    /// holds a clone of the buffer's rope.
+    fn check(&self, tree: &Tree, buffer: &Buffer) -> Result<(), EditorError> {
+        if buffer.id() != self.buffer || self.view.text(tree)? != buffer.text() {
+            return Err(EditorError::OutOfStep {
+                editor: self.buffer.get(),
+                given: buffer.id().get(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Commits `edit`, made from `before` on `buffer`'s text, through the
+    /// buffer's history, and shows the step.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "an edit and its context, as `History::commit` takes them, with the buffer, \
+                  the tree and the metrics an editor's commands all take"
+    )]
     fn commit(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         edit: Transaction,
         before: &Selection,
         now: Instant,
         group: Group,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
-        let step = self
-            .history
-            .commit(&mut self.text, edit, before, now, group)?;
+        let (text, history) = buffer.edit()?;
+        let step = history.commit(text, edit, before, now, group)?;
         if step.changes.is_empty() {
             return self.select(tree, step.selection, None, metrics);
         }
-        self.show_step(tree, Some(step.selection), metrics)
+        self.show_step(tree, buffer.text(), Some(step), metrics)
     }
 
-    /// Shows the text after a step of the history, with `selection`, which
-    /// the history checked against it, scrolled to the primary cursor;
-    /// nothing for no step.
+    /// Shows `text`, the text after a step of the history, with the step's
+    /// selection, which the history checked against it, scrolled to the
+    /// primary cursor; nothing for no step.
     fn show_step(
         &mut self,
         tree: &mut Tree,
-        selection: Option<Selection>,
+        text: &Rope,
+        step: Option<Step>,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
-        let Some(selection) = selection else {
+        let Some(step) = step else {
             return Ok(Outcome::changed(false));
         };
         // Offsets kept from before the step may lie past the text's end or
@@ -844,10 +1099,13 @@ impl Editor {
         self.goals = None;
         self.drag = None;
         self.last_press = None;
-        let head = selection.primary().head;
-        self.view.show(tree, self.text.clone(), selection)?;
+        let head = step.selection.primary().head;
+        self.view.show(tree, text.clone(), step.selection)?;
         self.view.scroll_into_view(tree, head, metrics)?;
-        Ok(Outcome::changed(true))
+        Ok(Outcome {
+            changes: step.changes,
+            ..Outcome::changed(true)
+        })
     }
 
     /// Sets `selection`, with the goal columns `goals` for it, and scrolls
@@ -869,10 +1127,11 @@ impl Editor {
         Ok(Outcome::changed(changed || scrolled))
     }
 
-    /// Moves every cursor's head by `motion`.
+    /// Moves every cursor's head by `motion` in `text`.
     fn move_by(
         &mut self,
         tree: &mut Tree,
+        text: &Rope,
         motion: Motion,
         select: bool,
         metrics: &dyn TextMetrics,
@@ -885,9 +1144,8 @@ impl Editor {
             _ => None,
         };
         if let Some(lines) = lines {
-            return self.vertical(tree, lines, select, metrics);
+            return self.vertical(tree, text, lines, select, metrics);
         }
-        let text = &self.text;
         let selection = self.selection(tree)?;
         let moved = rebuild(selection, |cursor| {
             if !select && !cursor.is_caret() {
@@ -922,18 +1180,18 @@ impl Editor {
         self.select(tree, moved, None, metrics)
     }
 
-    /// Moves every cursor's head `lines` lines down, or up for a negative
-    /// count, to its goal column.
+    /// Moves every cursor's head `lines` lines down in `text`, or up for a
+    /// negative count, to its goal column.
     fn vertical(
         &mut self,
         tree: &mut Tree,
+        text: &Rope,
         lines: isize,
         select: bool,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
         let selection = self.selection(tree)?.clone();
-        let goals = self.goals_of(&selection)?;
-        let text = &self.text;
+        let goals = self.goals_of(text, &selection)?;
         let last = text.len_lines() - 1;
         let mut landed = Vec::with_capacity(goals.len());
         let mut index = 0;
@@ -957,10 +1215,10 @@ impl Editor {
         self.select(tree, moved, Some(columns), metrics)
     }
 
-    /// The goal column of each cursor of `selection`: those the last
-    /// vertical motion left, if it left this selection, otherwise each
+    /// The goal column of each cursor of `selection` in `text`: those the
+    /// last vertical motion left, if it left this selection, otherwise each
     /// head's column.
-    fn goals_of(&self, selection: &Selection) -> Result<Vec<usize>, EditorError> {
+    fn goals_of(&self, text: &Rope, selection: &Selection) -> Result<Vec<usize>, EditorError> {
         if let Some(goals) = &self.goals
             && goals.selection == *selection
         {
@@ -968,8 +1226,8 @@ impl Editor {
         }
         let mut columns = Vec::with_capacity(selection.cursors().len());
         for cursor in selection.cursors() {
-            let (_, span) = line_of(&self.text, cursor.head)?;
-            columns.push(column(&self.text, &span, cursor.head));
+            let (_, span) = line_of(text, cursor.head)?;
+            columns.push(column(text, &span, cursor.head));
         }
         Ok(columns)
     }
@@ -986,30 +1244,31 @@ impl Editor {
     }
 
     /// Adds a caret a line above the topmost cursor, or below the
-    /// bottommost, at its goal column, as the primary.
+    /// bottommost, at its goal column in `text`, as the primary.
     fn add_cursor(
         &mut self,
         tree: &mut Tree,
+        text: &Rope,
         below: bool,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
         let selection = self.selection(tree)?.clone();
-        let mut goals = self.goals_of(&selection)?;
+        let mut goals = self.goals_of(text, &selection)?;
         let cursors = selection.cursors();
         let index = if below { cursors.len() - 1 } else { 0 };
         let (Some(&from), Some(&goal)) = (cursors.get(index), goals.get(index)) else {
             return Ok(Outcome::changed(false));
         };
-        let (line, _) = line_of(&self.text, from.head)?;
+        let (line, _) = line_of(text, from.head)?;
         let target = if below {
             line.checked_add(1)
         } else {
             line.checked_sub(1)
         };
-        let Some(target) = target.filter(|&target| target < self.text.len_lines()) else {
+        let Some(target) = target.filter(|&target| target < text.len_lines()) else {
             return Ok(Outcome::changed(false));
         };
-        let at = at_column(&self.text, &self.text.line_span(target)?, goal);
+        let at = at_column(text, &text.line_span(target)?, goal);
         let added = Selection::new(Cursor::caret(at), cursors.iter().copied());
         let mut landed: Vec<(usize, usize)> = cursors
             .iter()
@@ -1021,21 +1280,24 @@ impl Editor {
         self.select(tree, added, Some(columns), metrics)
     }
 
-    /// Deletes each selection, or the range `range` gives for each caret's
-    /// head, coalescing as `kind` when every cursor is a caret.
+    /// Deletes each selection in `buffer`, or the range `range` gives for
+    /// each caret's head, coalescing as `kind` when every cursor is a
+    /// caret.
     fn delete(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         now: Instant,
         metrics: &dyn TextMetrics,
         kind: Option<u32>,
         mut range: impl FnMut(&Rope, usize) -> Result<Range<usize>, TextError>,
     ) -> Result<Outcome, EditorError> {
+        let text = buffer.text();
         let selection = self.selection(tree)?.clone();
         let mut ranges = Vec::with_capacity(selection.cursors().len());
         for cursor in selection.cursors() {
             ranges.push(if cursor.is_caret() {
-                range(&self.text, cursor.head)?
+                range(text, cursor.head)?
             } else {
                 cursor.range()
             });
@@ -1049,51 +1311,55 @@ impl Editor {
             _ => Group::New,
         };
         let mut ranges = ranges.into_iter();
-        let edit = Transaction::change_each(&self.text, &selection, |_| {
+        let edit = Transaction::change_each(text, &selection, |_| {
             Some((ranges.next()?, "", Place::Start))
         })?;
-        self.commit(tree, edit, &selection, now, group, metrics)
+        self.commit(tree, buffer, edit, &selection, now, group, metrics)
     }
 
-    /// Replaces each selection with the line break and its line's
-    /// indentation, up to the cursor.
+    /// Replaces each selection in `buffer` with the line break and its
+    /// line's indentation, up to the cursor.
     fn new_line(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
+        let text = buffer.text();
         let selection = self.selection(tree)?.clone();
         let mut texts = Vec::with_capacity(selection.cursors().len());
         for cursor in selection.cursors() {
             let start = cursor.start();
-            let (_, span) = line_of(&self.text, start)?;
-            let indent = span.start..indent_end(&self.text, &span).min(start);
+            let (_, span) = line_of(text, start)?;
+            let indent = span.start..indent_end(text, &span).min(start);
             let mut new = String::from(self.line_break.as_str());
-            for chunk in self.text.chunks_in(indent)? {
+            for chunk in text.chunks_in(indent)? {
                 new.push_str(chunk);
             }
             texts.push(Rope::from(new));
         }
         let mut texts = texts.into_iter();
-        let edit = Transaction::change_each(&self.text, &selection, |cursor| {
+        let edit = Transaction::change_each(text, &selection, |cursor| {
             Some((cursor.range(), texts.next()?, Place::End))
         })?;
-        self.commit(tree, edit, &selection, now, Group::New, metrics)
+        self.commit(tree, buffer, edit, &selection, now, Group::New, metrics)
     }
 
-    /// Indents, as [`Command::Indent`] says.
+    /// Indents in `buffer`, as [`Command::Indent`] says.
     fn indent(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
+        let text = buffer.text();
         let selection = self.selection(tree)?.clone();
         let mut lines = Vec::new();
         let mut spans_lines = false;
         for cursor in selection.cursors() {
-            let touched = touched_lines(&self.text, *cursor)?;
+            let touched = touched_lines(text, *cursor)?;
             spans_lines |= touched.len() > 1;
             lines.extend(touched);
         }
@@ -1102,55 +1368,57 @@ impl Editor {
             let spaces = Rope::from(" ".repeat(INDENT_SPACES));
             let mut edits = Vec::with_capacity(lines.len());
             for line in lines {
-                let span = self.text.line_span(line)?;
+                let span = text.line_span(line)?;
                 if span.content_end > span.start {
                     edits.push((span.start..span.start, spaces.clone()));
                 }
             }
-            let changes = ChangeSet::new(&self.text, edits)?;
+            let changes = ChangeSet::new(text, edits)?;
             let after = selection.map(&changes, Assoc::After)?;
             Transaction::new(changes, after)
         } else {
             let mut texts = Vec::with_capacity(selection.cursors().len());
             for cursor in selection.cursors() {
                 let start = cursor.start();
-                let (_, span) = line_of(&self.text, start)?;
-                let at = column(&self.text, &span, start);
+                let (_, span) = line_of(text, start)?;
+                let at = column(text, &span, start);
                 texts.push(Rope::from(
                     " ".repeat(TAB_STOP_SPACES - at % TAB_STOP_SPACES),
                 ));
             }
             let mut texts = texts.into_iter();
-            Transaction::change_each(&self.text, &selection, |cursor| {
+            Transaction::change_each(text, &selection, |cursor| {
                 Some((cursor.range(), texts.next()?, Place::End))
             })?
         };
-        self.commit(tree, edit, &selection, now, Group::New, metrics)
+        self.commit(tree, buffer, edit, &selection, now, Group::New, metrics)
     }
 
-    /// Outdents, as [`Command::Outdent`] says.
+    /// Outdents in `buffer`, as [`Command::Outdent`] says.
     fn outdent(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
+        let text = buffer.text();
         let selection = self.selection(tree)?.clone();
         let mut lines = Vec::new();
         for cursor in selection.cursors() {
-            lines.extend(touched_lines(&self.text, *cursor)?);
+            lines.extend(touched_lines(text, *cursor)?);
         }
         lines.dedup();
         let mut edits = Vec::new();
         for line in lines {
-            let span = self.text.line_span(line)?;
+            let span = text.line_span(line)?;
             // A tab or spaces are one byte each: the bound only needs to
             // fall on a char boundary.
             let end = span
                 .content_end
-                .min(self.text.floor_char_boundary(span.start + INDENT_SPACES));
+                .min(text.floor_char_boundary(span.start + INDENT_SPACES));
             let mut removed = span.start;
-            for c in self.text.chars_in(span.start..end)? {
+            for c in text.chars_in(span.start..end)? {
                 match c {
                     '\t' if removed == span.start => {
                         removed += 1;
@@ -1164,10 +1432,11 @@ impl Editor {
                 edits.push((span.start..removed, ""));
             }
         }
-        let changes = ChangeSet::new(&self.text, edits)?;
+        let changes = ChangeSet::new(text, edits)?;
         let after = selection.map(&changes, Assoc::After)?;
         self.commit(
             tree,
+            buffer,
             Transaction::new(changes, after),
             &selection,
             now,
@@ -1176,27 +1445,26 @@ impl Editor {
         )
     }
 
-    /// The text a copy takes (the [module
-    /// documentation](self#the-clipboard)), noting it if it is whole lines.
-    fn copied(&mut self, tree: &Tree) -> Result<Rope, EditorError> {
+    /// The text of `text` a copy takes (the [module
+    /// documentation](self#the-clipboard)), and whether it is whole lines.
+    fn copied(&self, tree: &Tree, text: &Rope) -> Result<(Rope, bool), EditorError> {
         let selection = self.selection(tree)?;
         let separator = self.line_break.as_str();
         let mut copied = Rope::new();
         if selection.cursors().iter().all(|cursor| cursor.is_caret()) {
             let mut lines = Vec::with_capacity(selection.cursors().len());
             for cursor in selection.cursors() {
-                lines.push(line_of(&self.text, cursor.head)?.0);
+                lines.push(line_of(text, cursor.head)?.0);
             }
             lines.dedup();
             for line in lines {
-                let span = self.text.line_span(line)?;
-                copied.append(self.text.slice(span.full())?);
+                let span = text.line_span(line)?;
+                copied.append(text.slice(span.full())?);
                 if span.line_break.is_none() {
                     copied.append(Rope::from(separator));
                 }
             }
-            self.line_copy = Some(copied.clone());
-            return Ok(copied);
+            return Ok((copied, true));
         }
         let mut first = true;
         for cursor in selection
@@ -1208,30 +1476,31 @@ impl Editor {
                 copied.append(Rope::from(separator));
             }
             first = false;
-            copied.append(self.text.slice(cursor.range())?);
+            copied.append(text.slice(cursor.range())?);
         }
-        self.line_copy = None;
-        Ok(copied)
+        Ok((copied, false))
     }
 
-    /// Copies, then deletes what it copied: each selection, or with every
-    /// cursor a caret each caret's whole line (a last line with no break
-    /// takes the break before it).
+    /// Copies, then deletes what it copied from `buffer`: each selection,
+    /// or with every cursor a caret each caret's whole line (a last line
+    /// with no break takes the break before it).
     fn cut(
         &mut self,
         tree: &mut Tree,
+        buffer: &mut Buffer,
         now: Instant,
         metrics: &dyn TextMetrics,
     ) -> Result<Outcome, EditorError> {
-        let copied = self.copied(tree)?;
+        let text = buffer.text();
+        let (copied, lines) = self.copied(tree, text)?;
         let selection = self.selection(tree)?.clone();
-        let edit = if self.line_copy.is_some() {
+        let edit = if lines {
             let mut ranges: Vec<Range<usize>> = Vec::with_capacity(selection.cursors().len());
             for cursor in selection.cursors() {
-                let (line, span) = line_of(&self.text, cursor.head)?;
+                let (line, span) = line_of(text, cursor.head)?;
                 let range = match span.line_break {
                     Some(_) => span.full(),
-                    None if line > 0 => self.text.line_span(line - 1)?.content_end..span.end(),
+                    None if line > 0 => text.line_span(line - 1)?.content_end..span.end(),
                     None => span.full(),
                 };
                 match ranges.last_mut() {
@@ -1239,23 +1508,26 @@ impl Editor {
                     _ => ranges.push(range),
                 }
             }
-            let changes = ChangeSet::new(&self.text, ranges.into_iter().map(|range| (range, "")))?;
+            let changes = ChangeSet::new(text, ranges.into_iter().map(|range| (range, "")))?;
             let after = selection.map(&changes, Assoc::After)?;
             Transaction::new(changes, after)
         } else {
-            Transaction::change_each(&self.text, &selection, |cursor| {
+            Transaction::change_each(text, &selection, |cursor| {
                 Some((cursor.range(), "", Place::Start))
             })?
         };
-        let mut outcome = self.commit(tree, edit, &selection, now, Group::New, metrics)?;
+        let mut outcome = self.commit(tree, buffer, edit, &selection, now, Group::New, metrics)?;
+        self.line_copy = lines.then(|| copied.clone());
         outcome.request = Some(Request::Copy(copied));
         Ok(outcome)
     }
 
-    /// Answers a primary press on the text area at the offset `at`.
+    /// Answers a primary press on the text area at the offset `at` of
+    /// `text`.
     fn press(
         &mut self,
         tree: &mut Tree,
+        text: &Rope,
         at: usize,
         modifiers: Modifiers,
         now: Instant,
@@ -1271,7 +1543,7 @@ impl Editor {
         // A third press starts again.
         self.last_press = if double { None } else { Some((now, at)) };
         let pressed = if double {
-            let word = word_at(&self.text, at)?;
+            let word = word_at(text, at)?;
             let others = selection
                 .cursors()
                 .iter()

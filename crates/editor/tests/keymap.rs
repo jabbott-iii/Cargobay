@@ -137,13 +137,19 @@ fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_pr
         );
         assert_eq!(binding.layer(), Layer::Default);
     }
-    // The shell's four (M4.6), and Visual Studio Code's Linux keys for the
-    // editing commands (M4.2, ADR-0065), in any order.
+    // The shell's four (M4.6), the workbench's five (M4.13), and Visual
+    // Studio Code's Linux keys for the editing commands (M4.2, ADR-0065),
+    // in any order.
     let mut expected = pairs(&[
         ("F1", "palette.open"),
         ("Ctrl+B", "view.toggleSidePanel"),
         ("Ctrl+J", "view.toggleBottomPanel"),
         ("Ctrl+Shift+P", "palette.open"),
+        ("Ctrl+\\", "view.splitEditor"),
+        ("Ctrl+1", "view.focusGroup1"),
+        ("Ctrl+2", "view.focusGroup2"),
+        ("Ctrl+3", "view.focusGroup3"),
+        ("Ctrl+4", "view.focusGroup4"),
         ("Left", "editor.cursorLeft"),
         ("Shift+Left", "editor.cursorLeftSelect"),
         ("Right", "editor.cursorRight"),
@@ -200,6 +206,16 @@ fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_pr
             command.id()
         );
     }
+    for command in cargobay_editor::workbench::Command::ALL {
+        assert!(
+            keymap
+                .bindings("insert")
+                .iter()
+                .any(|binding| binding.command() == command.id()),
+            "{} is bound",
+            command.id()
+        );
+    }
     // The same text, read again, against the same registry.
     let again = Keymap::read(DEFAULT_TOML, None, &registry, Limits::DEFAULT).expect("reads");
     assert_eq!(again, keymap);
@@ -207,7 +223,7 @@ fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_pr
     // command, left out.
     let bare = Keymap::bundled(&Registry::new(), None);
     assert_eq!(bare.bindings("insert"), []);
-    assert_eq!(bare.problems().len(), 45);
+    assert_eq!(bare.problems().len(), 50);
     assert!(
         bare.problems()
             .iter()
@@ -1159,7 +1175,7 @@ fn a_user_table_of_100000_entries_that_are_not_modes_gives_problems_within_the_b
     }
     let keymap = Keymap::bundled(&commands::registry(), Some(&user(&text)));
     assert_eq!(keymap.problems().len(), modes);
-    assert_eq!(keymap.bindings("insert").len(), 45, "the default is kept");
+    assert_eq!(keymap.bindings("insert").len(), 50, "the default is kept");
 }
 
 #[test]

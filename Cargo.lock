@@ -55,6 +55,7 @@ dependencies = [
  "cargobay-core",
  "cargobay-text",
  "cargobay-ui",
+ "cargobay-workspace",
 ]
 
 [[package]]
