@@ -1,0 +1,149 @@
+<!--
+  Copyright 2026 Joseph Anthony Abbott III
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<!--
+  The Demos and Plans page's body (ADR-0030, ADR-0080): the gate and the
+  two examples as `cargo xtask site` ran them on this commit, this build's
+  facts, then the roadmap, every milestone and task with its state, and
+  the backlog. `cargo xtask site` fills each placeholder in double braces.
+  Without cargobay.js every run shows, one under the other.
+
+  Placeholders: build_kind ("Live build" or "Local build"), runner (who
+  ran the gate and the examples), platform (the OS and architecture they
+  ran on); gate_summary, gate_steps, gate_tests, gate_skipped, gate_time
+  from the gate's run; formats_output and editing_output, what the two
+  examples printed; commit, commit_short, commit_url, commit_date (or
+  "Not given" in a local build), latest_change (markup: the commit's
+  subject, or that a local build has none), toolchain, crates,
+  third_party, tasks_done and tasks_total; roadmap and backlog (markup:
+  the milestones and the backlog's items, as in cargobay.css).
+-->
+<div class="container">
+{{breadcrumbs}}
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Cargobay {{version}} <span class="cb-sep">//</span> Builds</p>
+      <h1 class="section-title section-title--xl">Demos and Plans</h1>
+    </div>
+    <p class="page-head__lede">What Cargobay checks and runs today, from the commit named below: its gate, and two of its libraries. Cargobay so far shows only its empty shell, in a window this page cannot show. Then what is planned, as the roadmap lays it out.</p>
+  </header>
+
+  <section class="cb-section" aria-labelledby="demos-title">
+    <div class="section-head">
+      <h2 class="section-title" id="demos-title">Demos</h2>
+      <span class="section-head__count">The gate and 2 libraries</span>
+    </div>
+    <div class="cb-demo">
+      <section class="cb-player panel panel--brackets" aria-labelledby="demo-title">
+        <div class="cb-player__head">
+          <p class="kicker" id="demo-title"><span class="status-dot" aria-hidden="true"></span> {{build_kind}} <span class="kicker__sep">//</span> <a class="cb-mono" href="{{commit_url}}">{{commit_short}}</a></p>
+          <div class="chips cb-tabs" role="tablist" aria-label="Choose a run" data-run-tabs hidden>
+            <button class="chip is-active" type="button" role="tab" id="tab-gate" aria-controls="run-gate" aria-selected="true">The gate</button>
+            <button class="chip" type="button" role="tab" id="tab-formats" aria-controls="run-formats" aria-selected="false" tabindex="-1">Formats</button>
+            <button class="chip" type="button" role="tab" id="tab-editing" aria-controls="run-editing" aria-selected="false" tabindex="-1">Text engine</button>
+          </div>
+        </div>
+
+        <figure class="cb-run" id="run-gate" aria-labelledby="title-gate" data-run="gate">
+          <div class="cb-term">
+            <p class="cb-term__bar"><span class="cb-term__lights" aria-hidden="true"><span></span><span></span><span></span></span><span>cargo xtask ci</span><span>{{platform}}</span></p>
+            <pre class="cb-term__screen" tabindex="0" aria-label="The gate's summary"><span class="cb-term__prompt">$</span> cargo xtask ci
+<span class="cb-term__elided">…each step's output…</span>
+{{gate_summary}}</pre>
+          </div>
+          <figcaption class="cb-run__caption">
+            <h2 class="cb-run__title" id="title-gate">The gate</h2>
+            <p class="cb-run__text">CI runs this gate on Linux, macOS and Windows for every pull request and every push to <code>main</code>, and this site is published only from a commit of <code>main</code> that passed it on all three. It refuses any crate from outside the workspace and any edge the layer matrix does not allow; it checks formatting, lints with warnings as errors and runs every test; it draws the golden scenes and compares them pixel for pixel with their committed references; and it checks the members' manifests and READMEs, the features against the roadmap, every <code>unsafe</code> block, the license headers, the workflows' pinned actions and the generated Unicode tables.</p>
+            <dl class="spec cb-stats">
+              <div><dt>Steps</dt><dd>{{gate_steps}} passed</dd></div>
+              <div><dt>Tests</dt><dd>{{gate_tests}} passed</dd></div>
+              <div><dt>Skipped</dt><dd>{{gate_skipped}}</dd></div>
+              <div><dt>Time</dt><dd>{{gate_time}}</dd></div>
+            </dl>
+            <p class="cb-run__note">Run on {{platform}} by {{runner}}, with Rust {{toolchain}}. A skipped test printed <code>SKIPPED:</code> because what it needs is missing there: it did not pass.</p>
+          </figcaption>
+        </figure>
+
+        <figure class="cb-run" id="run-formats" aria-labelledby="title-formats" data-run="formats">
+          <div class="cb-term">
+            <p class="cb-term__bar"><span class="cb-term__lights" aria-hidden="true"><span></span><span></span><span></span></span><span>crates/codec/examples/formats.rs</span><span>{{platform}}</span></p>
+            <pre class="cb-term__screen" tabindex="0" aria-label="What the formats example printed"><span class="cb-term__prompt">$</span> cargo run -p cargobay-codec --example formats
+{{formats_output}}</pre>
+          </div>
+          <figcaption class="cb-run__caption">
+            <h2 class="cb-run__title" id="title-formats">Formats</h2>
+            <p class="cb-run__text">JSON and JSONC read and written, and TOML 1.1 read, by <code>cargobay-codec</code>'s own code, with no third-party crate. Every parser takes limits on size and depth, reports an error with its line and column, and never panics on input: each has a fuzz target that CI runs for every pull request and push to <code>main</code>.</p>
+            <p class="cb-run__note">Its output, as {{runner}} ran it on {{platform}}.</p>
+          </figcaption>
+        </figure>
+
+        <figure class="cb-run" id="run-editing" aria-labelledby="title-editing" data-run="editing">
+          <div class="cb-term">
+            <p class="cb-term__bar"><span class="cb-term__lights" aria-hidden="true"><span></span><span></span><span></span></span><span>crates/text/examples/editing.rs</span><span>{{platform}}</span></p>
+            <pre class="cb-term__screen" tabindex="0" aria-label="What the editing example printed"><span class="cb-term__prompt">$</span> cargo run -p cargobay-text --example editing
+{{editing_output}}</pre>
+          </div>
+          <figcaption class="cb-run__caption">
+            <h2 class="cb-run__title" id="title-editing">Text engine</h2>
+            <p class="cb-run__text">The engine every buffer will be held in, from <code>cargobay-text</code>: a rope with byte, character and UTF-16 positions, grapheme boundaries from Unicode's own data, selections and change sets applied through an undo tree, and decoding and saving that never leaves a half-written file.</p>
+            <p class="cb-run__note">Its output, as {{runner}} ran it on {{platform}}.</p>
+          </figcaption>
+        </figure>
+      </section>
+
+      <aside class="cb-build panel panel--brackets" aria-labelledby="build-title">
+        <h2 class="side-panel__title" id="build-title">This build</h2>
+        <dl class="spec cb-spec">
+          <div><dt>Commit</dt><dd><a class="cb-mono" href="{{commit_url}}">{{commit_short}}</a></dd></div>
+          <div><dt>Date</dt><dd>{{commit_date}}</dd></div>
+          <div><dt>Rust</dt><dd>{{toolchain}}</dd></div>
+          <div><dt>Crates</dt><dd>{{crates}} in the workspace</dd></div>
+          <div><dt>Third-party</dt><dd>{{third_party}}</dd></div>
+          <div><dt>Roadmap</dt><dd><a href="#roadmap">{{tasks_done}} of {{tasks_total}} tasks</a></dd></div>
+        </dl>
+{{latest_change}}
+        <div class="btn-row">
+          <a class="btn btn--ghost btn--sm" href="{{repository_url}}" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>Repository</span></a>
+          <a class="btn btn--ghost btn--sm" href="{{repository_url}}/blob/{{commit}}/docs/roadmap.md" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h7"/></svg><span>Roadmap source</span></a>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="cb-section cb-plans" id="roadmap" aria-labelledby="plans-title">
+    <div class="section-head">
+      <h2 class="section-title" id="plans-title">Roadmap</h2>
+      <span class="section-head__count">{{tasks_done}} of {{tasks_total}} tasks done</span>
+    </div>
+    <p class="cb-plans__lede">Cargobay is built in milestones, each ending in something a person can see or use, and each made of tasks with acceptance criteria and the commands that check them. A task is ticked only once those checks pass; one whose code is written but must still be checked somewhere this build cannot reach, such as another OS or a person&#39;s review, stays open, marked with what it waits for. Milestones in progress are open below; select any other to see its tasks.</p>
+    <ul class="cb-legend" aria-label="Key to the roadmap">
+      <li><span class="cb-task__mark" data-state="done" aria-hidden="true"></span>Done</li>
+      <li><span class="cb-task__mark" data-state="needs" aria-hidden="true"></span>Written, waiting for a check</li>
+      <li><span class="cb-task__mark" data-state="todo" aria-hidden="true"></span>To do</li>
+    </ul>
+    <ol class="cb-stages">
+{{roadmap}}
+    </ol>
+
+    <section class="cb-backlog" aria-labelledby="backlog-title">
+      <h3 class="cb-backlog__title" id="backlog-title">Backlog</h3>
+      <p class="cb-plans__lede">Work that is not planned yet. Each item waits for a trigger, something someone could notice, that would put it on the roadmap.</p>
+      <ul class="cb-backlog__list">
+{{backlog}}
+      </ul>
+    </section>
+  </section>
+</div>

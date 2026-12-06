@@ -4561,8 +4561,9 @@ impl Fixture {
     /// The fixture with what `site` reads too: a `cargobay-codec` with
     /// the example `formats` and the matrix row it needs, `cargobay-text`'s
     /// example `editing` and tests that print `SKIPPED:`
-    /// ([`SKIPPING_TESTS`]), the real repository's `site/` and
-    /// `rust-toolchain.toml`, and a `.git` whose HEAD is [`SITE_COMMIT`].
+    /// ([`SKIPPING_TESTS`]), the real repository's `site/`, `diagrams/`
+    /// files and `rust-toolchain.toml`, and a `.git` whose HEAD is
+    /// [`SITE_COMMIT`].
     fn with_site(self) -> Self {
         let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let manifest = fs::read_to_string(self.root.join("Cargo.toml")).expect("the manifest");
@@ -4593,10 +4594,22 @@ impl Fixture {
         );
         for file in [
             "rust-toolchain.toml",
-            "site/index.html",
+            "site/layout.html",
+            "site/pages/home.html",
+            "site/pages/features.html",
+            "site/pages/demos-and-plans.html",
+            "site/pages/instructions.html",
+            "site/pages/architecture.html",
             "site/llms.txt",
             "site/cargobay.css",
             "site/cargobay.js",
+            "site/diagrams.css",
+            "site/favicon.svg",
+            "diagrams/c4-architecture.md",
+            "diagrams/component-diagrams.md",
+            "diagrams/class-diagrams.md",
+            "diagrams/sequence-diagrams.md",
+            "diagrams/data-flow-and-state.md",
         ] {
             let text = fs::read_to_string(real.join(file)).expect("the repository's file");
             write(&self.root.join(file), &text);
@@ -4622,18 +4635,22 @@ impl Fixture {
     }
 }
 
-/// The files of the page in `dir`, and their bytes.
+/// The files of the site in `dir` and the folders below it, by their
+/// paths from `dir` with `/` between their names, and their bytes.
 fn page_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(dir)
-        .expect("the page's directory")
-        .map(|entry| {
+    let mut files = Vec::new();
+    let mut folders = vec![(dir.to_path_buf(), String::new())];
+    while let Some((folder, prefix)) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("a folder of the site") {
             let entry = entry.expect("an entry");
-            (
-                entry.file_name().to_string_lossy().into_owned(),
-                fs::read(entry.path()).expect("a file of the page"),
-            )
-        })
-        .collect();
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if entry.file_type().expect("its type").is_dir() {
+                folders.push((entry.path(), format!("{name}/")));
+            } else {
+                files.push((name, fs::read(entry.path()).expect("a file of the site")));
+            }
+        }
+    }
     files.sort();
     files
 }
@@ -4666,14 +4683,35 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
         names,
         [
             ".cargobay-site",
+            "architecture/classes/index.html",
+            "architecture/components/index.html",
+            "architecture/data-flow-and-state/index.html",
+            "architecture/index.html",
+            "architecture/sequences/index.html",
             "cargobay.css",
             "cargobay.js",
+            "demos-and-plans/index.html",
+            "diagrams.css",
+            "favicon.svg",
+            "features/index.html",
             "index.html",
-            "llms.txt"
+            "instructions/index.html",
+            "llms.txt",
+            "sitemap.xml",
         ]
     );
-    let html = fs::read_to_string(out.join("index.html")).expect("the page");
-    assert!(!html.contains("{{"), "a placeholder is left");
+    for (name, bytes) in page_files(&out) {
+        if name.ends_with(".html") {
+            let html = String::from_utf8(bytes).expect("UTF-8");
+            assert!(!html.contains("{{"), "a placeholder is left in {name}");
+        }
+    }
+    let home = fs::read_to_string(out.join("index.html")).expect("the home page");
+    assert!(
+        home.contains("<li><strong>1</strong> of 2 roadmap tasks done</li>"),
+        "{home}"
+    );
+    let html = fs::read_to_string(out.join("demos-and-plans/index.html")).expect("the demos");
     for expected in [
         "Live build <span class=\"kicker__sep\">//</span> <a class=\"cb-mono\" \
          href=\"https://github.com/jabbott-iii/Cargobay/commit/\
@@ -4686,7 +4724,7 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
         "<div><dt>Skipped</dt><dd>3</dd></div>",
         "<dd>13 of 13 passed</dd>",
         "<dd>5 in the workspace</dd>",
-        "<dd>1 of 2 tasks</dd>",
+        "<dd><a href=\"#roadmap\">1 of 2 tasks</a></dd>",
         "--example formats\nformats &lt;ok&gt; &amp; 🌊</pre>",
         "--example editing\nediting │ café</pre>",
         "</span>\n== summary\ndeps ",
@@ -4706,18 +4744,20 @@ fn site_builds_the_page_from_the_gate_the_examples_and_the_commit_s_facts() {
         "{text}"
     );
     assert!(!text.contains("needs_git"), "{text}");
-    for name in ["cargobay.css", "cargobay.js"] {
+    for name in ["cargobay.css", "cargobay.js", "diagrams.css", "favicon.svg"] {
         assert_eq!(
             fs::read(out.join(name)).expect("a copy"),
             fs::read(fixture.root.join("site").join(name)).expect("the original"),
         );
     }
+    let sitemap = fs::read_to_string(out.join("sitemap.xml")).expect("the sitemap");
+    assert_eq!(sitemap.matches("<lastmod>2026-11-08</lastmod>").count(), 9);
 
     // A local build into the same directory: HEAD from `.git`.
     fs::write(out.join("notes.txt"), "kept").expect("a file of the user's");
     let run = fixture.site(&out, &[]);
     run.expect_code(0);
-    let html = fs::read_to_string(out.join("index.html")).expect("the page");
+    let html = fs::read_to_string(out.join("demos-and-plans/index.html")).expect("the demos");
     assert!(html.contains("Local build <span"), "{html}");
     assert!(html.contains(">0123456</a>"));
     assert!(html.contains("<dd>Not given</dd>"));

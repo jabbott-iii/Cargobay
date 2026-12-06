@@ -165,7 +165,7 @@ Windows, and the same commands CI runs:
 | `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the Unicode data, or checks them |
 | `cargo xtask fuzz-smoke [--secs N] [--target T]` | Fuzzes each parser's target (or `T`) for `N` seconds, 60 by default, and fails on a panic, a hang, over-allocation or a process that died. Not part of `ci`; CI runs it on Linux for 30 s per target |
 | `cargo xtask bench [FILTER] [--save --machine NAME]` | Runs the benchmark suites whose names contain `FILTER` in a release build, and reports each median and p95 against `bench/baseline.json` when that was recorded on a machine like yours. Not part of `ci`; only `--save` writes the baseline (ADR-0035) |
-| `cargo xtask site [--out DIR]` | Builds the demo page into `target/site`: runs the gate and the two library examples, and fills `site/`. Not part of `ci`; the Pages workflow runs it after CI passes on `main` and publishes https://jabbott.dev/Cargobay/ |
+| `cargo xtask site [--out DIR]` | Builds the demo site into `target/site`: runs the gate and the two library examples, draws every diagram of `diagrams/`, and fills the pages in `site/`. Not part of `ci`; the Pages workflow runs it after CI passes on `main` and publishes https://jabbott.dev/Cargobay/ |
 | `cargo cb` | Runs Cargobay, which opens a window on Linux and shows the shell until you close it (M2.6, M3.4); `cargo cb -- --print-startup-time` also prints the time to its first frame |
 | `make release VERSION=v<version> [DRY_RUN=1]` | For the maintainer only: checks that `VERSION` is `v` and HEAD's workspace version and that HEAD is on `origin`'s `main`, then tags HEAD and pushes the tag, which starts the release workflow that publishes the crates on crates.io (`docs/05-release.md` → "Crate releases", ADR-0076). `DRY_RUN=1` prints the tag and the push instead |
 
@@ -225,8 +225,12 @@ Then, as the change needs:
   it was recorded on (ADR-0035).
 - **Managed tools, git or mobile:** the fake-tool tests, and the gated
   real-tool tests if you have the tool.
-- **The demo page** (`site/`): `cargo xtask site --out <a new folder>`,
-  then open its `index.html` at desktop and phone widths.
+- **The demo site** (`site/`, `xtask/src/site/`): `cargo xtask site --out
+  <a new folder>`, then serve that folder over HTTP, since its links lead
+  to folders, and open each page at desktop and phone widths, in the dark
+  and light themes. A change to `cargo cb`, the shell's shortcuts,
+  settings or keymaps updates `site/pages/instructions.html` too
+  (ADR-0080).
 - **`.github/`:** parse the YAML you changed, and keep every action pinned
   by its full commit SHA with its tag in a comment
   ([`docs/04-quality.md`](docs/04-quality.md) → "CI").

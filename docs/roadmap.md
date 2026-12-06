@@ -674,6 +674,15 @@ enforced by tooling from day one.
     jabbott.dev's stylesheet and script loaded, at 1400 × 900 and at
     375 × 812: no horizontal scroll at phone width, the tabs and the
     feature filters work, and the diagrams' text fits their boxes.
+  - Note (2026-12-06): the user asked for the page to match Nadir's site
+    and chose a site of its shape, Nadir's Mermaid renderer, and a build
+    and run guide (ADR-0080). The page is now nine pages: a home page,
+    Features, Demos and Plans (the gate, the examples, the build, the
+    roadmap and the backlog), Instructions, and five Architecture pages
+    that draw every diagram of `diagrams/` as SVG. `site/layout.html` and
+    the bodies in `site/pages/` replace `site/index.html`; `site/diagrams.css`
+    and `site/favicon.svg` are new; `site` also writes `sitemap.xml`. The
+    Accept line's look in a browser now covers every page.
   - ⏳ needs the user: switch Settings → Pages → Source to GitHub Actions,
     push, and see the page at <https://jabbott.dev/Cargobay/>.
 

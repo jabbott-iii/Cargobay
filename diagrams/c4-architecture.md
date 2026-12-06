@@ -259,8 +259,8 @@ flowchart TB
 `xtask` reads the repository's files and changes only three things: the
 generated grapheme tables, the golden references of the scenes that
 `golden --bless` names, and, after a replay that died, the name of the
-input the replay died on. `site` also writes the demo page into
-`target/site`, or the directory `--out` names, and `golden` what the
+input the replay died on. `site` also writes the demo site's pages and
+files into `target/site`, or the directory `--out` names, and `golden` what the
 scenes drew, and a failing scene's images, into `target/golden`.
 `cargobay-bench`, which `cargo xtask bench` runs, reads
 `bench/baseline.json` and writes it only with `--save` (ADR-0035).
@@ -285,8 +285,8 @@ flowchart LR
         s_ucd[("crates/text/ucd/18.0.0<br/>the Unicode data files")]
         s_tables[("crates/text/src/pos/<br/>grapheme/tables.rs<br/>the generated tables")]
         s_fuzz[("fuzz/corpus/TARGET<br/>the seeds<br/>fuzz/crashes/TARGET<br/>the saved crashes")]
-        s_site[("site/ the templates,<br/>docs/features.jsonc")]
-        s_out[("target/site<br/>the demo page")]
+        s_site[("site/ the layout and pages,<br/>docs/features.jsonc")]
+        s_out[("target/site<br/>the demo site")]
         s_golden[("tests/golden/*.qoi<br/>the golden references")]
         s_goldout[("target/golden<br/>what the scenes drew,<br/>a failing scene's<br/>actual and diff images")]
         s_baseline[("bench/baseline.json")]
@@ -300,7 +300,7 @@ flowchart LR
     c_xtask -->|"ucd writes it,<br/>--check compares"| s_tables
     c_xtask -->|"fuzz-smoke: checks<br/>its table against them,<br/>keeps died-HASH"| s_fuzz
     e_cargo -->|"cargo test runs<br/>the fuzz targets:<br/>reads the seeds,<br/>replays, saves crashes"| s_fuzz
-    c_xtask -->|"features checks it;<br/>site fills the templates"| s_site
+    c_xtask -->|"features checks it;<br/>site fills the pages"| s_site
     c_xtask -->|"site writes it"| s_out
     c_xtask -->|"golden decodes them;<br/>--bless writes<br/>the scenes named"| s_golden
     c_xtask -->|"golden empties it,<br/>reads the PAM files,<br/>writes the images"| s_goldout
@@ -657,7 +657,8 @@ check reads, runs and writes.
 `main.rs` runs `ci`, one check, `golden`, `fuzz-smoke`, `site` or `bench`,
 and exits 0, 1 or 2. `check` holds the `ci` steps in order, `theme` the
 last (M3.2), and in its `LATER` table the commands still to come; `site`
-runs the same steps through `check`'s one runner (ADR-0030). `golden` is a step of `ci`, and
+runs the same steps through `check`'s one runner (ADR-0030), and draws
+the diagrams of `diagrams/` with a Mermaid renderer of its own (ADR-0080). `golden` is a step of `ci`, and
 `main.rs` also runs it on its own, for its `--bless` (ADR-0044). `bench`
 is handled before the command line is parsed, so every argument after it
 goes to `cargobay-bench` (ADR-0035).
@@ -679,7 +680,7 @@ flowchart LR
         m_theme["theme<br/>each themes/*.toml meets<br/>WCAG AA for the pairs<br/>it uses for text"]
     end
     m_fuzz["fuzz<br/>fuzz-smoke: the TARGETS<br/>table, a cargo test per<br/>target, the verdict"]
-    m_site["site, with site::page<br/>the demo page: the gate,<br/>two examples, the features,<br/>into target/site"]
+    m_site["site, with page, pages,<br/>diagram and markdown<br/>the demo site: the gate,<br/>two examples, the features,<br/>the roadmap, the diagrams,<br/>into target/site"]
     m_bench["bench<br/>passes every argument<br/>after bench to<br/>cargobay-bench"]
     m_cargo["cargo<br/>the module that<br/>starts cargo"]
     k_core["cargobay-core"]
@@ -775,13 +776,13 @@ flowchart LR
     class e_cargo external
 ```
 
-`features` and `site` (ADR-0030) build on the modules above. `site` runs
+`features` and `site` (ADR-0030, ADR-0080) build on the modules above. `site` runs
 the steps of `ci` through `check::run_gate`, the runner `ci` itself uses,
 and starts the two examples through `cargo::capture`.
 
 ```mermaid
 flowchart LR
-    m_site["site, with site::page<br/>the demo page"]
+    m_site["site, with page, pages,<br/>diagram and markdown<br/>the demo site"]
     m_check["check<br/>run_gate, CI, LATER"]
     m_features["features"]
     m_crates["crates<br/>task_line, read_file"]

@@ -70,14 +70,20 @@ Built, with the roadmap task that built it:
   a feature in `docs/features.jsonc`, the list the demo page shows, and
   that each feature's `ticked` is what the roadmap ticks, reading the
   roadmap's tasks with `crates`' reader; ported from Nadir — M0.14.
-- `site [--out DIR]`, which builds the demo page into `target/site`: it
-  checks the features, runs the gate in-process with `ci`'s steps and
-  runner, keeping each step's verdict and time and the tests libtest
-  counted, runs `cargobay-codec`'s example `formats` and `cargobay-text`'s
-  `editing`, and fills `site/`; the commit's facts come from the
-  `CARGOBAY_SITE_*` variables, or HEAD's hash from `.git`; ported from
-  Nadir — M0.14, which is not finished: Pages has yet to be switched to
-  GitHub Actions and the page published.
+- `site [--out DIR]`, which builds the demo site into `target/site`: it
+  checks the features, reads the roadmap and draws every diagram of the
+  five files of `diagrams/` its Architecture pages show, runs the gate
+  in-process with `ci`'s steps and runner, keeping each step's verdict and
+  time and the tests libtest counted, runs `cargobay-codec`'s example
+  `formats` and `cargobay-text`'s `editing`, and writes nine pages, each
+  its body from `site/pages/` inside `site/layout.html`, with
+  `sitemap.xml`, `llms.txt` and the site's stylesheets, script and icon;
+  the commit's facts come from the `CARGOBAY_SITE_*` variables, or HEAD's
+  hash from `.git`. `src/site/diagram.rs` draws the flowcharts and the
+  sequence, class and state diagrams as SVG, and `src/site/markdown.rs`
+  turns the diagram files' prose into HTML. Ported
+  from Nadir — M0.14 and ADR-0080; M0.14 is not finished: Pages has yet
+  to be switched to GitHub Actions and the site published.
 - `bench [args]`, which runs `cargo run --release --quiet -p
   cargobay-bench` with every argument after `bench` passed on unchanged,
   `--help` and `--root` included, and exits with its success; not a step
@@ -147,7 +153,8 @@ A command exits 0 when its checks pass, 1 when one fails or cannot run, and
   (the fuzz targets live in the parser crates, and `fuzz-smoke`'s only
   child is `cargo test`); ADR-0030 (the demo page that `site` builds and
   `.github/workflows/pages.yml` publishes, and the features file that
-  `features` checks); ADR-0035 (`bench`'s child, `cargo run --release
+  `features` checks) and ADR-0080 (the site of nine pages it became, with
+  every diagram drawn by `xtask`); ADR-0035 (`bench`'s child, `cargo run --release
   --quiet -p cargobay-bench`); ADR-0036 (doc tests forbid `unsafe_code`,
   which `unsafe-audit` checks in each library's crate root); ADR-0037 (no
   proc-macro crates, and `unsafe-audit` reads the doc-test code of every
@@ -173,10 +180,13 @@ A command exits 0 when its checks pass, 1 when one fails or cannot run, and
 - `site` starts no program but `cargo`: the workflow reads the commit's
   date and subject with `git` and passes them in, and a local build reads
   HEAD's hash from `.git` itself, following no link. What it fills into
-  the page is escaped, and the gate's tab shows the summary's verdicts,
+  the pages is escaped, and the gate's tab shows the summary's verdicts,
   times and counts, never a line that cargo or a test printed. It writes
-  only `index.html`, `llms.txt`, `cargobay.css`, `cargobay.js` and the
-  mark `.cargobay-site`, into a directory that is new, empty or marked.
+  only the pages' `index.html` files, in the folders it makes for them,
+  `sitemap.xml`, `llms.txt`, `cargobay.css`, `cargobay.js`,
+  `diagrams.css`, `favicon.svg` and the mark `.cargobay-site`, into a
+  directory that is new, empty or marked, and never follows a link
+  there.
 - It links only `core` and `codec`: the parsers that `fuzz-smoke` fuzzes
   run in their own crates' test processes, never in `xtask`. A new target
   adds its row to `TARGETS` in `src/fuzz.rs`, which must agree with

@@ -1,8 +1,8 @@
-// Cargobay's features, as the demo page at https://jabbott.dev/Cargobay/
-// lists them below the gate's and the examples' output (ADR-0030).
+// Cargobay's features, as the demo site's Features page at
+// https://jabbott.dev/Cargobay/features/ lists them (ADR-0030, ADR-0080).
 //
 // Each feature names the roadmap tasks it needs (`docs/roadmap.md`). The
-// page marks it shipped when all of them are ticked, in progress when some
+// site marks it shipped when all of them are ticked, in progress when some
 // are, and planned when none are. `cargo xtask features`, part of
 // `cargo xtask ci`, fails when a ticked task belongs to no feature, or when a
 // feature's `ticked` is not what the roadmap ticks: the task that ships
@@ -66,9 +66,9 @@
       "ticked": ["M0.5", "M1.9"]
     },
     {
-      "name": "A demo page from each commit",
+      "name": "A demo site from each commit",
       "area": "Quality",
-      "summary": "This page will be built from each commit on main once CI has passed on it: the verdicts and test counts of the gate run on that commit, the output of two example programs run on fixed inputs, and these features, checked against the roadmap's ticks.",
+      "summary": "This site will be built from each commit on main once CI has passed on it: the verdicts and test counts of the gate run on that commit, the output of two example programs run on fixed inputs, these features, checked against the roadmap's ticks, the roadmap with every task's state, a guide to building and running Cargobay, and every diagram of the repository, drawn as SVG by a Mermaid renderer of our own.",
       "tasks": ["M0.14"]
     },
     {

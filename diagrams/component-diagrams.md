@@ -171,7 +171,7 @@ flowchart LR
     c_agents["Agents<br/>cargobay-agent<br/>planned M9.3, M9.4"]
     c_lang["Languages<br/>cargobay-syntax<br/>cargobay-markdown<br/>cargobay-rpc<br/>cargobay-lang<br/>planned M6.1, M6.2,<br/>M6.5, M6.7"]
     c_tools["Toolchains<br/>cargobay-toolchain<br/>cargobay-vcs<br/>cargobay-term<br/>cargobay-mobile<br/>planned M5.1, M5.8,<br/>M8.1, M10.2"]
-    c_xtask["xtask<br/>dev-only: the checks,<br/>goldens, fuzz-smoke,<br/>the demo page"]
+    c_xtask["xtask<br/>dev-only: the checks,<br/>goldens, fuzz-smoke,<br/>the demo site"]
     c_render["Rendering<br/>cargobay-ui's theme<br/>(M3.2), controls<br/>(M3.6), collections<br/>(M3.7) and<br/>overlays (M3.3)"]
 
     i_os_win(("Window, wait_events,<br/>Waker, present<br/>(M2.2)"))
@@ -243,7 +243,7 @@ decodes QOI images within `Limits` and encodes them. `xtask`,
 `features.rs` reads
 `docs/features.jsonc` with `json::parse`, `crates.rs` reads the members'
 manifests and `site.rs` reads `rust-toolchain.toml` with `toml::parse`,
-`site/page.rs` writes the demo page's data with `json::to_string_pretty`,
+`site/pages.rs` writes each page's structured data with `json::to_string_pretty`,
 `golden.rs` decodes the golden references with `qoi::decode` and
 writes references and images with `qoi::encode` (ADR-0044), and
 `theme.rs` reads `themes/*.toml` with `toml::parse` (ADR-0047).
@@ -282,7 +282,7 @@ flowchart LR
     c_codec["cargobay-codec<br/>json: RFC 8259 and JSONC, M1.4<br/>toml: TOML 1.1 with spans, M1.7<br/>toml::Document, M1.5<br/>qoi: QOI 1.0 images, M2.4"]
 
     c_xtask -->|"cargo metadata,<br/>features.jsonc"| i_jparse
-    c_xtask -->|"the demo page's data"| i_jwrite
+    c_xtask -->|"the demo site's<br/>structured data"| i_jwrite
     c_xtask -->|"members' manifests,<br/>rust-toolchain.toml,<br/>themes/*.toml"| i_tparse
     c_xtask -->|"all three"| i_limits
     c_xtask -->|"golden frames"| i_qoi
@@ -1146,8 +1146,9 @@ flowchart TB
   `cargobay-gui` today, and they write
   what they drew into `target/golden` (6.2, ADR-0044).
 - `cargo xtask site` runs these same steps through `check::run_gate`,
-  then the two examples, and fills `site/` into `target/site` (6.2,
-  ADR-0030).
+  then the two examples, and fills the pages of `site/` into
+  `target/site`, with every diagram of `diagrams/` drawn (6.2, ADR-0030,
+  ADR-0080).
 - The commands still to come exit 1 with "not yet implemented".
 - `cargo xtask bench` is not a step of `ci`: `main.rs` hands every
   argument after `bench` to `bench.rs` before parsing (6.2).
@@ -1166,7 +1167,7 @@ flowchart TB
     c_crates["crates.rs"]
     c_unsafe["unsafe_audit.rs"]
     c_fuzz["fuzz.rs"]
-    c_site["site.rs, site/page.rs<br/>the demo page"]
+    c_site["site.rs, site/<br/>the demo site"]
     c_bench["bench.rs<br/>cargo xtask bench"]
     c_golden["golden.rs<br/>cargo xtask golden"]
     i_gate(("check::run_gate,<br/>Gate"))
@@ -1218,7 +1219,7 @@ flowchart LR
     c_meta["metadata.rs"]
     c_crates["crates.rs"]
     c_features["features.rs"]
-    c_site["site.rs, site/page.rs"]
+    c_site["site.rs, site/pages.rs"]
     c_golden["golden.rs"]
     c_theme["theme.rs"]
 

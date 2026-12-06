@@ -1,0 +1,177 @@
+<!--
+  Copyright 2026 Joseph Anthony Abbott III
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<!--
+  The Instructions page's body (ADR-0080): how to build Cargobay from
+  source and run it on Linux, its shell's shortcuts and command palette,
+  its settings and keymaps, and the checks. Every command, key, file and
+  path here is the code's at the commit the site is built from: change
+  this page with the code it describes (crates/app/src/settings.rs,
+  keymaps/default.toml, editor::shell's commands, CONTRIBUTING.md). The
+  home page counts its sections, each an h2 with an id. `cargo xtask
+  site` fills each placeholder in double braces and puts the body in
+  site/layout.html, at instructions/.
+-->
+  <div class="read-progress" aria-hidden="true"><span data-progress></span></div>
+  <div class="container">
+{{breadcrumbs}}
+
+    <div class="layout cb-guide">
+      <article class="article">
+        <header class="article__header panel panel--brackets">
+          <p class="kicker">Cargobay {{version}} <span class="kicker__sep">//</span> Build and run guide</p>
+          <h1 class="article__title">Instructions</h1>
+          <p class="article__dek">How to build Cargobay from source and run it on Linux: what it needs, <code>cargo cb</code>, the shell&#39;s shortcuts and command palette, its settings and keymaps, and the checks every change must pass.</p>
+          <div class="meta-row">
+            <span>{{build_kind}} of <a class="cb-mono" href="{{commit_url}}">{{commit_short}}</a></span>
+            <span>Rust {{toolchain}}</span>
+            <span>{{tasks_done}} of {{tasks_total}} roadmap tasks done</span>
+          </div>
+        </header>
+
+        <div class="article__body panel prose">
+<h2 id="what-cargobay-is">What Cargobay is</h2>
+<p>Cargobay is an integrated development environment (IDE) written in Rust from the ground up, with no third-party crates. It has its own bindings to each operating system, its own CPU rasterizer and font renderer, its own UI toolkit in jabbott.dev&#39;s look, its own text engine, and its own parsers for the formats it reads. So building it downloads nothing: every crate it uses is in its own repository.</p>
+<p>This guide describes Cargobay at commit <a class="cb-mono" href="{{commit_url}}">{{commit_short}}</a>, version {{version}}. Cargobay is in development, so most of what it is to do is still on <a href="../demos-and-plans/#roadmap">the roadmap</a>, and this page says what works and what does not yet.</p>
+
+<h2 id="what-works">What works today</h2>
+<ul>
+  <li><strong>On Linux</strong>, under X11 or under Wayland through XWayland: <code>cargo cb</code> opens Cargobay&#39;s window and shows its shell, the frame every view will sit in, with its panels, command palette, and shortcuts. The views are empty, and no folder or file opens yet: opening folders and files in the window is roadmap task M4.3.</li>
+  <li><strong>The libraries</strong> under the window, each with its tests: the text engine (a rope, positions, selections, an undo tree, encodings, and saving that never leaves a half-written file), JSON, JSONC, and TOML, the rasterizer and fonts, the UI toolkit, the editor view and its editing commands, keymaps, and folders, trust, settings, and buffers. They build on Linux, macOS, and Windows, where continuous integration (CI) runs their tests.</li>
+  <li><strong>Not built yet:</strong> the window on macOS (milestone M11) and Windows (M12), the terminal UI with vim mode (M7), managed toolchains and the terminal (M5), language support (M6), Git (M8), AI (M9), and Android and iOS builds (M10, M11). <a href="../features/">The features</a> say how far each has come.</li>
+</ul>
+
+<h2 id="what-you-need">What you need</h2>
+<ul>
+  <li><strong>Rust</strong>, from <a href="https://rustup.rs">rustup</a>. The repository&#39;s <code>rust-toolchain.toml</code> pins the toolchain, {{toolchain}} at this commit, with its <code>rustfmt</code> and <code>clippy</code> components, and rustup installs them the first time you run <code>cargo</code> in the repository.</li>
+  <li><strong>Git</strong>, to get the source.</li>
+  <li><strong>On Linux, to run the window:</strong> an X11 session, or Wayland with XWayland. Cargobay loads <code>libX11</code> while it runs, so building needs no development packages. It connects to the local X server over a Unix socket only, never over TCP.</li>
+  <li><strong>On Linux, to run the window&#39;s tests:</strong> <code>xvfb-run</code>, from the <code>xvfb</code> package on Ubuntu, which gives the tests an X server with no screen.</li>
+  <li><strong>On macOS</strong>, the Xcode command-line tools, and <strong>on Windows</strong>, the MSVC build tools and the Windows SDK: enough to build and test the libraries there.</li>
+</ul>
+
+<h2 id="build">Get the source and build it</h2>
+<p>Clone the repository, and build the whole workspace:</p>
+<pre><code class="language-bash">git clone {{repository_url}}.git
+cd Cargobay
+cargo build --workspace</code></pre>
+<p>The workspace builds offline: the workspace has no package from outside it, and <code>cargo xtask deps</code> fails any change that adds one. The first <code>cargo</code> command may take a while as rustup installs the pinned toolchain.</p>
+
+<h2 id="run">Run Cargobay</h2>
+<p><code>cargo cb</code> is an alias, in <code>.cargo/config.toml</code>, for <code>cargo run --package cargobay</code>. It builds the <code>cargobay</code> binary and runs it:</p>
+<pre><code class="language-bash">cargo cb</code></pre>
+<p>The window opens and shows the shell over jabbott.dev&#39;s backdrop until you close it. Cargobay draws only when something changes, so while it is idle it uses no processor time. Add <code>--release</code> for an optimized build, as with any <code>cargo run</code>.</p>
+<p>To see how long Cargobay took to start, pass <code>--print-startup-time</code> after a <code>--</code>, which tells Cargo that the rest is the binary&#39;s:</p>
+<pre><code class="language-bash">cargo cb -- --print-startup-time</code></pre>
+<p>It prints the time from the start of <code>main</code> to its first frame on the screen, in milliseconds, as a line such as <code>first frame: 123.4 ms</code>. The binary takes no other argument yet: any other prints its usage and exits with code 2.</p>
+<p>On macOS and Windows, <code>cargo cb</code> fails until those systems get their windows.</p>
+
+<h2 id="the-shell">The shell and its shortcuts</h2>
+<p>The shell is the frame of the IDE: a title strip at the top, the activity bar down the left side with an icon for each view, the side panel beside it, the editor area in the middle, the bottom panel under it, with splitters between them, and the status bar. Rest the pointer on an icon of the activity bar, and its tooltip names the view after half a second.</p>
+<table>
+  <thead><tr><th>Keys</th><th>What they do</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Ctrl+Shift+P</kbd> or <kbd>F1</kbd></td><td>Open the command palette</td></tr>
+    <tr><td><kbd>Ctrl+B</kbd></td><td>Show or hide the side panel</td></tr>
+    <tr><td><kbd>Ctrl+J</kbd></td><td>Show or hide the bottom panel</td></tr>
+  </tbody>
+</table>
+<p>The command palette lists the shell&#39;s commands, such as <strong>View: Explorer</strong>, <strong>Panel: Terminal</strong>, <strong>View: Toggle Side Panel</strong>, and <strong>Window: Close</strong>. Type to narrow the list: it keeps the commands whose titles hold the letters you typed, in order, and ranks the closest first. Move through the list with the arrow keys, press <kbd>Enter</kbd> to run the one selected, or press <kbd>Escape</kbd> to close the palette. While it is open, the rest of the window takes no input.</p>
+<p>The default keymap also binds the editing commands, with Visual Studio Code&#39;s keys on Linux, such as <kbd>Ctrl+Z</kbd> to undo and <kbd>Shift+Alt+Down</kbd> to add a cursor below, and the editor groups&#39;, such as <kbd>Ctrl+\</kbd> to split the editor. They act once the window shows editors, from task M4.3; <code>keymaps/default.toml</code> lists every binding.</p>
+
+<h2 id="settings">Settings</h2>
+<p>Cargobay reads your settings from <code>settings.toml</code> in its config folder: on Linux, <code>$XDG_CONFIG_HOME/cargobay/settings.toml</code>, which is <code>~/.config/cargobay/settings.toml</code> when <code>XDG_CONFIG_HOME</code> is not set. It reads the file once, when it starts, so a change takes effect the next time you run it, and it never writes the file yet. Two settings and the keymap&#39;s tables are read today:</p>
+<pre><code class="language-toml">[ui]
+side_panel = true    # whether the side panel shows at start
+bottom_panel = true  # whether the bottom panel shows at start</code></pre>
+<p>Without the file, or without a setting, Cargobay uses the default, <code>true</code>. A key it does not know is ignored. A value of the wrong type falls back to its default, and a file that cannot be read, is larger than 1 MiB, is not valid TOML, or has a <code>version</code> other than 1 falls back to every default. Each of these logs a warning to standard error that names the file, and for a value, its key.</p>
+
+<h2 id="keymaps">Keymaps</h2>
+<p>Your bindings go in the same <code>settings.toml</code>, under <code>[keymap.insert]</code>: <code>insert</code> is the mode the default keymap starts in, and vim mode will add others (task M7.2). Each line binds keys to a command by its ID:</p>
+<pre><code class="language-toml">[keymap.insert]
+&quot;ctrl+k ctrl+b&quot; = &quot;view.toggleSidePanel&quot;  # Ctrl+K, then Ctrl+B
+&quot;ctrl+b&quot; = &quot;&quot;                             # unbind the default&#39;s Ctrl+B</code></pre>
+<ul>
+  <li><strong>Keys</strong> are steps separated by one space, pressed one after another. A step is its modifiers, <code>ctrl</code>, <code>shift</code>, <code>alt</code>, and <code>super</code>, then one key, joined by <code>+</code>.</li>
+  <li><strong>A key</strong> is named by its label on a US keyboard, unshifted: <code>a</code> to <code>z</code>, <code>0</code> to <code>9</code>, punctuation by its character, and the rest by name, such as <code>f1</code>, <code>enter</code>, <code>escape</code>, <code>space</code>, and <code>pageup</code>. A key is a place on the keyboard, so <code>ctrl+q</code> is the key right of <kbd>Tab</kbd> on any layout.</li>
+  <li><strong>A command ID</strong> is one the palette&#39;s commands have, such as <code>palette.open</code>, <code>view.toggleSidePanel</code>, <code>view.toggleBottomPanel</code>, <code>view.showExplorer</code>, <code>panel.showTerminal</code>, or <code>window.close</code>, or an editing command&#39;s from <code>keymaps/default.toml</code>.</li>
+  <li><strong>Your binding wins</strong> over the default&#39;s for the same keys, and an empty string unbinds them.</li>
+</ul>
+<p>A binding Cargobay cannot read, such as a key it does not know or a command it lacks, is left out with a warning, and a conflict between two bindings is logged too; the rest of your bindings still apply.</p>
+
+<h2 id="checks">Run the checks</h2>
+<p>Every change to Cargobay passes one gate, <code>cargo xtask ci</code>, the same on Linux, macOS, and Windows, and the same that CI runs for every pull request:</p>
+<pre><code class="language-bash">cargo fmt --all
+cargo xtask ci</code></pre>
+<p>It refuses any package from outside the workspace and any dependency between crates that the architecture forbids; checks formatting; runs clippy with warnings as errors and every test; draws the golden scenes and compares them with their saved images; and checks the crates&#39; manifests and READMEs, the features against the roadmap, every <code>unsafe</code> block, the license headers, the CI workflows, the Unicode tables, and the theme&#39;s contrast. It ends with a table of its steps and one line with its verdict.</p>
+<p>On Linux, run it as CI does, so that the window&#39;s tests run too, on an X server with no screen:</p>
+<pre><code class="language-bash">CARGOBAY_IT_X11=1 xvfb-run -a cargo xtask ci</code></pre>
+<p>A test that cannot run where it is, because what it needs is missing, prints <code>SKIPPED:</code> and its reason, and the verdict counts it: a skipped test did not pass. Two more commands are not part of the gate:</p>
+<ul>
+  <li><code>cargo xtask fuzz-smoke</code> feeds each parser mutated input for 60 seconds, or <code>--secs N</code>, and fails on a panic, a hang, or too much memory.</li>
+  <li><code>cargo xtask bench</code> runs the benchmarks in a release build and compares each with its baseline, where that was recorded on a machine like yours.</li>
+</ul>
+
+<h2 id="this-site">Build this site</h2>
+<p>This site is built by Cargobay&#39;s own tool, from the repository at the commit it names:</p>
+<pre><code class="language-bash">cargo xtask site</code></pre>
+<p>It checks the features against the roadmap, draws every diagram in <code>diagrams/</code>, runs the gate and two of the libraries&#39; examples, and writes the pages into <code>target/site</code>, or the directory <code>--out</code> names. It runs only <code>cargo</code> and makes no network request. The pages link to one another by folder, so open them through a local web server rather than as files. The Pages workflow builds the site the same way after CI passes on the main branch, and publishes it here.</p>
+
+<h2 id="read-more">Where to read more</h2>
+<ul>
+  <li><a href="{{repository_url}}/blob/{{commit}}/CONTRIBUTING.md">CONTRIBUTING.md</a>: how to set up, the checks, and how to send a change.</li>
+  <li><a href="{{repository_url}}/blob/{{commit}}/docs/00-overview.md">The overview</a>: Cargobay&#39;s goals, its budgets, and the rules it keeps.</li>
+  <li><a href="{{repository_url}}/blob/{{commit}}/docs/subsystems/editor.md">The editor&#39;s design</a>, with its commands and keymaps.</li>
+  <li><a href="{{repository_url}}/blob/{{commit}}/docs/decisions.md">The decisions</a>, each with why it was made.</li>
+  <li><a href="../architecture/">The architecture</a>: every diagram of the system, its crates, and its types.</li>
+</ul>
+        </div>
+      </article>
+
+      <aside class="sidebar" aria-label="About this guide">
+        <section class="side-panel panel cb-guide__contents" aria-labelledby="contents-title">
+          <h2 class="side-panel__title" id="contents-title">On this page</h2>
+          <ul class="list-rows">
+            <li><a href="#what-cargobay-is">What Cargobay is</a></li>
+            <li><a href="#what-works">What works today</a></li>
+            <li><a href="#what-you-need">What you need</a></li>
+            <li><a href="#build">Get the source and build it</a></li>
+            <li><a href="#run">Run Cargobay</a></li>
+            <li><a href="#the-shell">The shell and its shortcuts</a></li>
+            <li><a href="#settings">Settings</a></li>
+            <li><a href="#keymaps">Keymaps</a></li>
+            <li><a href="#checks">Run the checks</a></li>
+            <li><a href="#this-site">Build this site</a></li>
+            <li><a href="#read-more">Where to read more</a></li>
+          </ul>
+        </section>
+        <section class="side-panel panel" aria-labelledby="guide-build-title">
+          <h2 class="side-panel__title" id="guide-build-title">This guide&#39;s build</h2>
+          <dl class="spec cb-spec">
+            <div><dt>Version</dt><dd>{{version}}</dd></div>
+            <div><dt>Commit</dt><dd><a class="cb-mono" href="{{commit_url}}">{{commit_short}}</a></dd></div>
+            <div><dt>Date</dt><dd>{{commit_date}}</dd></div>
+            <div><dt>Rust</dt><dd>{{toolchain}}</dd></div>
+            <div><dt>Roadmap</dt><dd>{{tasks_done}} of {{tasks_total}} tasks</dd></div>
+          </dl>
+          <div class="btn-row">
+            <a class="btn btn--amber btn--sm" href="../demos-and-plans/"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></svg><span>The demos</span></a>
+            <a class="btn btn--ghost btn--sm" href="{{repository_url}}" target="_blank" rel="noopener"><span>Repository</span></a>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>

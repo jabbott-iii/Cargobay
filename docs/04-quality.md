@@ -459,7 +459,7 @@ The design is ADR-0027's; the engine's rustdoc
 | `cargo xtask workflows` | A workflow in `.github/workflows/` has no row in the check's table, uses an action its row does not allow, pins one by anything but a full commit SHA with a `# v…` comment, gives its token more than its row allows, uses `pull_request_target`, or checks out without `persist-credentials: false` (ADR-0022); or it is written in a form the check cannot read line by line (below); or there is no workflow to check, a workflow is over 1 MiB or not UTF-8, an entry there named like a workflow is not a regular file, or a symbolic link is in or on the way to `.github/workflows/` |
 | `cargo xtask crates` | A member of the root workspace does not inherit `edition`, `version` and `license` from the workspace (each only `workspace = true`; `cargobay-font` and `cargobay-text` set their own licenses), or `xtask`, `cargobay-testkit` or `cargobay-bench` lacks `publish = false`; another member sets `publish`, lacks a `description` or `readme = "README.md"`, or does not inherit `repository`, `homepage`, `keywords` and `categories`; a published member depends on a member crates.io never gets (but by path, as a dev-dependency), or on one it gets by a requirement other than `^` and its own version; a copy that a crate compiles in (`crates/font/fonts/`, `crates/ui/themes/`, `crates/editor/keymaps/`) is missing or not byte for byte its original; a member has a `[lints]` table that is missing or not only `workspace = true`, or has a target (`[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]`, `[[example]]`) with an `edition` of its own; the root `Cargo.toml` does not set `edition = "2024"` in `[workspace.package]`; a member's `README.md` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB or not UTF-8, does not start with the line `# <package name>`, lacks one of the lines `## Status`, `## Usage`, `## Documentation`, `## Rules`, `## Checks` and `## License` outside code blocks, HTML blocks and comments, has one twice or out of that order, has `## Features` twice or anywhere but between `## Usage` and `## Documentation`, or names a task ID that `docs/roadmap.md` has no task for; a member's `LICENSE` or `NOTICE` is missing, a symbolic link or reached through one, not a regular file, over 1 MiB, not UTF-8 or not byte for byte the root's, or the root's is missing or cannot be read; a manifest that cargo loaded cannot be read or parsed here, or is not under the root; or `docs/roadmap.md` cannot be read or has no task, or `cargo metadata` fails (then it cannot run) (ADR-0023, ADR-0028, ADR-0076) |
 | `cargo xtask features` | `docs/features.jsonc` is not one object whose only member is the array `features`, of entries each with a `name`, `area` and `summary` that are not blank and are one line of plain text (no control character, line or paragraph separator or bidirectional control), `tasks` (at least one task ID) and, if any were ticked, `ticked`, each given once, and nothing else; two features share a name; a feature names a task twice, or one `docs/roadmap.md` lacks; a feature's `ticked` names a task its `tasks` does not, or is not the tasks of its `tasks` that the roadmap ticks; a ticked task belongs to no feature; a line of the roadmap looks like a task's but is not one, or has a CR inside it, not ending it, and a part that looks like a task's, or two tasks share an ID; or either file cannot be read (ADR-0030, "`features`" below) |
-| `cargo xtask site [--out DIR]` | The output directory is not new, empty or marked by an earlier run, or is marked but holds a directory where `site` writes a file; the `CARGOBAY_SITE_*` variables are not all three or none, or one is not valid; `features`, a step of the gate or an example fails, or an example's output is not UTF-8; the test step printed no `test result:` line, one whose counts cannot be read, or more `SKIPPED:` lines than tests libtest passed; or a file of `site/` cannot be read, or holds a placeholder `site` does not know. Then it writes nothing. Otherwise it builds the demo page ("Demo page", under "CI" below). Not a step of `ci` |
+| `cargo xtask site [--out DIR]` | The output directory is not new, empty or marked by an earlier run, or is marked but holds a directory where `site` writes a file, or a file or a link where it makes a folder; the `CARGOBAY_SITE_*` variables are not all three or none, or one is not valid; `features`, a step of the gate or an example fails, or an example's output is not UTF-8; the test step printed no `test result:` line, one whose counts cannot be read, or more `SKIPPED:` lines than tests libtest passed; a file of `site/` or one of the five files of `diagrams/` the Architecture pages show cannot be read, or a page holds a placeholder `site` does not know; or a diagram in those five files uses Mermaid the renderer does not read (ADR-0080). Then it writes nothing. Otherwise it builds the demo site ("Demo page", under "CI" below). Not a step of `ci` |
 
 `xtask` never uploads, publishes or signs with real credentials. `deps`
 never opens a file named like a secret (below); `unsafe-audit` reads every
@@ -478,7 +478,8 @@ messages", below). `features` reads `docs/features.jsonc` and
 task titles, the name of a member it does not know and the character a
 JSON parse error names, each escaped on one line. `theme` reads each
 `themes/*.toml`, and quotes only color names, keys, the theme's `name` and
-the character a TOML parse error names, each escaped on one line. `site` reads `site/`, `rust-toolchain.toml`, `.git` only
+the character a TOML parse error names, each escaped on one line. `site` reads `site/`, `rust-toolchain.toml`, `docs/roadmap.md`, the five
+files of `diagrams/` its Architecture pages show, `.git` only
 as far as HEAD's hash when the `CARGOBAY_SITE_*` variables are not set,
 and its examples' output ("Demo page"). It reads other files only
 as far as a check needs: the first 1 KiB, to compare with compiled-code
@@ -493,8 +494,8 @@ to `fuzz/crashes/` ("Fuzz smoke"), and `bench`'s child writes
 `bench/baseline.json`, only with `--save` ("Benchmarks"). Besides those,
 every `golden` run with a drawing crate, `ci`'s and `site`'s included, empties `target/golden/`
 and writes the scenes' files and a failing scene's images there, and
-`site` writes the demo page into `target/site`, or its `--out` directory,
-and removes there only what an earlier run wrote. It opens no sockets, and its cargo children run with
+`site` writes the demo site into `target/site`, or its `--out` directory,
+and removes there only the files an earlier run wrote. It opens no sockets, and its cargo children run with
 `CARGO_NET_OFFLINE=true`. The tests that `ci` runs inherit the environment,
 so with a `CARGOBAY_IT_*` variable set, a real-tool test may still reach the
 network through its tool.
@@ -1722,17 +1723,19 @@ network through its tool.
   value read from the checkout goes to `$GITHUB_OUTPUT`: the crates job
   takes the version from the tag. `cargo publish` is the one cargo command in CI
   that uses the network; every other runs offline.
-- **Demo page** (`.github/workflows/pages.yml`, ADR-0030, M0.14):
+- **Demo page** (`.github/workflows/pages.yml`, ADR-0030, M0.14), a site
+  of nine pages since ADR-0080 (a home page and four sections, in the
+  shape of Nadir's site):
   publishes <https://jabbott.dev/Cargobay/> through GitHub Pages, whose
   source must be "GitHub Actions" in the repository's settings. Until the
   user switches it, Pages' Jekyll build serves the root `README.md` there
-  (`build_type` `legacy`, from `main`, `/`). Nadir's demo page
-  (<https://jabbott.dev/Nadir/>, its ADR-0029) is the model.
+  (`build_type` `legacy`, from `main`, `/`). Nadir's demo site
+  (<https://jabbott.dev/Nadir/>, its ADR-0029 and ADR-0088) is the model.
   1. **When.** It runs after CI succeeds on a push to
      `jabbott-iii/Cargobay`'s `main` (`workflow_run`), or by hand from
      `main`. A first job, `gate`, which waits for nothing, stops there if
      `main` has moved past the commit: that commit's own run publishes, so
-     the page never goes back to an older commit. A run by hand also stops
+     the site never goes back to an older commit. A run by hand also stops
      there unless CI has a successful run of a push of that commit to
      `main` (`actions: read`). A run from a fork or a pull request never
      gets past it. Only then does a run join the queues below, so a run
@@ -1748,7 +1751,7 @@ network through its tool.
        an artifact of its own, `github-pages-<attempt>`, since an artifact
        belongs to the whole run and `actions/deploy-pages` refuses two of
        one name (Nadir's ADR-0029).
-     - When the newest commit fails CI, the page waits for the next one
+     - When the newest commit fails CI, the site waits for the next one
        that passes.
   2. **The build**, on `ubuntu-latest` with `contents: read` and
      `CARGO_NET_OFFLINE: "true"`, checks out the commit CI passed, with
@@ -1774,41 +1777,56 @@ network through its tool.
      write`, publishes the artifact with `actions/deploy-pages`. It checks
      nothing out and runs none of the repository's code.
 
-  **`cargo xtask site [--out DIR]`** builds the page into `target/site`,
+  **`cargo xtask site [--out DIR]`** builds the site into `target/site`,
   or `DIR`, made absolute as `--root` is. `DIR` must be new, empty, or
   made by an earlier run, which leaves the mark `.cargobay-site`, and a
-  run removes only what an earlier one wrote (Nadir's `MARK` and
+  run removes only the files an earlier one wrote (Nadir's `MARK` and
   `WRITTEN`), so `--out` can never empty a directory of anything else.
-  `site` writes only files there, so a directory (not a link) at one of
-  those names is not its own: `site` fails, naming it, before anything
-  runs, and removes nothing. A link there is removed as a link, never
+  It writes each page as `<folder>/index.html`, such as
+  `features/index.html`, and beside the home page `sitemap.xml`,
+  `llms.txt`, `cargobay.css`, `cargobay.js`, `diagrams.css` and
+  `favicon.svg`. A directory (not a link) at the name of a file it
+  writes, or a file or a link at the name of a folder it makes, is not
+  its own: `site` fails, naming it, before anything runs, and removes
+  nothing. It checks the folders before the files, so it never looks at
+  a file through a link, and makes a folder only where nothing or a
+  folder stands. A link at a file's name is removed as a link, never
   followed. It runs no program but `cargo` and makes no network calls;
-  the page loads jabbott.dev's files when it is viewed. In order:
+  the pages load jabbott.dev's files when they are viewed. In order:
   1. It checks `docs/features.jsonc` as `features` does ("`features`"
      above).
-  2. It runs the gate in-process: the steps of `ci`, in its order, with
+  2. It reads the roadmap's milestones, their goals, tasks and `⏳ needs`
+     lines, and its backlog; draws every diagram of the five files of
+     `diagrams/` the Architecture pages show, failing on Mermaid the
+     renderer does not read, with the file and the line; and fills every
+     page and `llms.txt` with placeholder values, so that a template or a
+     diagram that fails stops the build before the gate's minutes are
+     spent.
+  3. It runs the gate in-process: the steps of `ci`, in its order, with
      the same rules and output. It records each step's verdict and time,
      and the tests passed, failed and ignored, summed from libtest's `test
      result:` lines, and the `SKIPPED:` lines, counted as `ci` counts
      them. It keeps no other line of the output.
-  3. It runs each example the page shows, `cargo run --quiet -p <package>
+  4. It runs each example Demos and Plans shows, `cargo run --quiet -p <package>
      --example <name>` (a cargo child as above), and keeps its standard
      output: `cargobay-codec`'s `formats`
      (`crates/codec/examples/formats.rs`) and `cargobay-text`'s `editing`
      (`crates/text/examples/editing.rs`). An example runs on fixed inputs
      written in its source and prints only what follows from them, never
      the time, an absolute path or anything else of the machine or the
-     environment, so its tab says the same wherever the page is built. An exit
+     environment, so its tab says the same wherever the site is built. An exit
      status other than 0, or output that is not UTF-8, fails the build.
-  4. It fills `site/index.html` and `site/llms.txt`, whose placeholders
-     are names in double braces, each defined in the comment at the top of
-     `site/index.html`, and copies `site/cargobay.css` and
-     `site/cargobay.js` beside them. Every value filled into the HTML is
-     escaped for HTML; into `llms.txt`, its control characters are escaped
-     as `xtask`'s messages escape them ("Control characters in output",
-     above).
+  5. It fills each page, its body from `site/pages/` inside
+     `site/layout.html`, and `site/llms.txt`, whose placeholders are names
+     in double braces, each defined in the comment at the top of the file
+     that holds it; writes `sitemap.xml`; and copies `site/cargobay.css`,
+     `site/cargobay.js`, `site/diagrams.css` and `site/favicon.svg` beside
+     the home page. Every value filled into the HTML is escaped for HTML,
+     and the structured data cannot end its script; into `llms.txt`, its
+     control characters are escaped as `xtask`'s messages escape them
+     ("Control characters in output", above).
 
-  If any of these fails, `site` fails and writes nothing, so the page
+  If any of these fails, `site` fails and writes nothing, so the site
   from an earlier run stays as it was.
 
   **The commit's facts.** `xtask` starts only `cargo` (ADR-0017), so the
@@ -1825,38 +1843,72 @@ network through its tool.
   unescaped. With none, a local build, `site` reads HEAD's hash from
   `.git` itself: `.git/HEAD`, then the loose ref it names or the ref's
   line in `packed-refs`, without following a link and without running
-  `git`. The page then shows the hash, no date and no subject. The gate,
+  `git`. The site then shows the hash, and no date or subject: no page
+  gives a `dateModified`, nor the sitemap a `<lastmod>`. The gate,
   the examples, the features and the counts are the working tree's, which
-  may hold changes HEAD does not, so where a published page gives the
+  may hold changes HEAD does not, so where a published site gives the
   subject, a local one says "A local build of the working tree at HEAD; it
   may hold changes HEAD does not.", and `llms.txt` says the same. It names
   who ran the gate and the examples as "a local build of the working
   tree", and marks the features from the ticks "at this build", not at the
   hash. Where HEAD cannot be read that way, as in a linked worktree, whose
-  `.git` is a file, the page names the commit unknown and says "A local
+  `.git` is a file, the site names the commit unknown and says "A local
   build of the working tree; its HEAD could not be read from `.git`.",
   and `site` prints why (ADR-0030). A blank subject, as `git commit
   --allow-empty-message` makes, is shown as "a commit with no subject".
 
-  **The page.** Its main panel has three tabs: the gate (each step, its
-  verdict and time, and the counts, the skips apart from the passes; a
-  line saying where and by whom it ran, from `{{platform}}` and
-  `{{runner}}`, which in a published page name the Pages job's Linux
-  runner; and the caption's own sentence that the page is published only
-  from a commit of `main` that passed CI on Linux, macOS and Windows), and
-  what each example printed. Below them are the features from `docs/features.jsonc`, each marked
-  shipped, in progress or planned by the roadmap's ticks. `site/llms.txt`
-  says the same in plain text for language models, served as it is. The
-  page loads jabbott.dev's own stylesheet
+  **The pages** (ADR-0080; `xtask/src/site/pages.rs` lists them, each
+  with its title, description and body):
+  - **Home** (`/Cargobay/`): what Cargobay is, the build's facts, and a
+    tile for each section below, with what it holds.
+  - **Features** (`features/`): the features from `docs/features.jsonc`
+    by area, each marked shipped, in progress or planned by the roadmap's
+    ticks, with links to its tasks, and filters by words and by status.
+  - **Demos and Plans** (`demos-and-plans/`): a panel of three tabs, the
+    gate (each step, its verdict and time, and the counts, the skips
+    apart from the passes; a line saying where and by whom it ran, from
+    `{{platform}}` and `{{runner}}`, which in a published site name the
+    Pages job's Linux runner; and the caption's own sentence that the
+    site is published only from a commit of `main` that passed CI on
+    Linux, macOS and Windows) and what each example printed; the build's
+    facts; then the roadmap, every milestone with its goal and every task
+    with its state (done, to do, or written and waiting for what its
+    `⏳ needs` lines name), and the backlog with each trigger.
+  - **Instructions** (`instructions/`): a guide to building and running
+    Cargobay on Linux, written by hand in `site/pages/instructions.html`.
+    No check compares it with the code, so a change to `cargo cb`, the
+    shell's shortcuts, settings or keymaps updates it too.
+  - **Architecture** (`architecture/` and `components/`, `classes/`,
+    `sequences/` and `data-flow-and-state/` below it): one page for each
+    of `diagrams/c4-architecture.md`, `component-diagrams.md`,
+    `class-diagrams.md`, `sequence-diagrams.md` and
+    `data-flow-and-state.md`, its prose turned into HTML by
+    `xtask/src/site/markdown.rs` and each diagram drawn as inline SVG by
+    `xtask/src/site/diagram.rs`, ported from Nadir's. Each SVG has a
+    title and a description of what it draws, and `site/diagrams.css`
+    styles them. `cargo test -p xtask` draws every diagram of those
+    files, so the gate fails on one the renderer cannot draw.
+
+  Each page has its own title (60 characters at most) and description
+  (160 at most), which a test checks, its canonical address, Open Graph
+  and Twitter cards, breadcrumbs below the home page, and one JSON-LD
+  graph of the site, its author, Cargobay's source and the page.
+  `sitemap.xml` lists the nine pages, each with the commit's date when
+  the workflow gives one. `site/llms.txt` says what the pages say in
+  plain text for language models, served as it is. Every page loads
+  jabbott.dev's own stylesheet
   (`https://jabbott.dev/assets/css/style.css`) and script
   (`https://jabbott.dev/assets/js/site.js`) and Google Fonts as that site
-  does, and its header and footer repeat that site's, so a change to that
-  site's markup may need `site/index.html` to follow. `site/cargobay.css`
-  adds the page's own components with that site's tokens, and
-  `site/cargobay.js` its own behaviour, such as the tabs. jabbott.dev's
-  Deployments menu finds the page from GitHub by itself.
+  does, which give it jabbott.dev's backdrop, tiles and theme button, so a
+  change to that site's markup may need `site/layout.html` to follow. Its
+  header and footer are Cargobay's own, in Nadir's shape.
+  `site/cargobay.css` adds the site's own components with that site's
+  tokens, in its dark and light themes, and `site/cargobay.js` its own
+  behavior: the tabs, the features' filters, and opening the milestone a
+  link names. jabbott.dev's Deployments menu finds the site from GitHub by
+  itself.
 
-  **What it publishes.** Everything on the page is public. The gate's tab
+  **What it publishes.** Everything on the site is public. The gate's tab
   holds no line that cargo or a test printed, so a path, a user name or a
   value printed during the gate is never published, and the examples
   print only what their fixed inputs give. The subject is the one text

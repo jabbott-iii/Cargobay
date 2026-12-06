@@ -56,9 +56,13 @@ processes. They are never linked, bundled or reimplemented.
 | A `cargo install`-ed tool that CI depends on | GitHub Actions used by CI, pinned by commit SHA (`docs/04-quality.md`; checked by `cargo xtask workflows`, ADR-0022) |
 | Bundling an outside program's binary in Cargobay's download (ADR-0002) | Code the owner wrote in another repository (such as Nadir), ported in with a note in the change |
 
-The demo page (ADR-0030) loads jabbott.dev's stylesheet and script and
-Google Fonts in its visitors' browsers. None of them is in the repository,
-the binary or `xtask`, so they are not dependencies.
+The demo site (ADR-0030, ADR-0080) loads jabbott.dev's stylesheet and
+script and Google Fonts in its visitors' browsers, and names the author's
+GitHub portrait as its pages' picture for link previews. None of them is in
+the repository, the binary or `xtask`, so they are not dependencies. The
+Mermaid renderer and Markdown reader that draw its Architecture pages
+(`xtask/src/site/diagram.rs`, `markdown.rs`) are Nadir's, the owner's
+code, ported in with a note in each file.
 
 Reading a public specification (LSP, DAP, CommonMark, TrueType, ZIP,
 DEFLATE, PNG, QOI, TOML, JSON, VT/ECMA-48, the APK and AAB formats) and

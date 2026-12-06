@@ -34,5 +34,14 @@ When the code and a diagram disagree, the code is right. A change to what
 a diagram draws, such as a crate's dependencies, a type drawn here or a
 flow, updates the diagram in the same change, and a task that builds
 something drawn as planned makes it solid (`AGENTS.md` → "Definition of
-done"). No check reads these files: after changing a block, see that it
-still draws, in GitHub's preview or another Mermaid renderer.
+done"). After changing a block, see that it still draws in GitHub's
+preview.
+
+The demo site draws the five files above as its Architecture pages, at
+<https://jabbott.dev/Cargobay/architecture/> (ADR-0080), with a Mermaid
+renderer of its own in `xtask/src/site/diagram.rs`, ported from Nadir's.
+That renderer reads only the Mermaid these files use, and `cargo test -p
+xtask`, a step of the gate, draws every block: a block it cannot read
+fails the gate, naming the file and the line. Draw it with what the
+renderer reads, or teach the renderer the new syntax in the same change.
+This README is not drawn.

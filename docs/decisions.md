@@ -1256,7 +1256,7 @@ to its new name.
 
 ## ADR-0030 — The demo page at jabbott.dev/Tidepool/ shows the commit's gate and two library examples; a features file covers the roadmap; `pages.yml` publishes it after CI passes on `main`
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0080 makes the page a site of a home page and four sections, with a header and footer of its own, replaces `site/index.html` with `site/layout.html` and a body for each page in `site/pages/`, and replaces its two hand-drawn diagrams with every diagram of `diagrams/`, drawn by `xtask`; the gate, the examples, the commit's facts, the features file and `pages.yml` stay as this record has them
 - **Date:** 2026-11-08
 - **Context:**
   - On 2026-11-08 the user asked for a deployed demo page in the style of
@@ -6752,3 +6752,172 @@ to its new name.
   keeps the buttons disabled; a dialog that acts is shown when the
   window gains focus, as a prompt from an agent might be (M9); or `ui`
   gains a clock of its own.
+
+## ADR-0080 — The demo page becomes a site like Nadir's: a home page of tiles for four sections, Features, Demos and Plans, Instructions, and Architecture, whose five pages of diagrams `xtask` draws from `diagrams/` as SVG with a renderer ported from Nadir; every page has its own search metadata, and a sitemap lists them
+
+- **Status:** Accepted: the user asked on 2026-12-06 for the deployed
+  page to match the layout and style of <https://jabbott.dev/Nadir/>.
+  Asked three questions that day, the user chose a full site like
+  Nadir's (a home page with the build's facts and a tile for each
+  section, a page for each section with breadcrumbs, Cargobay's own
+  header and footer, and each page's own head and sitemap entry) over
+  restyling the one page; porting Nadir's Mermaid renderer and teaching
+  it what Cargobay's diagrams use, so every diagram of `diagrams/` shows,
+  over a few diagrams or links to GitHub; and a guide to building and
+  running Cargobay for the Instructions page. The pages' addresses,
+  titles, and descriptions below are this record's choices, for the
+  user's review with the change.
+- **Date:** 2026-12-06
+- **Context:**
+  - The site at <https://jabbott.dev/Cargobay/> was one page, built from
+    `site/index.html` (ADR-0030, the demo page): the gate's run and two
+    library examples, the build's facts, the milestones as bars, two C4
+    views drawn by hand in SVG, and the features in a grid. It repeated
+    jabbott.dev's header and footer.
+  - Nadir's site, <https://jabbott.dev/Nadir/>, became a site of seven
+    pages in Nadir's ADR-0088 (2026-12-01): a header and footer of its
+    own, a home page of a welcome and four tiles, a page for each
+    section, the Architecture pages drawn from Nadir's `diagrams/` by a
+    Mermaid renderer in its `xtask`, per-page search metadata, structured
+    data, a sitemap, and an `llms.txt`. It is the owner's code, which
+    Cargobay ports with a note in each file, as ADR-0030 ported Nadir's
+    first page.
+  - Cargobay's `diagrams/` holds 142 Mermaid diagrams in five files: 45
+    flowcharts (the C4 views, components and data flow), 25 sequence
+    diagrams, 60 class diagrams, and 12 state diagrams
+    (`stateDiagram-v2`). Nadir's renderer read flowcharts, sequence and
+    class diagrams, and only the syntax Nadir's 54 diagrams use; drawn
+    with it as ported, 52 of Cargobay's 142 failed, on state diagrams,
+    subgraphs inside subgraphs, and other syntax Nadir's do not use.
+    GitHub draws them all; a web page needs Mermaid's script, which is
+    third party (`.claude/rules/dependencies.md`), or SVG made
+    beforehand.
+  - What Cargobay shows of itself is still the gate and two libraries:
+    `cargo cb` opens the empty shell in a window on Linux (M3.4), which
+    the build cannot record, as ADR-0030 found.
+  - ADR-0017 (`xtask` starts only `cargo`) and ADR-0030's rules for
+    `cargo xtask site` hold: no network, no program but `cargo`, every
+    value filled in escaped, and an output directory it made or that is
+    new or empty.
+- **Decision** (the user chose the site, the renderer, and the guide on
+  2026-12-06):
+  - **Nine pages**, each `site/pages/<page>.html` inside
+    `site/layout.html`, written by `cargo xtask site` as
+    `<folder>/index.html` (`xtask/src/site/pages.rs` lists them):
+    - `/Cargobay/`: a welcome, the build's facts, and a tile for each of
+      the four sections, with its count.
+    - `/Cargobay/features/`: every feature of `docs/features.jsonc`,
+      grouped by area with a sentence on each area, each a card with its
+      status and its tasks, which link to the roadmap; a filter by words
+      and by status.
+    - `/Cargobay/demos-and-plans/`: the gate's run and the two examples'
+      output, and the build's facts, as ADR-0030 has them; then the
+      roadmap, each milestone with its goal and every task, done, to do,
+      or written and waiting for a check (its `⏳ needs` lines); and the
+      backlog, each item with its trigger.
+    - `/Cargobay/instructions/`: a guide to building Cargobay from source
+      and running it on Linux: what it needs, `cargo cb` and its one
+      option, the shell's shortcuts and command palette, settings and
+      keymaps, the checks, and this site. It is written by hand in
+      `site/pages/instructions.html`, from the code at this commit.
+    - `/Cargobay/architecture/` and its four pages below it,
+      `components/`, `classes/`, `sequences/`, and
+      `data-flow-and-state/`: one page for each file of `diagrams/`, its
+      prose as HTML and each diagram as inline SVG, with tabs between
+      the five.
+  - **The header and footer are Cargobay's own**, in Nadir's shape: the
+    Cargobay mark (`site/favicon.svg` is the same mark), a tile for each
+    section and GitHub, jabbott.dev's theme button, and links to the
+    pages, the diagrams, the source, jabbott.dev, and Nadir. The
+    backdrop, the stylesheet, and the script are still jabbott.dev's, as
+    ADR-0030 chose; `site/cargobay.css` styles both of that site's
+    themes.
+  - **`xtask` draws the diagrams** (`xtask/src/site/diagram.rs` and
+    `diagram/`), ported from Nadir's, from the Mermaid it reads in the
+    five files of `diagrams/`, with no dependency and no script:
+    - It reads only the syntax the diagrams use, and fails on anything
+      else, naming the file and the line, so a construct it cannot draw
+      fails the build instead of vanishing from the page. The port adds
+      state diagrams and the syntax Cargobay's other diagrams use that
+      Nadir's do not.
+    - Each SVG carries a title and a description of what is drawn, in
+      words, for screen readers and crawlers. `site/diagrams.css` styles
+      them, on the Architecture pages only.
+    - `xtask/src/site/markdown.rs` turns the files' prose into HTML: the
+      Markdown those files use, and no more.
+    - A test of `cargo test -p xtask` draws every diagram in the
+      repository, so the gate fails on one the renderer cannot draw.
+  - **Search metadata on every page**: a title of 60 characters at most
+    and a description of 160 at most, each its own (a test checks); the
+    canonical address; Open Graph and Twitter cards with the author's
+    portrait, as jabbott.dev's pages have, since Cargobay records no
+    screens; breadcrumbs; and one JSON-LD graph of the site, its author,
+    Cargobay's source, and the page: a `CollectionPage` of the four
+    sections and of the features, a `WebPage` for the demos and plans,
+    and a `TechArticle` for the guide and for each Architecture page,
+    with its sections. `sitemap.xml` lists the nine pages, each with the
+    commit's date when the workflow gives it, and `llms.txt` describes
+    each page.
+  - **What `cargo xtask site` writes**: the nine pages, `sitemap.xml`,
+    `llms.txt`, `cargobay.css`, `cargobay.js`, `diagrams.css`, and
+    `favicon.svg`, and the folders that hold the pages. It reads the
+    diagrams and fills every page before the gate runs, so a diagram or a
+    template that fails stops the build before the gate's minutes are
+    spent. It removes only the files an earlier run wrote, makes a folder
+    only where nothing or a folder stands, and never follows a link: a
+    link or a file where it makes a folder, or a folder where it writes a
+    file, fails the build before anything runs, naming it.
+- **Consequences:**
+  - Good:
+    - Every diagram in `diagrams/` is on the site, drawn from the same
+      file GitHub draws, at the site's commit, so the site can no longer
+      disagree with the diagrams, as the two hand-drawn views could.
+    - Search engines get nine pages, each about one thing, with its own
+      title, description, and structured data, instead of one page about
+      everything; each feature, milestone, task, and diagram has an
+      address of its own.
+    - Each feature links to its tasks on the roadmap, and the roadmap
+      shows every task and its state, which the old page only counted.
+    - A reader can find how to build and run Cargobay without reading the
+      repository's documents.
+  - Bad:
+    - The renderer is code to keep: about 6,800 lines in `xtask` with
+      the Markdown reader, and 2,300 more of tests. Its layout is its
+      own, not GitHub's, and a diagram with many crossing edges, such as
+      the saved file's data flow or the toasts' states, still has lines
+      crossing labels; the widest diagrams scroll sideways.
+    - A new Mermaid construct in `diagrams/` fails `cargo test -p xtask`,
+      and so the gate, until the renderer learns it.
+    - The guide is written by hand, and no check compares it with the
+      code: a change to `cargo cb`, the shortcuts, the settings, or the
+      keymaps must update `site/pages/instructions.html` too.
+    - The old page's anchors, such as
+      `https://jabbott.dev/Cargobay/#features-title`, no longer lead to
+      their sections, which moved to pages of their own; GitHub Pages has
+      no redirects.
+    - The areas' sentences on the Features page are written in
+      `xtask/src/site/page.rs`; an area added to `docs/features.jsonc`
+      shows with none until one is written there.
+  - Follow-up:
+    - jabbott.dev, the user's: list
+      `https://jabbott.dev/Cargobay/sitemap.xml` and the new pages in its
+      `_data/deployments.yml`, as for Nadir's, so its `robots.txt` and
+      sitemap point crawlers at them.
+- **Alternatives considered:**
+  - Restyle the one page in Nadir's look: less code, but one title and
+    description for every subject, and only the two hand-drawn diagrams.
+  - Mermaid's script from a CDN on the Architecture pages: quick, but a
+    third-party dependency, which `docs/02-dependency-policy.md` would
+    need as an exception, and a crawler that runs no script would find
+    only the diagrams' source.
+  - A few diagrams drawn by hand, with links to GitHub for the rest: no
+    new code, but not every diagram on the site, and each drawing kept in
+    step with its file by hand.
+  - Mermaid's command-line renderer in CI: a Node.js package and a
+    headless browser, third party at build time.
+- **Revisit when:** a diagram in `diagrams/` needs Mermaid syntax that
+  the renderer does not read and the change cannot be drawn with what it
+  does; a reader reports that the Architecture pages' diagrams are hard
+  to read; Cargobay can record its window, which the home page and Demos
+  and Plans could then show; or jabbott.dev changes the markup or classes
+  of its header, tiles, or stylesheet that these pages use.

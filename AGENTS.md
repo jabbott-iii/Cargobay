@@ -281,7 +281,7 @@ or file is there.
 | `.github/` (workflows, Dependabot, templates) | `docs/04-quality.md` ("CI"), ADR-0022 |
 | A crate's `README.md` | ADR-0023, ADR-0028 |
 | `diagrams/` | `diagrams/README.md`, ADR-0029 |
-| The demo page: `site/`, `docs/features.jsonc`, `.github/workflows/pages.yml` | `docs/04-quality.md` ("Demo page"), ADR-0030 |
+| The demo site: `site/`, `xtask/src/site/`, `docs/features.jsonc`, `.github/workflows/pages.yml` | `docs/04-quality.md` ("Demo page"), ADR-0030, ADR-0080 |
 | `CONTRIBUTING.md`, `SECURITY.md` | This file; they summarize it for people |
 | Packaging or releasing Cargobay itself: `.github/workflows/release.yml`, the root `Makefile` | `docs/05-release.md`, ADR-0076 |
 | `docs/roadmap.md` | Its "How to use this file", ADR-0024 |
@@ -438,7 +438,7 @@ below hold them too.
 | `crates/tui` | `cargobay-tui` | Terminal frontend | deny |
 | `crates/app` | `cargobay` | The binary: main loop, wiring, startup, crash handling | deny |
 | `crates/testkit` | `cargobay-testkit` | Fake LSP server, fake tools, transcripts (dev-only) | deny |
-| `xtask` | `xtask` | CI checks, golden frames, Unicode tables, fuzz smoke, the demo page's build, running the benchmarks, theme contrast; later packaging | deny |
+| `xtask` | `xtask` | CI checks, golden frames, Unicode tables, fuzz smoke, the demo site's build and its Mermaid renderer, running the benchmarks, theme contrast; later packaging | deny |
 | `bench` | `cargobay-bench` | Own benchmark harness and suites | deny |
 | `agents/` | (separate workspace, from M9.2) | Reference language agents: mock, local, Claude | deny |
 
@@ -454,7 +454,7 @@ These exist now:
 | `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the pinned Unicode data, or with `--check` verifies them (ADR-0018) |
 | `cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]` | Runs each fuzz target (or `T`) with mutated inputs for `N` seconds, 60 by default; fails on a panic, a hang, over-allocation or a process that died, and prints the replay command for a death (ADR-0027, `docs/04-quality.md` → "Fuzz smoke") |
 | `cargo xtask bench [FILTER] [--save --machine NAME]` | Builds `cargobay-bench` in the release profile and runs the suites whose names contain `FILTER`, reporting each median and p95 against `bench/baseline.json` where that was recorded on a machine like this one; a median more than 10% slower is marked, and never fails the run. `--save` writes the measured suites into the baseline, naming the machine. Not a step of `ci` (ADR-0035) |
-| `cargo xtask site [--out DIR]` | Builds the demo page into `target/site`, or a new, empty or earlier `DIR`: runs the gate and the `cargobay-codec` and `cargobay-text` examples, and fills `site/`, starting only `cargo` and with no network. `pages.yml` publishes it at https://jabbott.dev/Cargobay/ after CI passes on `main` (ADR-0030) |
+| `cargo xtask site [--out DIR]` | Builds the demo site into `target/site`, or a new, empty or earlier `DIR`: nine pages in Nadir's shape (a home page, Features, Demos and Plans, Instructions, and five Architecture pages that draw every diagram of `diagrams/` as SVG), with a sitemap and `llms.txt`. It runs the gate and the `cargobay-codec` and `cargobay-text` examples, and fills `site/layout.html` with each body in `site/pages/`, starting only `cargo` and with no network. `pages.yml` publishes it at https://jabbott.dev/Cargobay/ after CI passes on `main` (ADR-0030, ADR-0080) |
 | `cargo xtask --help` | Lists the commands |
 | `sh scripts/check-deps.sh` | The narrower dependency check the Claude Code hook falls back to when `xtask` cannot be built |
 | `cargo cb` | Builds and runs the `cargobay` binary, which opens a window on Linux and shows the shell until it is closed (M2.6, M3.4); `cargo cb -- --print-startup-time` also prints the time from the start of `main` to its first frame (ADR-0045) |

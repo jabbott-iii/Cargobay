@@ -12,31 +12,37 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `cargo xtask site [--out DIR]`: builds the demo page that `pages.yml`
-//! publishes at <https://jabbott.dev/Cargobay/> (ADR-0030), into
+//! `cargo xtask site [--out DIR]`: builds the demo site that `pages.yml`
+//! publishes at <https://jabbott.dev/Cargobay/> (ADR-0030, ADR-0080), into
 //! `target/site` or `DIR`.
 //!
 //! 1. Checks `docs/features.jsonc` as `cargo xtask features` does.
-//! 2. Runs the gate in-process, the steps of `cargo xtask ci` with its
+//! 2. Reads the roadmap's milestones, tasks and backlog ([`plans`]), and
+//!    draws the Mermaid diagrams of the files in `diagrams/` that the
+//!    Architecture pages show ([`draw_diagrams`]).
+//! 3. Runs the gate in-process, the steps of `cargo xtask ci` with its
 //!    runner ([`check::run_gate`]), printing what `ci` prints. It keeps
 //!    each step's verdict and time, what libtest's `test result:` lines
 //!    count and the `SKIPPED:` lines, and of what it printed only the
 //!    summary, from its `== summary` line on: never a line that cargo or a
 //!    test printed.
-//! 3. Runs each of [`EXAMPLES`] with `cargo run --quiet` and keeps its
+//! 4. Runs each of [`EXAMPLES`] with `cargo run --quiet` and keeps its
 //!    standard output, which must be UTF-8.
-//! 4. Fills `site/index.html` and `site/llms.txt` ([`page`]), and copies
-//!    `site/cargobay.css` and `site/cargobay.js` beside them.
+//! 5. Fills each page of [`pages::PAGES`], its body from `site/pages/` in
+//!    `site/layout.html`, into its folder's `index.html`; writes
+//!    `sitemap.xml`; fills `site/llms.txt` ([`page`]); and copies the
+//!    site's stylesheets, script and icon beside them.
 //!
 //! It fails, writing nothing, when the output directory is not new, empty
 //! or one an earlier run made, which it marks with [`MARK`], or holds a
-//! directory where it writes a file; when the
-//! `CARGOBAY_SITE_*` variables are not all three or none, or one is not
-//! valid ([`given`]); when the features, a step of the gate or an example
-//! fail; or when a file of `site/` cannot be read or holds a placeholder
-//! the page has no value for. It checks the directory, the variables, the
-//! features and the templates before the gate runs. A run removes only
-//! what an earlier one wrote ([`WRITTEN`]).
+//! directory where it writes a file or anything but a directory where it
+//! makes one; when the `CARGOBAY_SITE_*` variables are not all three or
+//! none, or one is not valid ([`given`]); when the features, a diagram, a
+//! step of the gate or an example fail; or when a file of `site/` cannot
+//! be read or holds a placeholder the page has no value for. It checks the
+//! directory, the variables, the features, the diagrams and the templates
+//! before the gate runs. A run removes only the files an earlier one wrote
+//! ([`written_files`]).
 //!
 //! The commit's facts come from the workflow, which reads them with `git`
 //! ([`given`]). Without them, a local build, `site` reads HEAD's hash from
@@ -44,16 +50,20 @@
 //! network calls, and reads and writes only the workspace and the output
 //! directory.
 //!
-//! Ported from nadir xtask `site.rs` (Nadir's ADR-0029), without its
-//! captures, encoding, download and packaging. Adapted for Cargobay: the
-//! gate and the examples in their place; the commit's facts from the
-//! `CARGOBAY_SITE_*` variables or `.git`, never from `git`; every file read
-//! as `crates` reads one ([`crates::read_file`]), so no symbolic link is
-//! followed; the output directory checked before anything runs, and
-//! written only once everything else has passed; and the mark read without
-//! following a link.
+//! Ported from nadir xtask `site.rs` (Nadir's ADR-0029 and ADR-0088),
+//! without its captures, encoding, download and packaging. Adapted for
+//! Cargobay: the gate and the examples in their place; the commit's facts
+//! from the `CARGOBAY_SITE_*` variables or `.git`, never from `git`; every
+//! file read as `crates` reads one ([`crates::read_file`]), so no symbolic
+//! link is followed; the output directory checked before anything runs,
+//! and written only once everything else has passed; the mark read
+//! without following a link; and the pages' folders made only where
+//! nothing but a directory stands, so no write goes through a link.
 
+mod diagram;
+mod markdown;
 mod page;
+mod pages;
 
 use std::borrow::Cow;
 use std::env;
@@ -74,26 +84,45 @@ use crate::features::{self, FEATURES, ROADMAP};
 use crate::metadata::{self, Resolve};
 use crate::{cargo, crates, walk};
 
-use self::page::{Build, GateRun, Milestone, Page, Source};
+use self::page::{
+    BacklogItem, Build, Diagrams, GateRun, Guide, Milestone, RoadmapTask, Site, Source,
+};
 
-/// Where the page goes, relative to the workspace root, without `--out`.
+/// Where the site goes, relative to the workspace root, without `--out`.
 const OUTPUT: &str = "target/site";
 
 /// The file that marks a directory as one `site` made, which a later run
 /// may empty. Pages leaves out files whose names start with a dot.
 const MARK: &str = ".cargobay-site";
 
-/// Everything `site` writes into its directory besides [`MARK`]: all that
-/// a later run removes.
-const WRITTEN: &[&str] = &["index.html", "llms.txt", "cargobay.css", "cargobay.js"];
+/// The files `site` writes into its directory besides [`MARK`] and the
+/// pages' `index.html` files ([`written_files`]).
+const OTHER_FILES: &[&str] = &[
+    "sitemap.xml",
+    "llms.txt",
+    "cargobay.css",
+    "cargobay.js",
+    "diagrams.css",
+    "favicon.svg",
+];
 
-/// The page's own files, relative to the workspace root.
-const TEMPLATE: &str = "site/index.html";
+/// `llms.txt`'s template, relative to the workspace root.
 const TEXT_TEMPLATE: &str = "site/llms.txt";
-const OWN_FILES: &[&str] = &["site/cargobay.css", "site/cargobay.js"];
 
-/// The largest file of `site/` read, in bytes: the template is about
-/// 50 KB.
+/// The guide's body, whose `<h2>` sections the home page counts.
+const GUIDE_TEMPLATE: &str = "site/pages/instructions.html";
+
+/// The site's own files, copied as they are, relative to the workspace
+/// root.
+const OWN_FILES: &[&str] = &[
+    "site/cargobay.css",
+    "site/cargobay.js",
+    "site/diagrams.css",
+    "site/favicon.svg",
+];
+
+/// The largest file of `site/` or `diagrams/` read, in bytes: the largest,
+/// `diagrams/class-diagrams.md`, is about 240 KB.
 const MAX_SITE_BYTES: u64 = 1024 * 1024;
 
 /// The largest `rust-toolchain.toml`, `.git/HEAD` or loose ref read, in
@@ -112,7 +141,7 @@ pub(crate) const SUBJECT: &str = "CARGOBAY_SITE_SUBJECT";
 /// The longest subject, in characters, once trimmed.
 const MAX_SUBJECT_CHARS: usize = 200;
 
-/// A program of the workspace's whose output the page shows.
+/// A program of the workspace's whose output the site shows.
 #[derive(Debug)]
 pub(crate) struct Example {
     /// Its package.
@@ -128,7 +157,7 @@ impl Example {
     }
 }
 
-/// The examples the page shows, in the order of its tabs after the gate's.
+/// The examples the site shows, in the order of its tabs after the gate's.
 pub(crate) const EXAMPLES: [Example; 2] = [
     Example {
         package: "cargobay-codec",
@@ -184,7 +213,34 @@ pub(crate) fn command(mut args: Args, root: &Path, out: &mut dyn Write) -> Resul
     Ok(passed)
 }
 
-/// Builds the page of the repository at `root` into `output`, with the
+/// The folders `site` makes in its directory, one for each page but the
+/// home page, each listed after the folder it is in.
+fn folders() -> impl Iterator<Item = &'static str> {
+    pages::PAGES
+        .iter()
+        .map(|spec| spec.path.trim_end_matches('/'))
+        .filter(|folder| !folder.is_empty())
+}
+
+/// Every file `site` writes into its directory besides [`MARK`]: all that
+/// a later run removes. The pages' `index.html` files come first, the home
+/// page's at the top.
+fn written_files() -> impl Iterator<Item = String> {
+    pages::PAGES
+        .iter()
+        .map(|spec| format!("{}index.html", spec.path))
+        .chain(OTHER_FILES.iter().map(|name| (*name).to_string()))
+}
+
+/// What the site is made of once filled: each page's `index.html` by its
+/// folder, `sitemap.xml` and `llms.txt`.
+struct Rendered {
+    pages: Vec<(&'static str, String)>,
+    sitemap: String,
+    text: String,
+}
+
+/// Builds the site of the repository at `root` into `output`, with the
 /// commit's facts `given` by the workflow, running `steps`.
 fn build(
     root: &Path,
@@ -220,8 +276,8 @@ fn build(
             (feature, status)
         })
         .collect();
-    let milestones = milestones(&roadmap, &tasks);
-    let done = tasks.iter().filter(|task| task.done).count();
+    let (milestones, backlog) = plans(&roadmap);
+    let diagrams = draw_diagrams(root)?;
 
     let source = match given {
         Some(source) => source,
@@ -231,7 +287,7 @@ fn build(
                 Err(reason) => {
                     say(
                         out,
-                        &format!("HEAD's commit is unknown, and the page says so: {reason}"),
+                        &format!("HEAD's commit is unknown, and the site says so: {reason}"),
                     )?;
                     None
                 }
@@ -240,7 +296,14 @@ fn build(
         }
     };
     let build = build_info(root, source)?;
-    let template = read(root, TEMPLATE)?;
+    let layout = read(root, pages::LAYOUT)?;
+    let bodies = pages::PAGES
+        .iter()
+        .map(|spec| read(root, spec.body))
+        .collect::<Result<Vec<_>, Error>>()?;
+    let guide = Guide {
+        sections: read(root, GUIDE_TEMPLATE)?.matches("<h2 id=\"").count(),
+    };
     let text_template = read(root, TEXT_TEMPLATE)?;
     let own = OWN_FILES
         .iter()
@@ -249,22 +312,35 @@ fn build(
         })
         .collect::<Result<Vec<_>, Error>>()?;
 
-    // Filled once before the gate, so that a placeholder the page has no
+    // Filled once before the gate, so that a placeholder a page has no
     // value for fails before anything runs.
-    let render = |gate: &GateRun, formats: &str, editing: &str| -> Result<_, Error> {
-        let page = Page {
+    let render = |gate: &GateRun, formats: &str, editing: &str| -> Result<Rendered, Error> {
+        let site = Site {
             build: &build,
             gate,
             formats,
             editing,
             milestones: &milestones,
-            tasks: (done, tasks.len()),
+            tasks: (tasks.iter().filter(|task| task.done).count(), tasks.len()),
+            backlog: &backlog,
             features: &features,
+            diagrams: &diagrams,
+            guide,
         };
-        let html = page::render(&template, &page).map_err(|detail| doc(TEMPLATE, detail))?;
-        let text = page::render_text(&text_template, &page)
+        let values = page::values(&site);
+        let mut filled = Vec::with_capacity(pages::PAGES.len());
+        for (spec, body) in pages::PAGES.iter().zip(&bodies) {
+            let html = pages::render(&layout, body, spec, &site, &values)
+                .map_err(|(path, detail)| doc(path, detail))?;
+            filled.push((spec.path, html));
+        }
+        let text = page::render_text(&text_template, &site)
             .map_err(|detail| doc(TEXT_TEMPLATE, detail))?;
-        Ok((html, text))
+        Ok(Rendered {
+            pages: filled,
+            sitemap: pages::sitemap(&site),
+            text,
+        })
     };
     render(&GateRun::default(), "", "")?;
 
@@ -292,25 +368,34 @@ fn build(
         let bytes = (steps.run_example)(root, example)?;
         outputs.push(example_output(bytes, &args)?);
     }
-    let (html, text) = render(&gate, &outputs[0], &outputs[1])?;
+    let rendered = render(&gate, &outputs[0], &outputs[1])?;
 
     prepare(output)?;
-    write(&output.join("index.html"), html.as_bytes())?;
-    write(&output.join("llms.txt"), text.as_bytes())?;
+    for (folder, html) in &rendered.pages {
+        write(&output.join(format!("{folder}index.html")), html.as_bytes())?;
+    }
+    write(&output.join("sitemap.xml"), rendered.sitemap.as_bytes())?;
+    write(&output.join("llms.txt"), rendered.text.as_bytes())?;
     for (name, text) in &own {
         write(&output.join(name), text.as_bytes())?;
     }
     say(
         out,
         &format!(
-            "wrote {} for {}: {} of {} steps, {} tests passed, {} SKIPPED; {} features",
-            walk::shown(&output.join("index.html")),
+            "wrote {} pages into {} for {}: {} of {} steps, {} tests passed, {} SKIPPED; {} \
+             features, {} diagrams",
+            rendered.pages.len(),
+            walk::shown(output),
             build.short(),
             gate.steps.0,
             gate.steps.1,
             gate.passed,
             gate.skipped,
-            features.len()
+            features.len(),
+            diagrams
+                .iter()
+                .map(|file| file.document.diagrams)
+                .sum::<usize>()
         ),
     )?;
     Ok(true)
@@ -702,29 +787,131 @@ fn platform(os: &str, arch: &str) -> String {
     format!("{os} {arch}")
 }
 
-/// The roadmap's milestones, its `## M1 — Title` headings, with how many
-/// of their tasks are ticked.
-fn milestones(roadmap: &str, tasks: &[features::Task]) -> Vec<Milestone> {
-    crates::roadmap_lines(roadmap)
-        .filter_map(|line| {
-            let (id, title) = line.strip_prefix("## ")?.split_once(" \u{2014} ")?;
-            let number = id.strip_prefix('M')?;
-            if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
+/// The roadmap's milestones, its `## M5 — Title` headings, each with its
+/// goal, its tasks, and what each open task's `⏳ needs` lines wait for;
+/// and the rows of its backlog's table.
+fn plans(roadmap: &str) -> (Vec<Milestone>, Vec<BacklogItem>) {
+    /// The part of the roadmap a line is in.
+    enum Part {
+        Other,
+        Milestone,
+        Goal,
+        Backlog { rows: usize },
+    }
+    let mut milestones: Vec<Milestone> = Vec::new();
+    let mut backlog = Vec::new();
+    let mut part = Part::Other;
+    for line in crates::roadmap_lines(roadmap) {
+        if let Some(heading) = line.strip_prefix("## ") {
+            part = match heading.split_once(" \u{2014} ") {
+                Some((id, title)) if is_milestone_id(id) => {
+                    milestones.push(Milestone {
+                        id: id.to_string(),
+                        title: title.trim().to_string(),
+                        goal: String::new(),
+                        done: 0,
+                        total: 0,
+                        tasks: Vec::new(),
+                    });
+                    Part::Milestone
+                }
+                _ if heading.starts_with("Backlog") => Part::Backlog { rows: 0 },
+                _ => Part::Other,
+            };
+            continue;
+        }
+        match (&mut part, milestones.last_mut()) {
+            (Part::Goal, Some(milestone)) => {
+                if line.trim().is_empty() {
+                    part = Part::Milestone;
+                } else {
+                    milestone.goal.push(' ');
+                    milestone.goal.push_str(line.trim());
+                }
             }
-            let prefix = format!("{id}.");
-            let own: Vec<_> = tasks
-                .iter()
-                .filter(|task| task.id.starts_with(&prefix))
-                .collect();
-            Some(Milestone {
-                id: id.to_string(),
-                title: title.to_string(),
-                done: own.iter().filter(|task| task.done).count(),
-                total: own.len(),
-            })
-        })
-        .collect()
+            (Part::Milestone, Some(milestone)) => {
+                if let Some(goal) = line.strip_prefix("**Goal:**") {
+                    milestone.goal = goal.trim().to_string();
+                    part = Part::Goal;
+                } else if let Some(task) = crates::task_line(line) {
+                    milestone.tasks.push(RoadmapTask {
+                        id: task.id.to_string(),
+                        title: task.title.to_string(),
+                        done: task.done,
+                        needs: Vec::new(),
+                    });
+                } else if let Some(needs) = needs(line)
+                    && let Some(task) = milestone.tasks.last_mut()
+                    && !task.needs.iter().any(|other| other == needs)
+                {
+                    task.needs.push(needs.to_string());
+                }
+            }
+            (Part::Backlog { rows }, _) if line.starts_with('|') => {
+                // The table's first two rows are its header and the row of
+                // `:-` under it.
+                *rows += 1;
+                if *rows > 2
+                    && let [item, trigger, ..] = markdown::cells(line).as_slice()
+                {
+                    backlog.push(BacklogItem {
+                        item: item.clone(),
+                        trigger: trigger.clone(),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    for milestone in &mut milestones {
+        milestone.total = milestone.tasks.len();
+        milestone.done = milestone.tasks.iter().filter(|task| task.done).count();
+    }
+    (milestones, backlog)
+}
+
+/// What a task's `⏳ needs` line waits for, such as `macOS` in `  - ⏳
+/// needs macOS: run the tests`: what follows `needs`, up to a `(` or a
+/// `:`. Cargobay's roadmap writes the line under the task, or under its
+/// `Verify` line, so at any depth of the list.
+fn needs(line: &str) -> Option<&str> {
+    line.trim_start()
+        .strip_prefix("- \u{23f3} needs ")?
+        .split(['(', ':'])
+        .next()
+        .map(str::trim)
+        .filter(|needs| !needs.is_empty())
+}
+
+/// Whether `id` is a milestone's, `M` and digits.
+fn is_milestone_id(id: &str) -> bool {
+    id.strip_prefix('M').is_some_and(|number| {
+        !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
+/// The files of `diagrams/` that the Architecture pages show, each drawn.
+///
+/// # Errors
+///
+/// A file that cannot be read, or [`Error::Doc`] naming it when one of its
+/// diagrams cannot be drawn.
+fn draw_diagrams(root: &Path) -> Result<Vec<Diagrams>, Error> {
+    let mut all = Vec::new();
+    for spec in pages::PAGES {
+        let Some(file) = spec.diagrams else {
+            continue;
+        };
+        let text = read(root, file)?;
+        let document =
+            markdown::document(&text, diagram::render).map_err(|detail| doc(file, detail))?;
+        all.push(Diagrams {
+            page: spec.key,
+            file,
+            document,
+        });
+    }
+    Ok(all)
 }
 
 /// The text of the file at `rel` under `root`, read as `crates` reads one
@@ -740,17 +927,19 @@ fn is_marked(dir: &Path) -> bool {
     fs::symlink_metadata(dir.join(MARK)).is_ok_and(|meta| meta.is_file())
 }
 
-/// Checks that `output` may take the page: it is new, empty, or one an
-/// earlier run made, with no directory at a name of [`WRITTEN`]. Changes
-/// nothing.
+/// Checks that `output` may take the site: it is new, empty, or one an
+/// earlier run made, with nothing but a directory at the name of a folder
+/// `site` makes ([`folders`]), and no directory at the name of a file it
+/// writes ([`written_files`]). Changes nothing.
 ///
 /// # Errors
 ///
 /// [`Error::Usage`] for a directory that is none of those, or one an
-/// earlier run made that holds a directory (not a link) where `site`
-/// writes a file, so that `--out` never deletes what this tool did not
-/// write; [`Error::Read`] if it cannot be listed, is not a directory, or
-/// an entry at a name of [`WRITTEN`] cannot be looked at.
+/// earlier run made that holds a file or a link where `site` makes a
+/// folder, or a directory (not a link) where it writes a file, so that
+/// `--out` never deletes what this tool did not write, nor writes through
+/// a link; [`Error::Read`] if it cannot be listed, is not a directory, or
+/// an entry at one of those names cannot be looked at.
 fn check_output(output: &Path) -> Result<(), Error> {
     match fs::read_dir(output) {
         Ok(mut entries) => {
@@ -764,7 +953,12 @@ fn check_output(output: &Path) -> Result<(), Error> {
                     walk::shown(output)
                 )));
             }
-            for name in WRITTEN {
+            // Each folder before the files in it, so that no file is
+            // looked at through a link.
+            for folder in folders() {
+                folder_at(&output.join(folder))?;
+            }
+            for name in written_files() {
                 written(&output.join(name))?;
             }
             Ok(())
@@ -777,9 +971,33 @@ fn check_output(output: &Path) -> Result<(), Error> {
     }
 }
 
-/// What is at `path`, a name of [`WRITTEN`] in a directory an earlier run
-/// made, looked at without following a link: `None` if nothing is, its
-/// metadata if a file or a link is.
+/// Whether a directory is at `path`, the name of a folder `site` makes,
+/// looked at without following a link.
+///
+/// # Errors
+///
+/// [`Error::Usage`], naming it, if a file or a link is there: `site` only
+/// ever makes a directory there, so it is someone else's, and is never
+/// removed or written through. [`Error::Read`] if it cannot be looked at.
+fn folder_at(path: &Path) -> Result<bool, Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => Ok(true),
+        Ok(_) => Err(Error::Usage(format!(
+            "`{}` is not a directory, where `cargo xtask site` makes one: move it, or give a \
+             new or empty directory",
+            walk::shown(path)
+        ))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(source) => Err(Error::Read {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+/// What is at `path`, the name of a file `site` writes, in a directory an
+/// earlier run made, looked at without following a link: `None` if
+/// nothing is, its metadata if a file or a link is.
 ///
 /// # Errors
 ///
@@ -802,13 +1020,20 @@ fn written(path: &Path) -> Result<Option<fs::Metadata>, Error> {
     }
 }
 
-/// Makes `output` ready for the page: a new or empty directory, or one an
-/// earlier run made, without what that run wrote. Refuses any other
-/// directory, and one that holds a directory where `site` writes a file
-/// ([`check_output`]), removing nothing then.
+/// Makes `output` ready for the site: a new or empty directory, or one an
+/// earlier run made, without the files that run wrote, and with the
+/// folders of the pages. Refuses any other directory, and one that holds
+/// a directory where `site` writes a file or anything else where it makes
+/// a folder ([`check_output`]), removing nothing then. A folder an earlier
+/// run made stays, with whatever else is in it.
 fn prepare(output: &Path) -> Result<(), Error> {
     check_output(output)?;
-    for name in WRITTEN {
+    for folder in folders() {
+        // Looked at again before the files in it: a link that appeared
+        // since the check is refused, never followed.
+        folder_at(&output.join(folder))?;
+    }
+    for name in written_files() {
         let path = output.join(name);
         // Looked at again: a directory that appeared since the check is
         // refused too, never emptied.
@@ -840,6 +1065,18 @@ fn prepare(output: &Path) -> Result<(), Error> {
         path: output.to_path_buf(),
         source,
     })?;
+    for folder in folders() {
+        let path = output.join(folder);
+        match fs::create_dir(&path) {
+            Ok(()) => {}
+            // Made by an earlier run, or by someone else since the check:
+            // used only if it is a directory, not a link to one.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                folder_at(&path)?;
+            }
+            Err(source) => return Err(Error::Write { path, source }),
+        }
+    }
     write(
         &output.join(MARK),
         b"Made by `cargo xtask site`, which empties this directory of what it wrote \
@@ -1189,47 +1426,194 @@ mod tests {
     }
 
     #[test]
-    fn milestones_count_their_ticked_tasks() {
+    fn plans_read_each_milestone_s_goal_and_tasks_and_the_backlog() {
         let roadmap = "\
-## M0 — Foundation and guardrails
+## How to use this file
 
-- [x] **M0.1 — Workspace skeleton**
-- [x] **M0.2 — core: errors, logging**
+  - \u{23f3} needs macOS: an example, not a task's.
 
-## M1 — Text engine and formats (headless)
+## M0 \u{2014} Foundation and guardrails
 
-- [x] **M1.1 — text: rope and positions**
-- [ ] **M1.5 — text: search**
+**Goal:** an empty but fully guarded workspace. The constraints are
+enforced by tooling from day one.
 
-## Backlog (M20+, each needs a trigger)
+- [x] **M0.1 \u{2014} Workspace skeleton**
+  - Note: a note.
+  - \u{23f3} needs human: push, and confirm CI (a ticked task keeps it)
+- [x] **M0.2 \u{2014} core: errors, logging and `paths`**
+
+## M1 \u{2014} Text engine and formats (headless)
+
+- [x] **M1.1 \u{2014} text: rope and positions**
+- [ ] **M1.5 \u{2014} sys/platform (macOS)**
+  - \u{23f3} needs macOS: the events example checklist
+  - Verify: `cargo test` on macOS
+    - \u{23f3} needs macOS
+  - \u{23f3} needs the user (moved from M7.9 on 2026-11-11, the user's choice,
+    as written): typed text
+- [ ] **M1.6 \u{2014} text: search**\r
+
+## M2 \u{2014} Nothing yet
+
+## Backlog (each needs a trigger or a decision)
+
+| Item | Trigger / reason |
+| :- | :- |
+| Native Wayland (`a | b`) | A distro drops XWayland (ADR-0010) |
+| GPU rendering | Frame budget missed |
+
+## After the backlog
+
+| Not | Backlog |
+| :- | :- |
+| x | y |
 ";
-        let tasks = features::tasks(roadmap);
+        let (milestones, backlog) = plans(roadmap);
+        let task = |id: &str, title: &str, done: bool, needs: &[&str]| RoadmapTask {
+            id: id.to_string(),
+            title: title.to_string(),
+            done,
+            needs: needs.iter().map(|need| (*need).to_string()).collect(),
+        };
         assert_eq!(
-            milestones(roadmap, &tasks),
+            milestones,
             [
                 Milestone {
                     id: "M0".to_string(),
                     title: "Foundation and guardrails".to_string(),
+                    goal: "an empty but fully guarded workspace. The constraints are enforced \
+                           by tooling from day one."
+                        .to_string(),
                     done: 2,
                     total: 2,
+                    tasks: vec![
+                        task("M0.1", "Workspace skeleton", true, &["human"]),
+                        task("M0.2", "core: errors, logging and `paths`", true, &[]),
+                    ],
                 },
                 Milestone {
                     id: "M1".to_string(),
                     title: "Text engine and formats (headless)".to_string(),
+                    goal: String::new(),
                     done: 1,
-                    total: 2,
+                    total: 3,
+                    tasks: vec![
+                        task("M1.1", "text: rope and positions", true, &[]),
+                        task(
+                            "M1.5",
+                            "sys/platform (macOS)",
+                            false,
+                            &["macOS", "the user"]
+                        ),
+                        task("M1.6", "text: search", false, &[]),
+                    ],
+                },
+                Milestone {
+                    id: "M2".to_string(),
+                    title: "Nothing yet".to_string(),
+                    goal: String::new(),
+                    done: 0,
+                    total: 0,
+                    tasks: Vec::new(),
                 },
             ]
         );
-        // The real roadmap has its milestones, every task in one of them.
-        let real = include_str!("../../docs/roadmap.md");
-        let tasks = features::tasks(real);
-        let found = milestones(real, &tasks);
-        assert!(found.len() > 10, "{found:?}");
-        assert_eq!(found[0].id, "M0");
         assert_eq!(
-            found.iter().map(|milestone| milestone.total).sum::<usize>(),
+            backlog,
+            [
+                BacklogItem {
+                    item: "Native Wayland (`a | b`)".to_string(),
+                    trigger: "A distro drops XWayland (ADR-0010)".to_string(),
+                },
+                BacklogItem {
+                    item: "GPU rendering".to_string(),
+                    trigger: "Frame budget missed".to_string(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_needs_line_names_what_it_waits_for() {
+        assert_eq!(needs("  - \u{23f3} needs macOS: run it"), Some("macOS"));
+        assert_eq!(needs("    - \u{23f3} needs Windows"), Some("Windows"));
+        assert_eq!(
+            needs("  - \u{23f3} needs human after the change: push"),
+            Some("human after the change")
+        );
+        assert_eq!(needs("  - \u{23f3} needs (moved): x"), None);
+        assert_eq!(needs("  - \u{23f3} needs : x"), None);
+        assert_eq!(needs("  - needs macOS"), None);
+        assert_eq!(needs("\u{23f3} needs macOS"), None);
+    }
+
+    #[test]
+    fn the_repository_s_roadmap_reads_whole() {
+        let roadmap = include_str!("../../docs/roadmap.md");
+        let (milestones, backlog) = plans(roadmap);
+        let tasks = features::tasks(roadmap);
+        // Every task belongs to a milestone, the first milestone has its
+        // goal, and every backlog row has its item and trigger.
+        assert!(milestones.len() > 10, "{milestones:?}");
+        assert_eq!(milestones[0].id, "M0");
+        assert_eq!(
+            milestones
+                .iter()
+                .map(|milestone| milestone.total)
+                .sum::<usize>(),
             tasks.len()
+        );
+        assert_eq!(
+            milestones
+                .iter()
+                .map(|milestone| milestone.done)
+                .sum::<usize>(),
+            tasks.iter().filter(|task| task.done).count()
+        );
+        assert!(
+            milestones[0]
+                .goal
+                .starts_with("an empty but fully guarded workspace.")
+        );
+        assert!(!backlog.is_empty());
+        assert!(
+            backlog
+                .iter()
+                .all(|item| !item.item.is_empty() && !item.trigger.is_empty())
+        );
+    }
+
+    #[test]
+    fn every_diagram_of_the_repository_is_drawn() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let drawn = draw_diagrams(&root).expect("every diagram file draws");
+        assert_eq!(
+            drawn.iter().map(|file| file.file).collect::<Vec<_>>(),
+            [
+                "diagrams/c4-architecture.md",
+                "diagrams/component-diagrams.md",
+                "diagrams/class-diagrams.md",
+                "diagrams/sequence-diagrams.md",
+                "diagrams/data-flow-and-state.md",
+            ]
+        );
+        // Every fence tagged `mermaid` in them is drawn.
+        let fences: usize = drawn
+            .iter()
+            .map(|file| {
+                fs::read_to_string(root.join(file.file))
+                    .unwrap()
+                    .lines()
+                    .filter(|line| line.trim() == "```mermaid")
+                    .count()
+            })
+            .sum();
+        assert_eq!(
+            drawn
+                .iter()
+                .map(|file| file.document.diagrams)
+                .sum::<usize>(),
+            fences
         );
     }
 
@@ -1281,19 +1665,78 @@ mod tests {
         TempTree::new(&format!("site-{name}"))
     }
 
+    /// Writes `old` at each name `site` writes in `dir`, making the pages'
+    /// folders first.
+    fn write_old(dir: &Path) {
+        for folder in folders() {
+            fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        for name in written_files() {
+            fs::write(dir.join(name), "old").unwrap();
+        }
+    }
+
+    #[test]
+    fn the_names_site_writes_are_its_pages_and_files() {
+        assert_eq!(
+            folders().collect::<Vec<_>>(),
+            [
+                "features",
+                "demos-and-plans",
+                "instructions",
+                "architecture",
+                "architecture/components",
+                "architecture/classes",
+                "architecture/sequences",
+                "architecture/data-flow-and-state",
+            ]
+        );
+        assert_eq!(
+            written_files().collect::<Vec<_>>(),
+            [
+                "index.html",
+                "features/index.html",
+                "demos-and-plans/index.html",
+                "instructions/index.html",
+                "architecture/index.html",
+                "architecture/components/index.html",
+                "architecture/classes/index.html",
+                "architecture/sequences/index.html",
+                "architecture/data-flow-and-state/index.html",
+                "sitemap.xml",
+                "llms.txt",
+                "cargobay.css",
+                "cargobay.js",
+                "diagrams.css",
+                "favicon.svg",
+            ]
+        );
+        // Every page's folder is listed after the folder it is in.
+        let all: Vec<_> = folders().collect();
+        for (index, folder) in all.iter().enumerate() {
+            if let Some((parent, _)) = folder.rsplit_once('/') {
+                assert!(all[..index].contains(&parent), "{folder}");
+            }
+        }
+    }
+
     #[test]
     fn the_output_must_be_new_empty_or_made_by_an_earlier_run() {
         let tree = scratch("prepare");
         let dir = tree.path();
-        // New, then empty: made, and marked.
+        // New, then empty: made, marked, and given the pages' folders.
         let new = dir.join("new");
         check_output(&new).unwrap();
         prepare(&new).unwrap();
         assert!(new.join(MARK).is_file());
+        for folder in folders() {
+            assert!(new.join(folder).is_dir(), "{folder}");
+        }
         let empty = dir.join("empty");
         fs::create_dir(&empty).unwrap();
         prepare(&empty).unwrap();
         assert!(empty.join(MARK).is_file());
+        assert!(empty.join("architecture/classes").is_dir());
 
         // Not empty, and not made by `site`: refused, and left alone.
         let other = dir.join("other");
@@ -1312,30 +1755,40 @@ mod tests {
             "mine"
         );
         assert!(other.join("src").is_dir());
+        assert!(!other.join(MARK).exists());
+        assert!(!other.join("features").exists());
 
-        // Made by `site`: what it wrote goes, and nothing else.
-        for name in WRITTEN {
-            fs::write(new.join(name), "old").unwrap();
-        }
+        // Made by `site`: the files it wrote go, and nothing else, not even
+        // what else is in its folders, which stay.
+        write_old(&new);
         fs::create_dir_all(new.join("index.html.d/deep")).unwrap();
         fs::write(new.join("notes.txt"), "kept").unwrap();
+        fs::write(new.join("features/notes.txt"), "kept too").unwrap();
         prepare(&new).unwrap();
-        for name in WRITTEN {
-            assert!(!new.join(name).exists(), "{name} is still there");
+        for name in written_files() {
+            assert!(!new.join(&name).exists(), "{name} is still there");
         }
         assert_eq!(fs::read_to_string(new.join("notes.txt")).unwrap(), "kept");
+        assert_eq!(
+            fs::read_to_string(new.join("features/notes.txt")).unwrap(),
+            "kept too"
+        );
         assert!(new.join("index.html.d/deep").is_dir());
+        for folder in folders() {
+            assert!(new.join(folder).is_dir(), "{folder}");
+        }
         assert!(new.join(MARK).is_file());
 
         // Made by `site`, but with a directory where it writes a file,
         // which `site` never made: refused, naming it, and nothing is
         // removed, not even what `site` wrote at the other names.
-        for name in ["index.html", "cargobay.js"] {
-            for other in WRITTEN.iter().filter(|other| **other != name) {
-                fs::write(new.join(other), "old").unwrap();
-            }
-            // The file the pass before wrote there, if any.
-            let _ = fs::remove_file(new.join(name));
+        for name in [
+            "index.html",
+            "cargobay.js",
+            "architecture/classes/index.html",
+        ] {
+            write_old(&new);
+            fs::remove_file(new.join(name)).unwrap();
             fs::create_dir(new.join(name)).unwrap();
             fs::write(new.join(name).join("keep.txt"), "mine").unwrap();
             for result in [check_output(&new), prepare(&new)] {
@@ -1355,21 +1808,87 @@ mod tests {
                 fs::read_to_string(new.join(name).join("keep.txt")).unwrap(),
                 "mine"
             );
-            for other in WRITTEN.iter().filter(|other| **other != name) {
-                assert_eq!(fs::read_to_string(new.join(other)).unwrap(), "old");
+            for other in written_files().filter(|other| other != name) {
+                assert_eq!(fs::read_to_string(new.join(&other)).unwrap(), "old");
             }
             assert!(new.join(MARK).is_file());
             fs::remove_dir_all(new.join(name)).unwrap();
         }
         prepare(&new).unwrap();
-        for name in WRITTEN {
-            assert!(!new.join(name).exists(), "{name} is still there");
+        for name in written_files() {
+            assert!(!new.join(&name).exists(), "{name} is still there");
+        }
+
+        // Made by `site`, but with a file where it makes a folder: refused,
+        // naming it, and nothing is removed.
+        for folder in ["features", "architecture/sequences"] {
+            write_old(&new);
+            let path = new.join(folder);
+            fs::remove_dir_all(&path).unwrap();
+            fs::write(&path, "mine").unwrap();
+            for result in [check_output(&new), prepare(&new)] {
+                match result {
+                    Err(Error::Usage(message)) => assert_eq!(
+                        message,
+                        format!(
+                            "`{}` is not a directory, where `cargo xtask site` makes one: \
+                             move it, or give a new or empty directory",
+                            walk::shown(&path)
+                        )
+                    ),
+                    result => panic!("expected a refusal, got {result:?}"),
+                }
+            }
+            assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+            assert_eq!(fs::read_to_string(new.join("index.html")).unwrap(), "old");
+            fs::remove_file(&path).unwrap();
+        }
+        prepare(&new).unwrap();
+        for folder in folders() {
+            assert!(new.join(folder).is_dir(), "{folder}");
         }
 
         // A file is not a directory to write into.
         let file = dir.join("file");
         fs::write(&file, "x").unwrap();
         assert!(matches!(check_output(&file), Err(Error::Read { .. })));
+    }
+
+    #[test]
+    fn a_link_where_site_makes_a_folder_is_refused_and_never_followed() {
+        let tree = scratch("folder-links");
+        let outside = scratch("folder-links-outside");
+        outside.write("index.html", "mine");
+        tree.write(&format!("out/{MARK}"), "x");
+        tree.write("out/index.html", "old");
+        if let Err(reason) = symlink(&tree, "out/features", outside.path()) {
+            let _ = writeln!(
+                io::stderr(),
+                "SKIPPED: a_link_where_site_makes_a_folder_is_refused_and_never_followed: \
+                 cannot make a link here: {reason}"
+            );
+            return;
+        }
+        let out = tree.path().join("out");
+        for result in [check_output(&out), prepare(&out)] {
+            match result {
+                Err(Error::Usage(message)) => {
+                    assert!(message.contains("is not a directory"), "{message}");
+                }
+                result => panic!("expected a refusal, got {result:?}"),
+            }
+        }
+        assert_eq!(
+            fs::read_to_string(outside.path().join("index.html")).unwrap(),
+            "mine"
+        );
+        assert!(
+            fs::symlink_metadata(out.join("features"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(out.join("index.html")).unwrap(), "old");
     }
 
     #[test]
@@ -1484,15 +2003,18 @@ mod tests {
             "# This file is automatically @generated by Cargo.\n# It is not intended for manual \
              editing.\nversion = 4\n\n[[package]]\nname = \"one\"\nversion = \"0.1.0\"\n",
         );
-        for file in [
+        let files = [
             "rust-toolchain.toml",
             ROADMAP,
             FEATURES,
-            TEMPLATE,
+            pages::LAYOUT,
             TEXT_TEMPLATE,
-            OWN_FILES[0],
-            OWN_FILES[1],
-        ] {
+        ]
+        .into_iter()
+        .chain(OWN_FILES.iter().copied())
+        .chain(pages::PAGES.iter().map(|spec| spec.body))
+        .chain(pages::PAGES.iter().filter_map(|spec| spec.diagrams));
+        for file in files {
             tree.write(file, fs::read(real.join(file)).unwrap());
         }
         tree.write(".git/HEAD", format!("{HASH}\n"));
@@ -1584,7 +2106,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_writes_the_page_and_its_files_and_nothing_else() {
+    fn a_build_writes_the_pages_and_their_files_and_nothing_else() {
         let tree = workspace("build");
         let steps = Steps {
             gate: GATE,
@@ -1608,14 +2130,30 @@ mod tests {
             names,
             [
                 MARK,
+                "architecture",
                 "cargobay.css",
                 "cargobay.js",
+                "demos-and-plans",
+                "diagrams.css",
+                "favicon.svg",
+                "features",
                 "index.html",
-                "llms.txt"
+                "instructions",
+                "llms.txt",
+                "sitemap.xml",
             ]
         );
-        let html = fs::read_to_string(out.join("index.html")).unwrap();
-        assert!(!html.contains("{{"));
+        for spec in pages::PAGES {
+            let html = fs::read_to_string(out.join(format!("{}index.html", spec.path))).unwrap();
+            assert!(!html.contains("{{"), "{}", spec.key);
+            assert!(
+                html.contains(&format!("<title>{}</title>", page::escape(spec.title))),
+                "{}",
+                spec.key
+            );
+            assert!(html.contains(&format!("<body class=\"page--{}\">", spec.key)));
+        }
+        let html = fs::read_to_string(out.join("demos-and-plans/index.html")).unwrap();
         for expected in [
             "Live build",
             "<dd>2026-11-08</dd>",
@@ -1628,13 +2166,28 @@ mod tests {
             "--example formats\nformats &lt;says&gt; &amp; prints\\u{1b}[0m</pre>",
             "--example editing\nediting &lt;says&gt; &amp; prints\\u{1b}[0m</pre>",
             "<dd>1 in the workspace</dd>",
+            // M0.1 is ticked, and stays so whatever M0's state.
+            "<li class=\"cb-stage\" id=\"m0\" data-state=\"",
+            "<li class=\"cb-task\" id=\"task-m0-1\" data-state=\"done\">",
+            "<li class=\"cb-backlog__item panel\">",
         ] {
             assert!(html.contains(expected), "missing {expected:?}");
         }
-        // No line the gate's steps printed reaches the page: only the summary.
-        assert!(!html.contains("a line of cargo"));
-        assert!(!html.contains("needs_git"));
+        // No line the gate's steps printed reaches a page: only the summary.
+        for spec in pages::PAGES {
+            let html = fs::read_to_string(out.join(format!("{}index.html", spec.path))).unwrap();
+            assert!(!html.contains("a line of cargo"), "{}", spec.key);
+            assert!(!html.contains("needs_git"), "{}", spec.key);
+        }
         assert!(printed.contains("test result: ok. 7 passed; a line of cargo's"));
+        let architecture = fs::read_to_string(out.join("architecture/classes/index.html")).unwrap();
+        assert!(architecture.contains("<svg"), "no diagram drawn");
+        assert!(architecture.contains("diagrams.css?v=0123456"));
+        let sitemap = fs::read_to_string(out.join("sitemap.xml")).unwrap();
+        assert_eq!(
+            sitemap.matches("<lastmod>2026-11-08</lastmod>").count(),
+            pages::PAGES.len()
+        );
         let text = fs::read_to_string(out.join("llms.txt")).unwrap();
         assert!(text.contains("site: <the page> & more"), "{text}");
         assert!(
@@ -1642,6 +2195,7 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("a line of cargo"));
+        assert!(!text.contains("{{"));
         for file in OWN_FILES {
             let name = file.rsplit('/').next().unwrap();
             assert_eq!(
@@ -1649,15 +2203,18 @@ mod tests {
                 fs::read(tree.path().join(file)).unwrap()
             );
         }
-        assert!(printed.contains("site: wrote "), "{printed}");
+        assert!(printed.contains("site: wrote 9 pages into "), "{printed}");
 
-        // Again, as a local build into the same directory: HEAD from .git.
+        // Again, as a local build into the same directory: HEAD from .git,
+        // and no date for the sitemap.
         let (result, printed) = run(&tree, None, &steps);
         assert!(result.unwrap(), "{printed}");
-        let html = fs::read_to_string(out.join("index.html")).unwrap();
+        let html = fs::read_to_string(out.join("demos-and-plans/index.html")).unwrap();
         assert!(html.contains("Local build"));
         assert!(html.contains(">0123456</a>"));
         assert!(html.contains("<dd>Not given</dd>"));
+        let sitemap = fs::read_to_string(out.join("sitemap.xml")).unwrap();
+        assert!(!sitemap.contains("<lastmod>"), "{sitemap}");
     }
 
     /// Writes a page into `tree`'s `out`, then calls `spoil`, runs `build`
@@ -1753,19 +2310,39 @@ mod tests {
             later: &[],
             run_example: printing,
         };
-        // A placeholder the page has no value for.
-        let good = fs::read_to_string(tree.path().join(TEMPLATE)).unwrap();
-        let (result, _) = fails_writing_nothing(&tree, &steps, || {
-            tree.write(TEMPLATE, good.replace("{{year}}", "{{yaer}}"));
-        });
-        match result {
-            Err(error) => assert_eq!(
-                error.to_string(),
-                "site/index.html: the template's `{{yaer}}` has no value"
+        // A placeholder a page has no value for, in the layout or a body.
+        for (file, from, to) in [
+            (pages::LAYOUT, "{{year}}", "{{yaer}}"),
+            (
+                "site/pages/features.html",
+                "{{features_lede}}",
+                "{{features_led}}",
             ),
-            other => panic!("expected an error, got {other:?}"),
+        ] {
+            let good = fs::read_to_string(tree.path().join(file)).unwrap();
+            let (result, _) = fails_writing_nothing(&tree, &steps, || {
+                tree.write(file, good.replace(from, to));
+            });
+            match result {
+                Err(error) => assert_eq!(
+                    error.to_string(),
+                    format!("{file}: the template's `{to}` has no value")
+                ),
+                other => panic!("expected an error, got {other:?}"),
+            }
+            tree.write(file, &good);
         }
-        tree.write(TEMPLATE, &good);
+        // A diagram that cannot be drawn.
+        let file = "diagrams/sequence-diagrams.md";
+        let good = fs::read_to_string(tree.path().join(file)).unwrap();
+        let (result, _) = fails_writing_nothing(&tree, &steps, || {
+            tree.write(file, format!("{good}\n```mermaid\npieChart\n```\n"));
+        });
+        assert!(
+            result.is_err_and(|error| error.to_string().starts_with(&format!("{file}: "))),
+            "a diagram it cannot draw"
+        );
+        tree.write(file, &good);
         let text = fs::read_to_string(tree.path().join(TEXT_TEMPLATE)).unwrap();
         let (result, _) = fails_writing_nothing(&tree, &steps, || {
             tree.write(TEXT_TEMPLATE, format!("{text}{{{{structured_data}}}}\n"));
@@ -1818,6 +2395,21 @@ mod tests {
             "mine"
         );
         assert!(marked.join("llms.txt").is_file());
+        fs::remove_dir_all(marked.join("index.html")).unwrap();
+        // And a file where it makes a folder.
+        fs::remove_dir_all(marked.join("instructions")).unwrap();
+        tree.write("out/instructions", "mine");
+        let result = build(tree.path(), &marked, None, &steps, &mut out);
+        match result {
+            Err(Error::Usage(message)) => {
+                assert!(message.contains("is not a directory, where"), "{message}");
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+        assert_eq!(
+            fs::read_to_string(marked.join("instructions")).unwrap(),
+            "mine"
+        );
         assert!(out.is_empty());
     }
 
@@ -1835,7 +2427,7 @@ mod tests {
         assert!(result.unwrap(), "{printed}");
         assert!(
             printed.starts_with(
-                "site: HEAD's commit is unknown, and the page says so: .git is a file"
+                "site: HEAD's commit is unknown, and the site says so: .git is a file"
             ),
             "{printed}"
         );

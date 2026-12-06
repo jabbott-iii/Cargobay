@@ -104,7 +104,7 @@ command, and what to run for each kind of change.
 | `diagrams/` | C4, UML class, component and sequence, data-flow and state diagrams, in Mermaid |
 | `.claude/` | Claude Code settings, hook, subagents, path-scoped rules and skills |
 | `.github/` | CI, CodeQL and Pages workflows, Dependabot, the pull request template and issue form |
-| `site/` | The demo page's template, stylesheet, script and `llms.txt`, which `cargo xtask site` fills (ADR-0030) |
+| `site/` | The demo site's layout, the body of each page in `site/pages/`, its stylesheets, script, icon and `llms.txt`, which `cargo xtask site` fills (ADR-0030, ADR-0080) |
 | `scripts/check-deps.sh` | Fallback dependency check for the Claude Code hook |
 
 ## The constraints that shape everything

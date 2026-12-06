@@ -46,8 +46,8 @@ so they can fill them in.
 - **Status locations:** the roadmap's ticks; the status paragraph of `AGENTS.md`; the status line of
   the root `README.md`; the `## Status` section of each crate's `README.md`, and the `## Usage` line
   of a crate with nothing to use yet; what `diagrams/` draws solid or dashed (ADR-0029); the
-  features' `ticked` lists and summaries in `docs/features.jsonc`; and what the demo page's two
-  diagrams in `site/index.html` draw solid or dashed (ADR-0030)
+  features' `ticked` lists and summaries in `docs/features.jsonc`; and the demo site's guide,
+  `site/pages/instructions.html`, which says what `cargo cb` does today (ADR-0080)
 - **Checked documents:** the "Dependency matrix" of `docs/01-architecture.md` (`cargo xtask
   layers`); the table of reference agents in `docs/subsystems/agents.md` (`cargo test -p xtask`);
   the roadmap's task lines and each crate's `README.md`: its first line, its sections and their
@@ -59,7 +59,9 @@ so they can fill them in.
   roadmap task" in `AGENTS.md`
 - **Diagrams:** Mermaid in Markdown in `diagrams/`, drawn from the code and the specs (ADR-0029):
   what the code has is solid, what the roadmap plans is dashed and names its task, and class
-  diagrams show only types that exist; no check reads them, so parse each changed block
+  diagrams show only types that exist; the demo site draws five of the files with a renderer of
+  its own, and `cargo test -p xtask` fails on a block it cannot read (ADR-0080), so see each
+  changed block draw in GitHub's preview too
 - **Gate evidence:** none: each milestone keeps free-form exit criteria, which a human checks
 
 ## Decisions that are the user's
