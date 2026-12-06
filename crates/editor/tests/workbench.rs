@@ -59,7 +59,10 @@ const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 
 /// A scratch folder of its own, holding the folder the workbench opens,
 /// `project`, and a user data folder, `data`; removed when dropped unless
-/// a test failed, so that what it held can be looked at.
+/// a test failed, so that what it held can be looked at. It is held by its
+/// canonical path, so a file in it has the path its buffer is found by
+/// ([`Buffers::find`]): the temporary folder can be reached through a link
+/// (`/var` on macOS) or by a short name (`RUNNER~1` on Windows).
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -73,7 +76,7 @@ impl Scratch {
         // A folder left by an earlier run with the same process id.
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("project")).expect("make a scratch folder");
-        Self(dir)
+        Self(cargobay_core::path::canonicalize(&dir).expect("canonicalize the scratch folder"))
     }
 
     /// The folder the workbench opens.
