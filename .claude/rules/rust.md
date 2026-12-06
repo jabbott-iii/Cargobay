@@ -65,7 +65,7 @@ so they can fill them in.
   waits on I/O, a child process, a language server, or an agent (`AGENTS.md` rule 6); workers run
   jobs and send their results back with the buffer version each was made for, and the main loop
   drops stale ones
-- **Public API:** none kept stable: every crate is at version 0.1, published or not, and its API
+- **Public API:** none kept stable: every crate is at version 0.2, published or not, and its API
   changes as the roadmap needs (ADR-0076); a break of a public API, a file format, a protocol,
   configuration, data, or behavior needs a task that authorizes it and an ADR (`AGENTS.md` rule
   10); no tool checks for breaks

@@ -2,16 +2,18 @@
 
 ## Supported versions
 
-Cargobay is in development, at version 0.1, and has no releases yet. There
-are no maintenance branches: security fixes land on `main`.
+Cargobay is in development, at version 0.2. There are no maintenance
+branches: security fixes land on `main`.
 
 | Version | Supported |
 | :- | :- |
 | `main` | :white_check_mark: |
-| Earlier commits | :x: |
+| Earlier commits and crates.io releases | :x: |
 
-Once releases begin (`docs/05-release.md`, roadmap M14), the newest release
-is supported as well.
+Each release tag publishes Cargobay's crates on crates.io
+(`docs/05-release.md` → "Crate releases"). Those releases are not
+supported: a fix ships only in the next one. Once Cargobay's own packages
+are released (roadmap M14), the newest release is supported as well.
 
 ## Reporting a vulnerability
 

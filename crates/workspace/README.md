@@ -15,7 +15,7 @@ Layer 2, services. It may use `core`, `platform`, `codec`, `text` and
 
 ## Status
 
-Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+Version 0.2, which a release tag publishes on crates.io (ADR-0076): the
 API changes as the roadmap needs.
 
 Built, with the roadmap task that built it:

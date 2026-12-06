@@ -9,7 +9,7 @@ support. It will also build and sign Android and iOS apps, offer AI
 features through plugged-in language agents, and run plugins written in
 Lunaferra, its author's scripting language derived from Lua 5.5.
 
-**Status:** in development, at version 0.1. The guarded
+**Status:** in development, at version 0.2. The guarded
 workspace and its checks, the contribution workflow, license headers, the
 core library, JSON, TOML and its document model, which writes edits
 back, the text engine's rope, positions,

@@ -18,7 +18,7 @@ says.
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
+Version 0.2, not published (`publish = false`): the API changes as the
 roadmap needs.
 
 Built, with the roadmap task that built it:

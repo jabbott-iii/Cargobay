@@ -15,7 +15,7 @@ matrix in [`docs/01-architecture.md`](../../docs/01-architecture.md) says.
 
 ## Status
 
-Version 0.1, not published (`publish = false`): the API changes as the
+Version 0.2, not published (`publish = false`): the API changes as the
 roadmap needs.
 
 Nothing yet: besides what every library carries (ADR-0028, ADR-0036),

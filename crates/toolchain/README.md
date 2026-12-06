@@ -15,7 +15,7 @@ the dependency matrix in
 
 ## Status
 
-Version 0.1, which a release tag publishes on crates.io (ADR-0076): the
+Version 0.2, which a release tag publishes on crates.io (ADR-0076): the
 API changes as the roadmap needs.
 
 Nothing yet: besides what every library carries (ADR-0028, ADR-0036),

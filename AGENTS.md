@@ -1,6 +1,6 @@
 # Cargobay — zero-dependency IDE (Rust; Linux, macOS, Windows)
 
-**Status:** in development, at version 0.1: `cargo cb` opens a window on
+**Status:** in development, at version 0.2: `cargo cb` opens a window on
 Linux and runs the event-driven main loop, showing the empty shell in
 jabbott.dev's look, its panels, command palette and shortcuts, and does
 nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
