@@ -16,46 +16,68 @@
 //!
 //! Specification: `docs/01-architecture.md` → "The main loop".
 //!
-//! It reads the settings through `workspace::settings` ([`settings`],
-//! M4.7, ADR-0067), opens the GUI's window, builds the shell in a `ui` tree
-//! (`editor::shell`, M3.4, ADR-0060) with the activity bar's icons
+//! It reads the user's settings through `workspace::settings`
+//! ([`settings`], M4.7, ADR-0067), opens the GUI's window, starts the
+//! [`workers`], builds the workbench in a `ui` tree ([`app`],
+//! `editor::workbench`, M4.13, ADR-0079) with the activity bar's icons
 //! registered with the window and the user's bindings over the default
-//! keymap (M4.6, ADR-0064), and runs the event-driven main loop (M3.8,
-//! ADR-0012, ADR-0059) until the window is closed. Each turn waits on the
-//! window until something happens or the earliest deadline passes (`gui`'s,
-//! the most the first present waits for the backdrop, and the shell's, a
-//! tooltip's delay), hands every input event to the shell, which gives it
-//! to the tree before anything else, stops at a close request, fires the
-//! shell's timer, and then renders, which presents only what changed. So
-//! an idle Cargobay waits and draws nothing.
+//! keymap (M4.6, ADR-0064), opens the folder the command line names, if it
+//! names one (M4.3, ADR-0082), and runs the event-driven main loop (M3.8,
+//! ADR-0012, ADR-0059) until the window closes.
+//!
+//! Each turn waits on the window until something happens, a worker wakes
+//! it, or the earliest deadline passes (`gui`'s, the most the first present
+//! waits for the backdrop; the workbench's, a tooltip's or a dialog's
+//! delay; and, while closing, the end of the wait for the saves). It hands
+//! every event to the app, which gives input to the tree before anything
+//! else; takes at most [`workers::MAX_RESULTS_PER_TURN`] of the workers'
+//! results; sends the workers the jobs the app queued and gives the window
+//! its clipboard requests; ends once closing is done; fires the timers;
+//! and then renders, which presents only what changed. So an idle Cargobay
+//! waits and draws nothing, and the main thread never waits on the file
+//! system (`AGENTS.md` rule 6).
 //!
 //! `--print-startup-time` prints, on standard output, the time from the
 //! start of `main` to the return of the first present (ADR-0045).
 
+mod app;
+mod jobs;
 mod settings;
+#[cfg(test)]
+mod testing;
+mod workers;
 
+use std::ffi::OsString;
 use std::fmt;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use cargobay_core::cli::Args;
-use cargobay_editor::shell::{Flow, Shell, View};
+use cargobay_core::log::info;
+use cargobay_editor::EditorError;
+use cargobay_editor::shell::View;
 use cargobay_gui::{Gui, GuiError, Icon, icons};
-use cargobay_platform::events::Event;
+use cargobay_platform::clipboard::Selection;
 use cargobay_platform::window::WindowConfig;
-use cargobay_ui::{Tree, UiError};
+use cargobay_ui::UiError;
+
+use crate::app::{App, Dirs, WindowRequest};
+use crate::settings::Logged;
+use crate::workers::{MAX_RESULTS_PER_TURN, Wake, Workers};
 
 /// The exit code for a command line that was not understood.
 const EXIT_USAGE: u8 = 2;
 
 /// What the command line accepts.
-const USAGE: &str = "usage: cargobay [--print-startup-time]";
+const USAGE: &str = "usage: cargobay [--print-startup-time] [FOLDER]";
 
 fn main() -> ExitCode {
     let start = Instant::now();
-    let result = Args::from_env()
-        .map_err(|error| error.to_string())
+    let result = utf8_arguments(std::env::args_os().skip(1).map(OsString::into_string))
+        .and_then(|args| Args::new(args).map_err(|error| error.to_string()))
         .and_then(Options::parse)
         .map_err(Error::Usage)
         .and_then(|options| run(&options, start, &mut io::stdout()));
@@ -80,20 +102,49 @@ fn main() -> ExitCode {
 struct Options {
     /// `--print-startup-time`.
     print_startup_time: bool,
+    /// The folder to open, if one is named.
+    folder: Option<PathBuf>,
+}
+
+/// The arguments, each as UTF-8, or an error naming the first that is
+/// not. `Args::from_env` would read it lossily, so that `proj\xff` would
+/// name another folder, `proj\u{FFFD}`, which anyone may make (ADR-0083).
+fn utf8_arguments(
+    args: impl IntoIterator<Item = Result<String, OsString>>,
+) -> Result<Vec<String>, String> {
+    args.into_iter()
+        .enumerate()
+        .map(|(n, arg)| {
+            arg.map_err(|raw| {
+                format!(
+                    "argument {} is not UTF-8: `{}`",
+                    n + 1,
+                    raw.to_string_lossy()
+                )
+            })
+        })
+        .collect()
 }
 
 impl Options {
-    /// Reads `args`, which take no files or other options yet; an error
-    /// says which argument was not understood.
+    /// Reads `args`: the flag, and at most one folder; an error says which
+    /// argument was not understood.
     fn parse(mut args: Args) -> Result<Self, String> {
         let print_startup_time = args.flag("--print-startup-time");
-        let positional = args.finish().map_err(|error| error.to_string())?;
-        if let Some(argument) = positional.first() {
+        let mut positional = args
+            .finish()
+            .map_err(|error| error.to_string())?
+            .into_iter();
+        let folder = positional.next().map(PathBuf::from);
+        if let Some(argument) = positional.next() {
             return Err(format!(
-                "unexpected argument `{argument}`: Cargobay opens no files yet"
+                "unexpected argument `{argument}`: Cargobay opens one folder"
             ));
         }
-        Ok(Self { print_startup_time })
+        Ok(Self {
+            print_startup_time,
+            folder,
+        })
     }
 }
 
@@ -104,8 +155,12 @@ enum Error {
     Usage(String),
     /// The window could not be opened or drawn.
     Gui(GuiError),
-    /// The shell's tree refused a change, which would be a bug.
+    /// The tree refused a change, which would be a bug.
     Ui(UiError),
+    /// The workbench failed, which would be a bug.
+    Editor(EditorError),
+    /// Not one worker thread could be started.
+    Workers(io::Error),
 }
 
 impl fmt::Display for Error {
@@ -114,6 +169,8 @@ impl fmt::Display for Error {
             Self::Usage(error) => write!(f, "{error}"),
             Self::Gui(error) => write!(f, "{error}"),
             Self::Ui(error) => write!(f, "the shell failed: {error}"),
+            Self::Editor(error) => write!(f, "the workbench failed: {error}"),
+            Self::Workers(error) => write!(f, "no worker thread started: {error}"),
         }
     }
 }
@@ -124,39 +181,69 @@ impl std::error::Error for Error {
             Self::Usage(_) => None,
             Self::Gui(error) => Some(error),
             Self::Ui(error) => Some(error),
+            Self::Editor(error) => Some(error),
+            Self::Workers(error) => Some(error),
         }
     }
 }
 
-/// Reads the settings, opens the window, builds the shell and runs the
-/// main loop until the window is asked to close, writing the startup time
-/// to `out` after the first present if `options` asks.
+/// Reads the settings, opens the window, starts the workers, builds the
+/// workbench, opens the folder `options` names, and runs the main loop
+/// until the window closes, writing the startup time to `out` after the
+/// first present if `options` asks.
 fn run(options: &Options, start: Instant, out: &mut dyn Write) -> Result<(), Error> {
-    let settings = settings::load();
+    let user = settings::user_file();
+    let settings = settings::resolve(user.as_ref(), None, Logged::All);
     let mut gui = Gui::open(&WindowConfig::default()).map_err(Error::Gui)?;
     for view in View::ALL {
         gui.set_icon(view.icon(), icon(view));
     }
-    let mut tree = Tree::new();
-    let mut shell = Shell::new(&mut tree, settings.panels).map_err(Error::Ui)?;
-    let keymap = settings::keymap(shell.registry(), &settings);
-    shell.set_keymap(keymap);
+    let waker = gui.waker();
+    let wake: Wake = Arc::new(move || waker.wake());
+    let workers = Workers::start(workers::count(), &wake).map_err(Error::Workers)?;
+    info!("{} worker threads started", workers.started());
+    let mut app = App::new(&settings, user, Dirs::find()).map_err(Error::Editor)?;
+    if let Some(folder) = &options.folder {
+        app.open_folder(folder.clone());
+    }
     let mut events = Vec::with_capacity(64);
     let mut first = true;
+    let mut more = false;
     loop {
         events.clear();
-        let deadline = earliest(gui.next_deadline(), shell.next_deadline());
+        // Results left from the last turn: no waiting.
+        let deadline = if more {
+            Some(Instant::now())
+        } else {
+            earliest(gui.next_deadline(), app.next_deadline())
+        };
         gui.wait_events(deadline, &mut events).map_err(Error::Gui)?;
-        if handle(&mut tree, &mut shell, &events, Instant::now()).map_err(Error::Ui)? == Flow::Quit
+        let now = Instant::now();
         {
+            let metrics = gui.metrics();
+            for event in &events {
+                app.handle(event, now, &metrics).map_err(Error::Editor)?;
+            }
+            more = take_results(&mut app, &workers, now).map_err(Error::Editor)?;
+        }
+        for job in app.take_jobs() {
+            workers.send(job);
+        }
+        for request in app.take_window() {
+            match request {
+                WindowRequest::Copy(text) => gui.set_selection(Selection::Clipboard, &text),
+                WindowRequest::Paste => gui.request_selection(Selection::Clipboard),
+            }
+        }
+        if app.finished(Instant::now()) {
             return Ok(());
         }
-        shell.update(&mut tree, Instant::now()).map_err(Error::Ui)?;
-        let mut presented = gui.render(&mut tree).map_err(Error::Gui)?;
+        app.update(Instant::now()).map_err(Error::Ui)?;
+        let mut presented = gui.render(app.tree_mut()).map_err(Error::Gui)?;
         // A layout can move a node under the pointer at rest, which opens
         // or closes a tooltip: drawn at once, not at the next event.
-        if shell.update(&mut tree, Instant::now()).map_err(Error::Ui)? {
-            presented |= gui.render(&mut tree).map_err(Error::Gui)?;
+        if app.update(Instant::now()).map_err(Error::Ui)? {
+            presented |= gui.render(app.tree_mut()).map_err(Error::Gui)?;
         }
         if presented && first {
             first = false;
@@ -169,6 +256,18 @@ fn run(options: &Options, start: Instant, out: &mut dyn Write) -> Result<(), Err
             }
         }
     }
+}
+
+/// Gives `app` the workers' results waiting, at `now`, at most
+/// [`MAX_RESULTS_PER_TURN`] of them; returns whether more may wait.
+fn take_results(app: &mut App, workers: &Workers, now: Instant) -> Result<bool, EditorError> {
+    for _ in 0..MAX_RESULTS_PER_TURN {
+        let Some(done) = workers.try_recv() else {
+            return Ok(false);
+        };
+        app.finish(done, now)?;
+    }
+    Ok(true)
 }
 
 /// The outline `view`'s button shows, from `gui`'s icons (ADR-0060).
@@ -189,30 +288,6 @@ fn earliest(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
     }
-}
-
-/// Answers a turn's `events` in order, at `now`: each input event goes to
-/// the shell, which gives it to the tree first, and a close request, or a
-/// command that closes the window, ends the loop, leaving the events after
-/// it unanswered. The rest are `gui`'s, which took them as it waited.
-fn handle(
-    tree: &mut Tree,
-    shell: &mut Shell,
-    events: &[Event],
-    now: Instant,
-) -> Result<Flow, UiError> {
-    for event in events {
-        match event {
-            Event::Input(input) => {
-                if shell.handle(tree, input, now)? == Flow::Quit {
-                    return Ok(Flow::Quit);
-                }
-            }
-            Event::CloseRequested => return Ok(Flow::Quit),
-            Event::Resized(_) | Event::Exposed(_) | Event::Woken | Event::Pasted { .. } => {}
-        }
-    }
-    Ok(Flow::Continue)
 }
 
 /// The line `--print-startup-time` prints: the time to the first frame, in
@@ -254,75 +329,17 @@ fn is_escaped(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use cargobay_core::geom::{DeviceRect, DeviceSize, Size};
-    use cargobay_core::input::{InputEvent, Key, Modifiers};
-    use cargobay_editor::shell::Panels;
-    use cargobay_ui::metrics::FixedMetrics;
-
     use super::*;
 
     fn parse(args: &[&str]) -> Result<Options, String> {
         Options::parse(Args::new(args.iter().copied()).expect("within the limits"))
     }
 
-    /// The shell in a tree, laid out.
-    fn shell() -> (Tree, Shell) {
-        let mut tree = Tree::new();
-        let shell = Shell::new(&mut tree, Panels::default()).expect("the shell builds");
-        let _ = tree.frame(Size::new(1280.0, 800.0), &FixedMetrics::DEFAULT);
-        (tree, shell)
-    }
-
-    fn ctrl(key: Key) -> Event {
-        Event::Input(InputEvent::KeyDown {
-            key,
-            modifiers: Modifiers::CTRL,
-            repeat: false,
-        })
-    }
-
-    #[test]
-    fn input_goes_to_the_shell_in_order() {
-        let (mut tree, mut shell) = shell();
-        let now = Instant::now();
-        let flow = handle(&mut tree, &mut shell, &[ctrl(Key::B)], now).expect("handled");
-        assert_eq!(flow, Flow::Continue);
-        assert!(!shell.panels().side);
-        let flow = handle(
-            &mut tree,
-            &mut shell,
-            &[
-                Event::Exposed(DeviceRect::new(0, 0, 8, 8)),
-                Event::Resized(DeviceSize::new(640, 400)),
-                Event::Woken,
-                ctrl(Key::B),
-                ctrl(Key::J),
-            ],
-            now,
-        )
-        .expect("handled");
-        assert_eq!(flow, Flow::Continue, "the events gui takes are passed over");
-        assert_eq!(
-            shell.panels(),
-            Panels {
-                side: true,
-                bottom: false
-            }
-        );
-    }
-
-    #[test]
-    fn a_close_request_ends_the_loop_before_the_events_after_it() {
-        let (mut tree, mut shell) = shell();
-        let flow = handle(
-            &mut tree,
-            &mut shell,
-            &[Event::CloseRequested, ctrl(Key::B)],
-            Instant::now(),
-        )
-        .expect("handled");
-        assert_eq!(flow, Flow::Quit);
-        assert!(shell.panels().side, "the Ctrl+B after it went nowhere");
+    fn options(print_startup_time: bool, folder: Option<&str>) -> Options {
+        Options {
+            print_startup_time,
+            folder: folder.map(PathBuf::from),
+        }
     }
 
     #[test]
@@ -346,28 +363,52 @@ mod tests {
     }
 
     #[test]
-    fn the_command_line_takes_only_the_startup_flag() {
+    fn an_argument_that_is_not_utf8_is_refused_by_its_place() {
+        let given = |args: &[&str]| -> Vec<Result<String, OsString>> {
+            args.iter().map(|arg| Ok((*arg).to_string())).collect()
+        };
         assert_eq!(
-            parse(&[]),
-            Ok(Options {
-                print_startup_time: false
-            })
+            utf8_arguments(given(&["--print-startup-time", "proj"])),
+            Ok(vec!["--print-startup-time".to_string(), "proj".to_string()])
         );
+        assert_eq!(utf8_arguments(given(&[])), Ok(Vec::new()));
+        // `OsString::into_string` gives back the argument it could not
+        // read; this one stands for `proj\xff`, whose lossy form it is.
+        let mut refused = given(&["--print-startup-time"]);
+        refused.push(Err(OsString::from("proj\u{FFFD}")));
+        refused.push(Err(OsString::from("other")));
         assert_eq!(
-            parse(&["--print-startup-time"]),
-            Ok(Options {
-                print_startup_time: true
-            })
+            utf8_arguments(refused),
+            Err("argument 2 is not UTF-8: `proj\u{FFFD}`".to_string()),
+            "the first is named"
+        );
+    }
+
+    #[test]
+    fn the_command_line_takes_the_startup_flag_and_one_folder() {
+        assert_eq!(parse(&[]), Ok(options(false, None)));
+        assert_eq!(parse(&["--print-startup-time"]), Ok(options(true, None)));
+        assert_eq!(parse(&["project"]), Ok(options(false, Some("project"))));
+        assert_eq!(
+            parse(&["/home/me/project", "--print-startup-time"]),
+            Ok(options(true, Some("/home/me/project")))
         );
         assert_eq!(
             parse(&["--tui"]),
             Err("unexpected argument `--tui` (argument 1)".to_string())
         );
         assert_eq!(
-            parse(&["--print-startup-time", "notes.md"]),
-            Err("unexpected argument `notes.md`: Cargobay opens no files yet".to_string())
+            parse(&["--print-startup-time", "one", "two"]),
+            Err("unexpected argument `two`: Cargobay opens one folder".to_string())
         );
-        assert!(parse(&["--", "--print-startup-time"]).is_err());
+    }
+
+    #[test]
+    fn after_two_dashes_an_argument_is_a_folder() {
+        assert_eq!(
+            parse(&["--", "--print-startup-time"]),
+            Ok(options(false, Some("--print-startup-time")))
+        );
     }
 
     #[test]

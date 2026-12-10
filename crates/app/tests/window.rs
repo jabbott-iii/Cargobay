@@ -13,7 +13,9 @@
 // limitations under the License.
 
 //! The binary's main loop under an X server (M3.8, ADR-0012): it reaches
-//! its first frame, then waits without using the processor. Like
+//! its first frame, then waits without using the processor, with no folder
+//! and with a folder named on the command line, which opens untrusted
+//! (M4.3, ADR-0082). Like
 //! `cargobay-gui`'s window tests, this runs only with `CARGOBAY_IT_X11=1`,
 //! under `xvfb-run` (ADR-0039, ADR-0041), and prints `SKIPPED:` otherwise.
 //!
@@ -24,6 +26,7 @@
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -79,15 +82,17 @@ impl Drop for Running {
 /// -- --print-startup-time` checks on the reference machine.
 const FIRST_FRAME: Duration = Duration::from_secs(20);
 
-/// Starts the binary with `--print-startup-time` and waits for its startup
-/// line, starting it again while it exits first, as it does when the
-/// server refuses the connection while stock `xvfb-run`'s Xvfb resets
-/// after its last client leaves.
-fn start() -> (Running, String) {
+/// Starts the binary with `--print-startup-time` and `args`, and `envs`
+/// set, and waits for its startup line, starting it again while it exits
+/// first, as it does when the server refuses the connection while stock
+/// `xvfb-run`'s Xvfb resets after its last client leaves.
+fn start(args: &[&Path], envs: &[(&str, &Path)]) -> (Running, String) {
     let mut last = String::new();
     for _ in 0..20 {
         let mut child = Command::new(env!("CARGO_BIN_EXE_cargobay"))
             .arg("--print-startup-time")
+            .args(args)
+            .envs(envs.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -140,22 +145,9 @@ fn ticks(pid: u32) -> u64 {
     field(14) + field(15)
 }
 
-#[test]
-fn the_loop_reaches_its_first_frame_then_uses_no_processor_while_idle() {
-    if !x11("the_loop_reaches_its_first_frame_then_uses_no_processor_while_idle") {
-        return;
-    }
-    let (running, line) = start();
-    let ms = line
-        .strip_prefix("first frame: ")
-        .and_then(|rest| rest.strip_suffix(" ms\n"))
-        .and_then(|ms| ms.parse::<f64>().ok());
-    assert!(
-        ms.is_some_and(|ms| ms > 0.0),
-        "{line:?}; standard error: {}",
-        running.stderr()
-    );
-
+/// Checks that `running` uses at most a tick of processor time in a
+/// second, after two for the backdrop's build to land.
+fn idles(running: &Running) {
     // The backdrop's build may still be landing if the first present gave
     // up waiting for it; give it time, then nothing should run.
     thread::sleep(Duration::from_secs(2));
@@ -169,5 +161,75 @@ fn the_loop_reaches_its_first_frame_then_uses_no_processor_while_idle() {
         used <= 1,
         "the idle binary used {used} ticks of processor time in a second; standard error: {}",
         running.stderr()
+    );
+}
+
+/// A folder of the test's own under the temporary folder, removed when
+/// dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("cargobay-window-{name}-{}", std::process::id()));
+        // A folder left by an earlier run with the same process id.
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("make a scratch folder");
+        Self(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // Best effort: a folder left behind is only clutter.
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn the_loop_reaches_its_first_frame_then_uses_no_processor_while_idle() {
+    if !x11("the_loop_reaches_its_first_frame_then_uses_no_processor_while_idle") {
+        return;
+    }
+    let (running, line) = start(&[], &[]);
+    let ms = line
+        .strip_prefix("first frame: ")
+        .and_then(|rest| rest.strip_suffix(" ms\n"))
+        .and_then(|ms| ms.parse::<f64>().ok());
+    assert!(
+        ms.is_some_and(|ms| ms > 0.0),
+        "{line:?}; standard error: {}",
+        running.stderr()
+    );
+    idles(&running);
+}
+
+#[test]
+fn a_folder_named_opens_untrusted_and_the_loop_still_idles() {
+    if !x11("a_folder_named_opens_untrusted_and_the_loop_still_idles") {
+        return;
+    }
+    let scratch = Scratch::new("folder");
+    let project = scratch.0.join("project");
+    let (config, data) = (scratch.0.join("config"), scratch.0.join("data"));
+    for dir in [&project, &config, &data] {
+        fs::create_dir_all(dir).expect("make the folders");
+    }
+    fs::write(project.join("notes.md"), "# Notes\n").expect("write a file");
+    let (running, line) = start(
+        &[&project],
+        &[("XDG_CONFIG_HOME", &config), ("XDG_DATA_HOME", &data)],
+    );
+    assert!(line.starts_with("first frame: "), "{line:?}");
+    idles(&running);
+    let stderr = running.stderr();
+    assert!(!stderr.contains("did not open"), "{stderr}");
+    assert!(
+        !data.join("cargobay").join("trust.toml").exists(),
+        "untrusted until the user trusts it"
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("notes.md")).expect("still there"),
+        "# Notes\n"
     );
 }

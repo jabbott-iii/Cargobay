@@ -34,7 +34,7 @@ use cargobay_ui::Tree;
 use cargobay_ui::draw::IconId;
 use cargobay_ui::theme::Token;
 
-use crate::{GuiError, Icon, Painter};
+use crate::{FontMetrics, GuiError, Icon, Painter};
 
 /// What the window shows, without the window.
 #[derive(Debug)]
@@ -151,6 +151,12 @@ impl Screen {
             self.icons_changed = true;
         }
         replaced
+    }
+
+    /// The metrics frames are measured with: the painter's, at the
+    /// window's scale.
+    pub(crate) const fn metrics(&self) -> FontMetrics<'_> {
+        self.painter.metrics(self.scale)
     }
 
     /// Whether the base is the backdrop of the frame's size.

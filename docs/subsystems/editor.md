@@ -96,11 +96,17 @@ rustdoc is authoritative for the rules, names and limits; in short:
 
 The binary reads its panel settings and `[keymap]` through `settings`
 (M4.7). M4.13 builds the trust prompt, which shows `trust::check`'s
-verdict and the check's limits (ADR-0077, ADR-0078); M4.3 opens folders
-from the command line, passes the home folder to `TrustStore::load`,
-runs the check on a worker, shows the prompt, runs the check again each
-time a trusted folder opens, declares the editor's settings and gives the keymap a trusted
-folder's `[keymap]` layer; M4.5 reloads settings when the file changes.
+verdict and the check's limits (ADR-0077, ADR-0078). From M4.3
+(ADR-0082) the binary opens a folder named on its command line, passes
+the home folder to `TrustStore::load`, and runs the check on a worker
+each time a folder opens, a trusted one too: a trusted folder the check
+finds nothing about is trusted at once, and any other shows the prompt,
+a trusted one the check now warns about keeping its grant until the
+user answers. It declares the editor's settings, `editor.soft_wrap` and
+`editor.tab_size` (1 to 16, default 4), and gives the keymap a trusted
+folder's `[keymap]` layer, logging only that file's warnings and
+problems when the folder is trusted. M4.5 reloads settings when the file
+changes.
 
 Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
 `files`, and `session`. Their rustdoc is authoritative; in short:
@@ -110,8 +116,9 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
   `ReadDirJob`), plain values a worker thread runs, and take back what
   each did. A result carries the buffer and its version, or the folder
   and its read, so a stale one is dropped: a save for a buffer since
-  closed, or a folder's read that a later read replaced. Who runs the
-  jobs, and the channel back to the main loop, is M4.3's binary.
+  closed, or a folder's read that a later read replaced. The binary runs
+  them on its workers, whose results wake the main loop (M4.3,
+  `docs/01-architecture.md` → "Main loop").
 - **A buffer is one file,** keyed by its canonical path, so two spellings
   of a path or a link and its target open one buffer. It holds a rope and
   the `History` every edit goes through; each `Buffer::edit` raises its
@@ -170,8 +177,8 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
 
 What is built (M4.1, ADR-0063): `editor::view::EditorView` shows a
 `text` rope in a `ui` tree, painted through draw lists alone, so `gui`
-and `tui` can both show it; the binary shows none until M4.3 opens a
-file. The rustdoc of `editor::view` is authoritative for its sizes and
+and `tui` can both show it; the binary shows one for each file opened,
+from M4.3. The rustdoc of `editor::view` is authoritative for its sizes and
 behavior; in short:
 
 - the text in JetBrains Mono 14 px / 1.5 on `editor-bg`, with a gutter of
@@ -226,7 +233,8 @@ their rules, names and limits; in short:
   `window.close` and `palette.open` ("Command Palette: Show"), from M4.2
   the 40 editing commands after them ("Editing" below), and from M4.13
   the workbench's 5 after those, `view.splitEditor` and
-  `view.focusGroup1` to `view.focusGroup4` ("Workbench" below);
+  `view.focusGroup1` to `view.focusGroup4`, and from M4.3 its sixth,
+  `file.save` ("Workbench" below);
 - keys are steps separated by one space, each its modifiers (`ctrl`,
   `shift`, `alt`, `super`, each at most once, in any order) and one key,
   joined by `+`: `ctrl+shift+p`, `ctrl+k ctrl+s`. A key is named by its
@@ -241,11 +249,14 @@ their rules, names and limits; in short:
   `crates/editor/keymaps/default.toml`, which `cargo xtask crates` keeps
   byte for byte the same (ADR-0076): `start = "insert"`, and
   `[keymap.insert]` with the four shortcuts the shell had, from M4.2
-  the editing commands' 41 bindings, and from M4.13 the workbench's five:
-  Ctrl+\ and Ctrl+1 to Ctrl+4. The user's
+  the editing commands' 41 bindings, from M4.13 the workbench's five:
+  Ctrl+\ and Ctrl+1 to Ctrl+4, and from M4.3 Ctrl+S. The user's
   bindings are `settings.toml`'s `[keymap.<mode>]` tables, a layer over
   it, read once at start by the binary, where an empty string unbinds the
-  default's keys;
+  default's keys. A trusted folder's `.cargobay/settings.toml` may have
+  `[keymap.<mode>]` tables too, a third layer over both by the same
+  rules (`keymap::Layer::Workspace`, M4.3, ADR-0082), which the binary
+  gives only while the folder is trusted;
 - a binding may name `mode.enter.<mode>`, which pushes a mode the keymap
   has, or `mode.leave`, which pops one, never the last; the stack holds at
   most 32 modes;
@@ -258,13 +269,13 @@ their rules, names and limits; in short:
 - reading never fails for a binding: each problem is kept with the
   keymap, naming the layer, the mode and the keys. Conflicts (the same
   keys twice in one mode and layer, where the first wins; keys that start
-  another binding's in one mode, in either layer, where the shorter wins)
+  another binding's in one mode, in any layer, where the shorter wins)
   and errors (keys that do not read, a value that is not a string, an
   unknown command or mode, a bad mode, a layer past its limits) are logged
-  by the binary as warnings, and overrides (a user binding of a default's
-  keys) at info, the first 64 and then how many more there were;
-- reading takes its limits, by default 4,096 bindings and 32 modes a layer
-  and 8 steps a sequence, never panics, and has a fuzz target, `keymap`.
+  by the binary as warnings, and overrides (a binding of keys a layer
+  below binds) at info, the first 64 and then how many more there were;
+- reading takes its limits, by default 4,096 bindings and 32 modes a layer,
+  each layer within them on its own, and 8 steps a sequence, never panics, and has a fuzz target, `keymap`.
   Every entry of a layer counts toward its limits before it is looked at,
   so a layer gives at most `max_modes + 1` problems about its modes and
   `2 × max_bindings + 1` about its bindings, however large its tables.
@@ -332,8 +343,12 @@ arrows, Ctrl+arrows, Home and End, Ctrl+Home and Ctrl+End, Page Up and
 Page Down, each with Shift to select; Backspace, Delete, Ctrl+Backspace and
 Ctrl+Delete; Enter, Tab and Shift+Tab; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y;
 Ctrl+C, Ctrl+X and Ctrl+V; Ctrl+A; Shift+Alt+Up and Shift+Alt+Down; and
-Escape. The binary shows no editor until M4.3, which puts the workbench
-in the window and routes the window's clipboard to it.
+Escape. From M4.3 the binary puts the workbench in the window and routes
+the window's clipboard to it. An editor's tab size, from the
+`editor.tab_size` setting (`Editor::set_tab_size`, kept from 1 to 16, 4
+by default), sets the spaces Tab and an indent of lines add and the
+spaces Shift+Tab removes; a tab character still shows 4 columns wide
+(ADR-0082).
 
 ### Workbench
 
@@ -387,7 +402,7 @@ for its rules; in short:
   editors (typing, presses and drags on their text), then to the
   workbench's widgets (tabs, the explorer, the dialogs) and the shell's.
   A key no widget handled and no modal blocked goes to the keymap: the
-  shell runs its commands, the workbench its five, and the editor whose
+  shell runs its commands, the workbench its six, and the editor whose
   text has focus the editing commands, as the palette does, which lists
   every command.
 - **The trust prompt.** `Workbench::ask_trust` opens a modal dialog for a
@@ -438,9 +453,33 @@ for its rules; in short:
   its last line ending in an ellipsis, and the accessibility tree has all
   of it.
 
-Left for later: M4.3 puts the workbench in the window, opens a folder,
-asks trust, captures and saves the session, and binds a save; until then
-the title strip says `NO FOLDER`. No prompt yet asks to discard a modified
+Also built (M4.3, ADR-0082), for the binary, which shows the workbench
+in the window:
+
+- **Save.** `file.save` ("File: Save"), on Ctrl+S, asks the owner to
+  save the buffer of the editor with focus, or else the active group's,
+  as `Request::SaveFile`.
+- **The folder's name.** `Shell::set_folder` names the open folder in the
+  title strip as it is, user content, never uppercase, its hidden
+  characters shown as U+FFFD; with none it says `NO FOLDER`.
+- **Toasts.** `Workbench::notify` shows a toast, its text shown the same
+  way, for what the owner reports: a folder that did not open, a file
+  that opened read-only or did not save.
+- **The session.** `Workbench::session` captures the open folder's
+  groups, side by side, with each editor's path, selection and scroll
+  and the active group, for the owner to save; `restore` of it lays the
+  same workbench out again.
+- **Editor settings.** `workbench::EditorSettings`, soft wrap and the
+  tab size, which `Workbench::set_editor_settings` gives every editor
+  open and each one opened after.
+- **The close question.** `Workbench::ask_close` opens a modal dialog
+  listing the files with unsaved changes, from the open folder when
+  inside it, with **Cancel** and **Close anyway**; the answer comes back
+  as `Request::Close`. **Close anyway** acts, so it opens disabled and
+  follows the delay and the keys held as **Trust** does; Escape and
+  **Cancel** keep the window open.
+
+Left for later: no prompt yet asks to discard a modified
 buffer whose last editor closes (the owner keeps it open). `restore`
 ignores a split's axis and weights, and a split or a close shares the
 space anew rather than keeping the user's splitter positions. Tabs show
@@ -471,7 +510,8 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
 `editor::shell` is authoritative for its sizes and behavior; in short:
 
 - a title strip 40 high, with the brand, the workspace's line (`NO
-  FOLDER` until M4.3 opens one) and the header's `teal` glow rule; an
+  FOLDER`, or from M4.3 the open folder's name) and the header's `teal`
+  glow rule; an
   activity bar 48 wide with an outline icon for each view (`gui::icons`)
   and a tooltip naming it; a status bar 24 high on `bar`, with
   rust-analyzer's and git's status dots, off until their tasks, and the
@@ -514,6 +554,8 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
 
 - **Trust prompt** when opening a folder (built in M4.13, "Workbench"
   above; the window shows it from M4.3).
+- **Close question** when the window closes with unsaved changes (built
+  in M4.3, ADR-0082).
 - **Save question** when a save would split a hard link or change a
   file's owner or group (built in M4.13, ADR-0068, ADR-0070).
 - **Install plan** before any managed install (steps, sources, licenses).
@@ -550,13 +592,15 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   M4.6): the default keymap, with no problems and every binding naming a
   registered command; a keymap of two modes switching between them;
   pending sequences, their cancel, auto-repeats and modifier keys; the
-  user's layer, its overrides and its modes; each conflict and error
-  reported; the limits at their defaults; the file's errors; and a
-  property test of the engine's bounds. Unit tests check the notation
+  user's layer, its overrides and its modes; from M4.3 a trusted
+  folder's layer over both, with its own limits; each conflict and error
+  reported, naming its layer; the limits at their defaults; the file's
+  errors; and a property test of the engine's bounds. Unit tests check the notation
   (with a property test that any spelling of keys reads back the same),
   the command ids and the registry. The fuzz target `keymap`
   (`crates/editor/tests/fuzz.rs`) reads any text as a keymap file, as the
-  user's layer and as keys (`docs/04-quality.md` → "Fuzz smoke").
+  user's layer, split between the user's and the workspace layers, and as
+  keys (`docs/04-quality.md` → "Fuzz smoke").
 - The editor view's behavior, headless (`crates/editor/tests/view.rs`,
   M4.1): the gutter, tab stops, hidden characters' markers, selections and
   cursors, the current line, scrolling with soft wrap off and on, the
@@ -662,13 +706,18 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   with its file and reasons, each of its three answers reported to the
   owner and carried out through `Buffers` (in place writing through both
   names of a hard link, a new file splitting it, and Cancel, Escape and
-  another dialog saving nothing); the palette listing all 59 commands
+  another dialog saving nothing); the palette listing all 60 commands
   and running the workbench's; and the explorer's parts showing only in
-  the Explorer view. Unit tests in `workbench/dialogs.rs` check a
+  the Explorer view. From M4.3: Ctrl+S and `file.save` asking to save
+  the right buffer; the title strip naming the folder; a session holding
+  each group's editors and restoring to itself; a toast's hidden
+  characters and its close; the editor settings reaching every editor;
+  and the close question, its files, its delay and each answer. Unit tests in `workbench/dialogs.rs` check a
   paragraph's hidden characters made U+FFFD, the three flags kept whole,
   and the ellipsis that ends a cut paragraph.
 - Golden frames of the workbench at 1280 × 800, drawn by the binary's
   `tests/golden.rs` (M4.13): the explorer with a folder open, ignored
   entries dimmed and a file open; two groups after a split, a file in
-  each; and the trust prompt with three warnings.
+  each; and the trust prompt with three warnings; from M4.3, which names
+  the folder in each, the close question over two changed files.
 - Responsiveness suite with slow fakes (`docs/04-quality.md`).

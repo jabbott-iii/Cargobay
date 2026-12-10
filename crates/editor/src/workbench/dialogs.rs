@@ -13,8 +13,9 @@
 // limitations under the License.
 
 //! The dialogs that protect the user: the trust prompt and the save
-//! question (M4.13, ADR-0068, ADR-0070, ADR-0078), modal dialogs of `ui`
-//! whose body holds paragraphs that wrap to its width.
+//! question (M4.13, ADR-0068, ADR-0070, ADR-0078), and the close question
+//! (M4.3, ADR-0082), modal dialogs of `ui` whose body holds paragraphs
+//! that wrap to its width.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -37,9 +38,9 @@ use cargobay_workspace::buffers::SaveQuestion;
 use cargobay_workspace::trust::Verdict;
 
 use super::{
-    MAX_PARAGRAPH_LINES, NO_WARNINGS, REFUSED_TEXT, Request, SAVE_TEXT, SAVE_TITLE, SaveAnswer,
-    TRUST_ACLS, TRUST_LIMITS, TRUST_SERVERS, TRUST_TEXT, TRUST_TITLE, TrustAnswer, WARNINGS,
-    WARNINGS_HEIGHT,
+    CLOSE_TEXT, CLOSE_TITLE, CloseAnswer, MAX_PARAGRAPH_LINES, NO_WARNINGS, REFUSED_TEXT, Request,
+    SAVE_TEXT, SAVE_TITLE, SaveAnswer, TRUST_ACLS, TRUST_LIMITS, TRUST_SERVERS, TRUST_TEXT,
+    TRUST_TITLE, TrustAnswer, UNSAVED_HEIGHT, WARNINGS, WARNINGS_HEIGHT,
 };
 
 /// The space between the trust prompt's warnings.
@@ -64,13 +65,21 @@ pub(super) enum Dialog {
         new_file: NodeId,
         cancel: NodeId,
     },
+    /// The close question.
+    Close {
+        node: NodeId,
+        /// **Close anyway**.
+        close: NodeId,
+        /// **Cancel**.
+        cancel: NodeId,
+    },
 }
 
 impl Dialog {
     /// Its root, the dialog.
     pub(super) const fn node(&self) -> NodeId {
         match self {
-            Self::Trust { node, .. } | Self::Save { node, .. } => *node,
+            Self::Trust { node, .. } | Self::Save { node, .. } | Self::Close { node, .. } => *node,
         }
     }
 
@@ -107,17 +116,25 @@ impl Dialog {
                     None => (dismissed || pressed(*cancel)).then_some(self.declined()),
                 }
             }
+            Self::Close { close, cancel, .. } => {
+                if pressed(*close) {
+                    Some(Request::Close(CloseAnswer::Close))
+                } else {
+                    (dismissed || pressed(*cancel)).then_some(Request::Close(CloseAnswer::Cancel))
+                }
+            }
         }
     }
 
     /// Its buttons that act, which open disabled (ADR-0079): **Trust**,
-    /// if it has one, or **New file** and **In place**.
+    /// if it has one, **New file** and **In place**, or **Close anyway**.
     pub(super) fn acting(&self) -> Vec<NodeId> {
         match self {
             Self::Trust { trust, .. } => trust.iter().copied().collect(),
             Self::Save {
                 new_file, in_place, ..
             } => vec![*new_file, *in_place],
+            Self::Close { close, .. } => vec![*close],
         }
     }
 
@@ -129,6 +146,7 @@ impl Dialog {
             Self::Save { question, .. } => Request::Save(SaveAnswer::Cancel {
                 buffer: question.buffer(),
             }),
+            Self::Close { .. } => Request::Close(CloseAnswer::Cancel),
         }
     }
 }
@@ -279,6 +297,56 @@ fn fill_save(
         Button::new("In place", ButtonKind::Teal).node().disabled(),
     )?;
     Ok([cancel, new_file, in_place])
+}
+
+/// Opens the close question for the files named `unsaved`, each as it
+/// shows (a path inside the open folder from it).
+pub(super) fn close(tree: &mut Tree, unsaved: &[String]) -> Result<Dialog, UiError> {
+    let node = Modal::new(CLOSE_TITLE).text(CLOSE_TEXT).open(tree)?;
+    match fill_close(tree, node, unsaved) {
+        Ok([cancel, close]) => Ok(Dialog::Close {
+            node,
+            close,
+            cancel,
+        }),
+        Err(error) => {
+            // Opened just now, so it closes.
+            let _ = tree.close_overlay(node);
+            Err(error)
+        }
+    }
+}
+
+/// Fills the close question `dialog`: the files with unsaved changes, in
+/// a column that scrolls past [`UNSAVED_HEIGHT`], and the buttons
+/// **Cancel** and **Close anyway**, the second disabled (ADR-0079), which
+/// it returns.
+fn fill_close(tree: &mut Tree, dialog: NodeId, unsaved: &[String]) -> Result<[NodeId; 2], UiError> {
+    let body = Modal::body(tree, dialog)?;
+    let list = tree.insert(
+        body,
+        Node::new(
+            Style::column()
+                .width(Length::Fill(1.0))
+                .max(Size::new(MAX_EXTENT, UNSAVED_HEIGHT))
+                .gap(WARNING_GAP)
+                .scroll(false, true)
+                .clip(),
+        )
+        .with_semantics(Semantics::new(Role::List, "Unsaved files")),
+    )?;
+    for file in unsaved {
+        tree.insert(list, Paragraph::node(file, PATH, Token::Text))?;
+    }
+    let actions = Modal::actions(tree, dialog).ok_or(UiError::WrongWidget { id: dialog })?;
+    let cancel = tree.insert(actions, Button::new("Cancel", ButtonKind::Ghost).node())?;
+    let close = tree.insert(
+        actions,
+        Button::new("Close anyway", ButtonKind::Amber)
+            .node()
+            .disabled(),
+    )?;
+    Ok([cancel, close])
 }
 
 /// Why `question` asks, a sentence for each reason, in the order its

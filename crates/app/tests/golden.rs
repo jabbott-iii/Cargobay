@@ -38,8 +38,11 @@
 //!   backdrop at 1280 × 800: the explorer of a folder [`project`] writes,
 //!   its `src` folder open and its ignored entries dimmed, with `main.rs`
 //!   open; two groups, `main.rs` split to the right and `lib.rs` opened
-//!   there; and the trust prompt over the explorer, for a path written
-//!   here, with a warning about each of three folders.
+//!   there; the trust prompt over the explorer, for a path written
+//!   here, with a warning about each of three folders; and the close
+//!   question (M4.3, ADR-0082) over `Cargo.toml` and `README.md`, both
+//!   changed: files at the folder's top, whose paths show the same on
+//!   every OS. The title strip names the folder, `cargobay`.
 //!
 //! When [`DIR_VAR`] names a directory, each scene writes what it painted
 //! there as `<scene>.pam`; `cargo xtask golden` sets it, and compares each
@@ -782,6 +785,47 @@ fn workbench_trust_1280x800() {
         assert!(bench.workbench.dialog().is_some());
         // Its delay over, with no key held, **Trust** is enabled, as the
         // user sees it once they have read the prompt (ADR-0079).
+        assert!(
+            bench
+                .workbench
+                .update(&mut bench.tree, now + DIALOG_DELAY)
+                .expect("updated")
+        );
+    });
+}
+
+#[test]
+fn workbench_close_1280x800() {
+    render_workbench("workbench_close_1280x800", |bench, project, now| {
+        bench.open_folder(project, now);
+        for file in ["Cargo.toml", "README.md"] {
+            bench.open(&project.join(file));
+            let typed = InputEvent::Text("Changed.".to_string());
+            assert!(bench.send(&typed, now).is_empty());
+            let (key, modifiers) = (Key::Enter, Modifiers::NONE);
+            let enter = InputEvent::KeyDown {
+                key,
+                modifiers,
+                repeat: false,
+            };
+            assert!(bench.send(&enter, now).is_empty());
+            // Let go, as a keyboard does: a key held keeps the dialog's
+            // **Close anyway** disabled (ADR-0079).
+            assert!(
+                bench
+                    .send(&InputEvent::KeyUp { key, modifiers }, now)
+                    .is_empty()
+            );
+        }
+        assert_eq!(bench.buffers.iter().filter(|b| b.is_modified()).count(), 2);
+        let closed = bench
+            .workbench
+            .ask_close(&mut bench.tree, &bench.buffers, now)
+            .expect("asks");
+        assert!(closed.is_none());
+        assert!(bench.workbench.asks_close());
+        // Its delay over, with no key held, **Close anyway** is enabled,
+        // as the user sees it once they have read the question.
         assert!(
             bench
                 .workbench

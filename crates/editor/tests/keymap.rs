@@ -15,7 +15,8 @@
 //! Keymaps and the modal engine, headless (M4.6, ADR-0064): the default
 //! keymap; a keymap of two modes that switches between them; pending
 //! sequences, their cancel, auto-repeats and modifier keys; the user's
-//! layer over the default; every conflict, override and error reported;
+//! layer over the default, and a trusted folder's workspace layer over both
+//! (ADR-0082); every conflict, override and error reported;
 //! the limits at their defaults; the file's errors; and a property test of
 //! the engine's bounds, which prints its seed when it fails.
 
@@ -53,7 +54,19 @@ fn file(start: &str, body: &str) -> String {
 
 /// The keymap `text` reads into against [`registry`], with no user layer.
 fn read(text: &str) -> Keymap {
-    Keymap::read(text, None, &registry(), Limits::DEFAULT).expect("a keymap")
+    Keymap::read(text, None, None, &registry(), Limits::DEFAULT).expect("a keymap")
+}
+
+/// The keymap `text` reads into against [`registry`], with `user` and
+/// `workspace` over it.
+fn read_layers(text: &str, user: Option<&Table>, workspace: Option<&Table>) -> Keymap {
+    Keymap::read(text, user, workspace, &registry(), Limits::DEFAULT).expect("a keymap")
+}
+
+/// `text`'s `keymap` table, as a trusted folder's `.cargobay/settings.toml`
+/// gives the workspace layer: the same form as the user's.
+fn folder(text: &str) -> Table {
+    user(text)
 }
 
 /// `text`'s `keymap` table, as `settings.toml` gives the user's layer.
@@ -124,7 +137,7 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_problems() {
     let registry = commands::registry();
-    let keymap = Keymap::bundled(&registry, None);
+    let keymap = Keymap::bundled(&registry, None, None);
     assert_eq!(keymap.problems(), [], "the default keymap has no problems");
     assert_eq!(keymap.start(), "insert");
     assert_eq!(keymap.modes().collect::<Vec<_>>(), ["insert"], "one mode");
@@ -150,6 +163,7 @@ fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_pr
         ("Ctrl+2", "view.focusGroup2"),
         ("Ctrl+3", "view.focusGroup3"),
         ("Ctrl+4", "view.focusGroup4"),
+        ("Ctrl+S", "file.save"),
         ("Left", "editor.cursorLeft"),
         ("Shift+Left", "editor.cursorLeftSelect"),
         ("Right", "editor.cursorRight"),
@@ -217,13 +231,13 @@ fn the_default_keymap_binds_the_shell_s_keys_and_the_editing_commands_with_no_pr
         );
     }
     // The same text, read again, against the same registry.
-    let again = Keymap::read(DEFAULT_TOML, None, &registry, Limits::DEFAULT).expect("reads");
+    let again = Keymap::read(DEFAULT_TOML, None, None, &registry, Limits::DEFAULT).expect("reads");
     assert_eq!(again, keymap);
     // Against a registry without the commands, each binding is an unknown
     // command, left out.
-    let bare = Keymap::bundled(&Registry::new(), None);
+    let bare = Keymap::bundled(&Registry::new(), None, None);
     assert_eq!(bare.bindings("insert"), []);
-    assert_eq!(bare.problems().len(), 50);
+    assert_eq!(bare.problems().len(), 51);
     assert!(
         bare.problems()
             .iter()
@@ -511,7 +525,8 @@ fn the_same_keys_twice_in_one_mode_and_layer_is_a_conflict_the_first_wins() {
     );
     // In the user's layer too.
     let over = user("[keymap.normal]\n\"alt+u\" = \"editor.undo\"\n\"Alt+U\" = \"editor.redo\"\n");
-    let keymap = Keymap::read(&text, Some(&over), &registry(), Limits::DEFAULT).expect("reads");
+    let keymap =
+        Keymap::read(&text, Some(&over), None, &registry(), Limits::DEFAULT).expect("reads");
     assert!(keymap.problems().contains(&Problem::Duplicate {
         kept: place(Layer::User, "normal", "alt+u"),
         dropped: place(Layer::User, "normal", "Alt+U"),
@@ -573,7 +588,8 @@ g = "cursor.top"
 "alt+x alt+y" = "editor.save"
 "#,
     );
-    let keymap = Keymap::read(&defaults, Some(&over), &registry(), Limits::DEFAULT).expect("reads");
+    let keymap =
+        Keymap::read(&defaults, Some(&over), None, &registry(), Limits::DEFAULT).expect("reads");
     // In the order of the keys: `g` has no modifiers, so it comes first.
     assert_eq!(
         keymap.problems(),
@@ -610,7 +626,8 @@ j = ""
 k = "cursor.down"
 "#,
     );
-    let keymap = Keymap::read(&defaults, Some(&over), &registry(), Limits::DEFAULT).expect("reads");
+    let keymap =
+        Keymap::read(&defaults, Some(&over), None, &registry(), Limits::DEFAULT).expect("reads");
     assert_eq!(
         keymap.problems(),
         [
@@ -664,7 +681,8 @@ k = "cursor.down"
     assert_eq!(engine.handle(&plain(Key::K)), command("cursor.down"));
     // An empty string where no layer below binds the keys unbinds nothing.
     let over = user("[keymap.normal]\n\"alt+z\" = \"\"\n");
-    let keymap = Keymap::read(&defaults, Some(&over), &registry(), Limits::DEFAULT).expect("reads");
+    let keymap =
+        Keymap::read(&defaults, Some(&over), None, &registry(), Limits::DEFAULT).expect("reads");
     assert_eq!(keymap.problems(), []);
 }
 
@@ -683,6 +701,7 @@ escape = "mode.leave"
     let keymap = Keymap::read(
         &file("normal", TWO_MODES),
         Some(&over),
+        None,
         &registry(),
         Limits::DEFAULT,
     )
@@ -701,6 +720,518 @@ escape = "mode.leave"
         ["normal", "insert", "goto"]
     );
     assert_eq!(engine.handle(&plain(Key::T)), command("cursor.top"));
+}
+
+#[test]
+fn each_layer_shows_as_its_name() {
+    assert_eq!(Layer::Default.to_string(), "default");
+    assert_eq!(Layer::User.to_string(), "user");
+    assert_eq!(Layer::Workspace.to_string(), "workspace");
+}
+
+#[test]
+fn a_workspace_binding_overrides_a_user_binding_of_the_same_keys() {
+    let over = user("[keymap.normal]\nk = \"cursor.top\"\n");
+    let folder = folder("[keymap.normal]\nK = \"editor.undo\"\n");
+    let keymap = read_layers(&file("normal", TWO_MODES), Some(&over), Some(&folder));
+    assert_eq!(
+        keymap.problems(),
+        [Problem::Override {
+            default: place(Layer::User, "normal", "k"),
+            user: place(Layer::Workspace, "normal", "K"),
+            unbinds: false,
+        }]
+    );
+    assert_eq!(keymap.problems()[0].kind(), ProblemKind::Override);
+    assert_eq!(
+        keymap.problems()[0].to_string(),
+        "workspace layer, [keymap.normal] `K`: overrides user layer, [keymap.normal] `k`"
+    );
+    let layers: Vec<(String, Layer)> = keymap
+        .bindings("normal")
+        .iter()
+        .map(|binding| (binding.keys().to_string(), binding.layer()))
+        .collect();
+    assert_eq!(
+        layers,
+        [
+            ("I".to_string(), Layer::Default),
+            ("J".to_string(), Layer::Default),
+            ("K".to_string(), Layer::Workspace),
+            ("Ctrl+S".to_string(), Layer::Default),
+        ]
+    );
+    let mut engine = Engine::new(keymap);
+    assert_eq!(engine.handle(&plain(Key::K)), command("editor.undo"));
+}
+
+#[test]
+fn a_workspace_binding_overrides_a_default_binding_the_user_does_not_bind() {
+    let folder = folder("[keymap.insert]\n\"ctrl+s\" = \"editor.save\"\n");
+    let expected = [Problem::Override {
+        default: place(Layer::Default, "insert", "ctrl+s"),
+        user: place(Layer::Workspace, "insert", "ctrl+s"),
+        unbinds: false,
+    }];
+    // With no user layer, and with one that binds other keys.
+    let other = user("[keymap.insert]\n\"ctrl+o\" = \"editor.redo\"\n");
+    for over in [None, Some(&other)] {
+        let keymap = read_layers(&file("normal", TWO_MODES), over, Some(&folder));
+        assert_eq!(keymap.problems(), expected);
+        assert_eq!(
+            keymap.problems()[0].to_string(),
+            "workspace layer, [keymap.insert] `ctrl+s`: overrides default layer, \
+             [keymap.insert] `ctrl+s`"
+        );
+        let mut engine = Engine::new(keymap);
+        assert!(engine.enter("insert"));
+        assert_eq!(engine.handle(&ctrl(Key::S)), command("editor.save"));
+    }
+}
+
+#[test]
+fn an_empty_string_in_the_workspace_layer_unbinds_the_keys_in_the_layers_below() {
+    let over = user("[keymap.normal]\nk = \"cursor.top\"\n\"ctrl+s\" = \"editor.redo\"\n");
+    // `alt+z` is bound in no layer below, so it unbinds nothing.
+    let folder = folder("[keymap.normal]\nk = \"\"\n\"Ctrl+S\" = \"\"\n\"alt+z\" = \"\"\n");
+    let keymap = read_layers(&file("normal", TWO_MODES), Some(&over), Some(&folder));
+    assert_eq!(
+        keymap.problems(),
+        [
+            Problem::Override {
+                default: place(Layer::Default, "normal", "ctrl+s"),
+                user: place(Layer::User, "normal", "ctrl+s"),
+                unbinds: false,
+            },
+            Problem::Override {
+                default: place(Layer::User, "normal", "k"),
+                user: place(Layer::Workspace, "normal", "k"),
+                unbinds: true,
+            },
+            Problem::Override {
+                default: place(Layer::User, "normal", "ctrl+s"),
+                user: place(Layer::Workspace, "normal", "Ctrl+S"),
+                unbinds: true,
+            },
+        ]
+    );
+    assert_eq!(
+        keymap.problems()[1].to_string(),
+        "workspace layer, [keymap.normal] `k`: unbinds user layer, [keymap.normal] `k`"
+    );
+    // The default's Ctrl+S, which the user's replaced, does not come back.
+    assert_eq!(
+        bindings(&keymap, "normal"),
+        pairs(&[("I", "mode.enter.insert"), ("J", "cursor.down")])
+    );
+    let mut engine = Engine::new(keymap);
+    assert_eq!(engine.handle(&plain(Key::K)), Resolution::Unbound);
+    assert_eq!(engine.handle(&ctrl(Key::S)), Resolution::Unbound);
+    assert_eq!(engine.handle(&plain(Key::J)), command("cursor.down"));
+}
+
+#[test]
+fn conflicts_with_the_workspace_layer_s_bindings_name_the_workspace_layer() {
+    let defaults = file("normal", "[keymap.normal]\nj = \"cursor.down\"\n");
+    let over = user("[keymap.normal]\ng = \"cursor.top\"\n\"alt+x alt+y\" = \"editor.save\"\n");
+    let folder = folder(
+        r#"
+[keymap.normal]
+"g g" = "editor.redo"
+"alt+x" = "editor.undo"
+"alt+u" = "editor.undo"
+"Alt+U" = "editor.redo"
+"#,
+    );
+    let keymap = read_layers(&defaults, Some(&over), Some(&folder));
+    // The workspace layer's own duplicate first, as it is read; then the
+    // keys that start others', in the order of the keys: the user's
+    // shorter keys win over the workspace layer's longer ones, and the
+    // workspace layer's shorter over the user's longer.
+    assert_eq!(
+        keymap.problems(),
+        [
+            Problem::Duplicate {
+                kept: place(Layer::Workspace, "normal", "alt+u"),
+                dropped: place(Layer::Workspace, "normal", "Alt+U"),
+            },
+            Problem::Prefix {
+                kept: place(Layer::User, "normal", "g"),
+                dropped: place(Layer::Workspace, "normal", "g g"),
+            },
+            Problem::Prefix {
+                kept: place(Layer::Workspace, "normal", "alt+x"),
+                dropped: place(Layer::User, "normal", "alt+x alt+y"),
+            },
+        ]
+    );
+    assert!(
+        keymap
+            .problems()
+            .iter()
+            .all(|problem| problem.kind() == ProblemKind::Conflict)
+    );
+    assert_eq!(
+        keymap.problems()[0].to_string(),
+        "workspace layer, [keymap.normal] `Alt+U`: the same keys as `alt+u` before it, which \
+         wins; left out"
+    );
+    assert_eq!(
+        keymap.problems()[1].to_string(),
+        "workspace layer, [keymap.normal] `g g`: starts with the keys of user layer, \
+         [keymap.normal] `g`, which wins, so it could never be reached; left out"
+    );
+    let layers: Vec<(String, String, Layer)> = keymap
+        .bindings("normal")
+        .iter()
+        .map(|binding| {
+            let keys = binding.keys().to_string();
+            (keys, binding.command().to_string(), binding.layer())
+        })
+        .collect();
+    assert_eq!(
+        layers,
+        [
+            ("G".to_string(), "cursor.top".to_string(), Layer::User),
+            ("J".to_string(), "cursor.down".to_string(), Layer::Default),
+            (
+                "Alt+U".to_string(),
+                "editor.undo".to_string(),
+                Layer::Workspace
+            ),
+            (
+                "Alt+X".to_string(),
+                "editor.undo".to_string(),
+                Layer::Workspace
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_error_in_the_workspace_layer_names_it_and_is_left_out() {
+    let folder = folder(
+        r#"
+[keymap]
+bad = "not a table"
+
+[keymap.Normal]
+x = "editor.save"
+
+[keymap.normal]
+"ctrl+q" = "editor.quit"
+"ctrl+e" = "mode.enter.visual"
+"ctrl+n" = 3
+"ctrl+" = "editor.save"
+"ctrl+u" = "editor.undo"
+"#,
+    );
+    let keymap = read_layers(&file("normal", TWO_MODES), None, Some(&folder));
+    let at = |keys: &str| place(Layer::Workspace, "normal", keys);
+    let problems = keymap.problems();
+    assert_eq!(problems.len(), 6, "{problems:?}");
+    assert_eq!(
+        problems[..5],
+        [
+            Problem::ModeNotATable {
+                layer: Layer::Workspace,
+                mode: "bad".into()
+            },
+            Problem::BadModeName {
+                layer: Layer::Workspace,
+                mode: "Normal".into()
+            },
+            Problem::UnknownCommand {
+                at: at("ctrl+q"),
+                command: "editor.quit".into()
+            },
+            Problem::UnknownMode {
+                at: at("ctrl+e"),
+                mode: "visual".into()
+            },
+            Problem::NotAString { at: at("ctrl+n") },
+        ]
+    );
+    match &problems[5] {
+        Problem::BadKeys { at: bad, error } => {
+            assert_eq!(bad, &at("ctrl+"));
+            assert_eq!(error.kind, NotationErrorKind::EmptyName);
+        }
+        other => panic!("not bad keys: {other:?}"),
+    }
+    assert!(
+        problems
+            .iter()
+            .all(|problem| problem.kind() == ProblemKind::Error)
+    );
+    assert_eq!(
+        problems[2].to_string(),
+        "workspace layer, [keymap.normal] `ctrl+q`: no command is named `editor.quit`; left out"
+    );
+    assert_eq!(
+        problems[0].to_string(),
+        "workspace layer, [keymap] `bad`: not a table of bindings; left out"
+    );
+    // What read is kept, over the default's.
+    assert_eq!(
+        bindings(&keymap, "normal"),
+        pairs(&[
+            ("I", "mode.enter.insert"),
+            ("J", "cursor.down"),
+            ("Ctrl+S", "editor.save"),
+            ("Ctrl+U", "editor.undo"),
+        ])
+    );
+    assert!(!keymap.has_mode("Normal") && !keymap.has_mode("bad"));
+    // Each layer's problems come together, the user's before the workspace
+    // layer's.
+    let over = user("[keymap.normal]\n\"ctrl+w\" = \"editor.nothing\"\n");
+    let with_user = read_layers(&file("normal", TWO_MODES), Some(&over), Some(&folder));
+    assert_eq!(
+        with_user.problems().first(),
+        Some(&Problem::UnknownCommand {
+            at: place(Layer::User, "normal", "ctrl+w"),
+            command: "editor.nothing".into()
+        })
+    );
+    assert_eq!(with_user.problems()[1..], *problems);
+}
+
+#[test]
+fn each_problem_is_reported_in_the_layer_its_message_names_first() {
+    let over = user(
+        r#"
+[keymap]
+Bad = 1
+
+[keymap.normal]
+"ctrl+s" = "editor.redo"
+"ctrl+q" = "editor.quit"
+"g g" = "cursor.top"
+"#,
+    );
+    let workspace = folder(
+        r#"
+[keymap.normal]
+g = "editor.undo"
+"Ctrl+S" = "editor.save"
+"ctrl+e" = "mode.enter.nowhere"
+"alt+u" = "editor.undo"
+"Alt+U" = "editor.redo"
+"#,
+    );
+    let keymap = read_layers(&file("normal", TWO_MODES), Some(&over), Some(&workspace));
+    let reported: Vec<(Layer, ProblemKind)> = keymap
+        .problems()
+        .iter()
+        .map(|problem| (problem.layer(), problem.kind()))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            // The user's mode name and unknown command, read first.
+            (Layer::User, ProblemKind::Error),
+            (Layer::User, ProblemKind::Error),
+            // The workspace layer's unknown mode and duplicate keys.
+            (Layer::Workspace, ProblemKind::Error),
+            (Layer::Workspace, ProblemKind::Conflict),
+            // The user's Ctrl+S over the default's, then the workspace
+            // layer's over the user's: the layer over.
+            (Layer::User, ProblemKind::Override),
+            (Layer::Workspace, ProblemKind::Override),
+            // The user's `g g`, left out for the workspace layer's `g`:
+            // the layer of the binding left out.
+            (Layer::User, ProblemKind::Conflict),
+        ]
+    );
+    for problem in keymap.problems() {
+        let message = problem.to_string();
+        assert!(
+            message.starts_with(&format!("{} layer", problem.layer())),
+            "{message}"
+        );
+    }
+    assert_eq!(
+        keymap.problems().last(),
+        Some(&Problem::Prefix {
+            kept: place(Layer::Workspace, "normal", "g"),
+            dropped: place(Layer::User, "normal", "g g"),
+        })
+    );
+    // A problem with a layer of its own, past a limit, is reported there.
+    let small = Limits {
+        max_modes: 1,
+        ..Limits::DEFAULT
+    };
+    let two_modes = folder(&named_modes("w", 2));
+    let keymap = Keymap::read(
+        &file("normal", "[keymap.normal]\nj = \"cursor.down\"\n"),
+        None,
+        Some(&two_modes),
+        &registry(),
+        small,
+    )
+    .expect("reads");
+    assert_eq!(
+        keymap.problems(),
+        [Problem::TooManyModes {
+            layer: Layer::Workspace,
+            max: 1
+        }]
+    );
+    assert_eq!(keymap.problems()[0].layer(), Layer::Workspace);
+}
+
+#[test]
+fn a_layer_over_the_default_cannot_give_the_start_mode() {
+    let modes = "[keymap.goto]\nescape = \"mode.leave\"\n";
+    let (over, folder) = (user(modes), folder(modes));
+    let read = |over: Option<&Table>, folder: Option<&Table>| {
+        Keymap::read(
+            &file("goto", TWO_MODES),
+            over,
+            folder,
+            &registry(),
+            Limits::DEFAULT,
+        )
+    };
+    for (over, folder) in [
+        (Some(&over), None),
+        (None, Some(&folder)),
+        (Some(&over), Some(&folder)),
+    ] {
+        match read(over, folder) {
+            Err(EditorError::Keymap(error)) => {
+                assert_eq!(error, FileError::UnknownStart("goto".into()));
+            }
+            other => panic!("{over:?} {folder:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_workspace_and_user_layers_may_enter_each_other_s_modes() {
+    let over = user(
+        r#"
+[keymap.normal]
+"ctrl+h" = "mode.enter.help"
+
+[keymap.goto]
+t = "cursor.top"
+escape = "mode.leave"
+"#,
+    );
+    let folder = folder(
+        r#"
+[keymap.normal]
+"ctrl+g" = "mode.enter.goto"
+
+[keymap.help]
+escape = "mode.leave"
+"#,
+    );
+    let keymap = read_layers(&file("normal", TWO_MODES), Some(&over), Some(&folder));
+    assert_eq!(keymap.problems(), []);
+    assert_eq!(
+        keymap.modes().collect::<Vec<_>>(),
+        ["normal", "insert", "goto", "help"]
+    );
+    let mut engine = Engine::new(keymap);
+    assert_eq!(engine.handle(&ctrl(Key::G)), ENTERED);
+    assert_eq!(engine.mode(), "goto");
+    assert_eq!(engine.handle(&plain(Key::T)), command("cursor.top"));
+    assert_eq!(engine.handle(&plain(Key::Escape)), ENTERED);
+    assert_eq!(engine.handle(&ctrl(Key::H)), ENTERED);
+    assert_eq!(engine.mode(), "help");
+    // Without the folder's layer, the user's binding of its mode is left
+    // out, as a mode the keymap does not have.
+    let keymap = read_layers(&file("normal", TWO_MODES), Some(&over), None);
+    assert_eq!(
+        keymap.problems(),
+        [Problem::UnknownMode {
+            at: place(Layer::User, "normal", "ctrl+h"),
+            mode: "help".into()
+        }]
+    );
+}
+
+#[test]
+fn the_workspace_layer_reads_up_to_limits_of_its_own() {
+    let limits = Limits::DEFAULT;
+    // 32 modes in each layer read; a 33rd in the workspace layer is left
+    // out, with the workspace layer's problem.
+    let over = user(&named_modes("u", 32));
+    let folder_modes = folder(&named_modes("w", 33));
+    let keymap = Keymap::read(
+        &file("m0", &modes(32)),
+        Some(&over),
+        Some(&folder_modes),
+        &registry(),
+        limits,
+    )
+    .expect("reads");
+    assert_eq!(
+        keymap.problems(),
+        [Problem::TooManyModes {
+            layer: Layer::Workspace,
+            max: 32
+        }]
+    );
+    assert!(
+        keymap.problems()[0]
+            .to_string()
+            .starts_with("workspace layer: more than 32 modes")
+    );
+    assert_eq!(keymap.modes().count(), 96);
+    assert!(keymap.has_mode("w31") && !keymap.has_mode("w32"));
+    // 4,096 bindings in each layer read; a 4,097th in the workspace layer
+    // is left out, with the workspace layer's problem.
+    let over = user(&named_bindings("u", 4096));
+    let folder_bindings = folder(&named_bindings("w", 4097));
+    let keymap = Keymap::read(
+        &file("normal", TWO_MODES),
+        Some(&over),
+        Some(&folder_bindings),
+        &registry(),
+        limits,
+    )
+    .expect("reads");
+    assert_eq!(
+        keymap.problems(),
+        [Problem::TooManyBindings {
+            layer: Layer::Workspace,
+            max: 4096
+        }]
+    );
+    let count = |prefix: &str| -> usize {
+        [0, 1]
+            .map(|n| keymap.bindings(&format!("{prefix}{n}")).len())
+            .iter()
+            .sum()
+    };
+    assert_eq!((count("u"), count("w")), (4096, 4096));
+    assert_eq!(keymap.bindings("w1").len(), 96);
+}
+
+#[test]
+fn an_empty_workspace_layer_reads_as_none() {
+    let empty = folder("[keymap]\n");
+    assert!(empty.is_empty());
+    let over = user("[keymap.normal]\n\"Ctrl+S\" = \"editor.saveAll\"\nj = \"\"\n");
+    for (text, over) in [
+        (file("normal", TWO_MODES), None),
+        (file("normal", TWO_MODES), Some(&over)),
+    ] {
+        assert_eq!(
+            read_layers(&text, over, Some(&empty)),
+            read_layers(&text, over, None)
+        );
+    }
+    let registry = commands::registry();
+    assert_eq!(
+        Keymap::bundled(&registry, Some(&over), Some(&empty)),
+        Keymap::bundled(&registry, Some(&over), None)
+    );
 }
 
 #[test]
@@ -832,7 +1363,7 @@ bad = "not a table"
 fn messages_escape_what_the_layer_writes() {
     let over =
         user("[keymap.insert]\n\"ctrl+\\u001b[2J\" = \"x\\u202ey\"\n\"f2\" = \"x\\u001by\"\n");
-    let keymap = Keymap::bundled(&commands::registry(), Some(&over));
+    let keymap = Keymap::bundled(&commands::registry(), Some(&over), None);
     let messages: Vec<String> = keymap.problems().iter().map(ToString::to_string).collect();
     assert_eq!(messages.len(), 2, "{messages:?}");
     for message in &messages {
@@ -858,12 +1389,19 @@ fn named_modes(prefix: &str, count: usize) -> String {
         .collect()
 }
 
-/// `count` bindings spread over modes of at most 4,000, as TOML.
+/// `count` bindings spread over modes of at most 4,000, named `b0`, `b1`…
+/// as TOML.
 fn many_bindings(count: usize) -> String {
+    named_bindings("b", count)
+}
+
+/// `count` bindings spread over modes of at most 4,000, named
+/// `<prefix>0`, `<prefix>1`… as TOML.
+fn named_bindings(prefix: &str, count: usize) -> String {
     let mut text = String::new();
     for n in 0..count {
         if n % 4000 == 0 {
-            text.push_str(&format!("[keymap.b{}]\n", n / 4000));
+            text.push_str(&format!("[keymap.{prefix}{}]\n", n / 4000));
         }
         // Keys no two of which start each other: two steps each.
         let first = n % 26;
@@ -916,8 +1454,14 @@ fn a_layer_reads_up_to_its_limits_and_reports_what_is_past_them() {
     // The user's layer has limits of its own, so the keymap may have more
     // modes than one layer.
     let over = user(&named_modes("u", 33));
-    let keymap =
-        Keymap::read(&file("m0", &modes(32)), Some(&over), &registry(), limits).expect("reads");
+    let keymap = Keymap::read(
+        &file("m0", &modes(32)),
+        Some(&over),
+        None,
+        &registry(),
+        limits,
+    )
+    .expect("reads");
     assert_eq!(
         keymap.problems(),
         [Problem::TooManyModes {
@@ -943,7 +1487,7 @@ fn a_layer_reads_up_to_its_limits_and_reports_what_is_past_them() {
 #[test]
 fn a_file_that_is_not_a_keymap_is_an_error() {
     let registry = registry();
-    let error = |text: &str| match Keymap::read(text, None, &registry, Limits::DEFAULT) {
+    let error = |text: &str| match Keymap::read(text, None, None, &registry, Limits::DEFAULT) {
         Err(EditorError::Keymap(error)) => error,
         other => panic!("{text:?}: {other:?}"),
     };
@@ -994,7 +1538,7 @@ fn a_file_that_is_not_a_keymap_is_an_error() {
     for text in ["version = = 1", "[keymap\n", "version = 1\nversion = 1\n"] {
         assert!(
             matches!(
-                Keymap::read(text, None, &registry, Limits::DEFAULT),
+                Keymap::read(text, None, None, &registry, Limits::DEFAULT),
                 Err(EditorError::KeymapSyntax(_))
             ),
             "{text:?}"
@@ -1008,7 +1552,7 @@ fn a_file_that_is_not_a_keymap_is_an_error() {
         ..Limits::DEFAULT
     };
     assert!(matches!(
-        Keymap::read(DEFAULT_TOML, None, &registry, small),
+        Keymap::read(DEFAULT_TOML, None, None, &registry, small),
         Err(EditorError::KeymapSyntax(_))
     ));
 }
@@ -1152,7 +1696,7 @@ fn a_user_table_of_100000_entries_that_are_not_modes_gives_problems_within_the_b
     }
     let over = user(&text);
     assert_eq!(over.len(), 100_000);
-    let keymap = Keymap::bundled(&commands::registry(), Some(&over));
+    let keymap = Keymap::bundled(&commands::registry(), Some(&over), None);
     let (modes, _) = layer_bounds(Limits::DEFAULT);
     let problems = keymap.problems();
     assert_eq!(problems.len(), modes, "every entry counts toward the limit");
@@ -1173,9 +1717,9 @@ fn a_user_table_of_100000_entries_that_are_not_modes_gives_problems_within_the_b
     for n in 0..100_000 {
         text.push_str(&format!("m{n} = 1\n"));
     }
-    let keymap = Keymap::bundled(&commands::registry(), Some(&user(&text)));
+    let keymap = Keymap::bundled(&commands::registry(), Some(&user(&text)), None);
     assert_eq!(keymap.problems().len(), modes);
-    assert_eq!(keymap.bindings("insert").len(), 50, "the default is kept");
+    assert_eq!(keymap.bindings("insert").len(), 51, "the default is kept");
 }
 
 #[test]
@@ -1185,7 +1729,7 @@ fn a_mode_of_100000_bad_bindings_gives_problems_within_the_bound() {
         text.push_str(&format!("\"bad{n}\" = \"palette.open\"\n"));
     }
     let over = user(&text);
-    let keymap = Keymap::bundled(&commands::registry(), Some(&over));
+    let keymap = Keymap::bundled(&commands::registry(), Some(&over), None);
     let (_, bindings) = layer_bounds(Limits::DEFAULT);
     let problems = keymap.problems();
     assert!(problems.len() <= bindings, "{} problems", problems.len());
@@ -1217,7 +1761,7 @@ fn a_mode_of_100000_bad_bindings_gives_problems_within_the_bound() {
         let value = if n % 2 == 0 { "1" } else { "\"no.such\"" };
         text.push_str(&format!("\"{keys}\" = {value}\n"));
     }
-    let keymap = Keymap::bundled(&commands::registry(), Some(&user(&text)));
+    let keymap = Keymap::bundled(&commands::registry(), Some(&user(&text)), None);
     let problems = keymap.problems();
     assert_eq!(problems.len(), Limits::DEFAULT.max_bindings + 1);
     assert!(

@@ -1,9 +1,11 @@
 # Cargobay — zero-dependency IDE (Rust; Linux, macOS, Windows)
 
 **Status:** in development, at version 0.2: `cargo cb` opens a window on
-Linux and runs the event-driven main loop, showing the empty shell in
-jabbott.dev's look, its panels, command palette and shortcuts, and does
-nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
+Linux and runs the event-driven main loop, showing the workbench in
+jabbott.dev's look; `cargo cb -- FOLDER` opens a folder in it, untrusted
+until the user trusts it, whose files open from the explorer, are edited
+and saved, and whose session is kept (M2.6, M3.8, M3.4, M4.3). Search,
+language features and the other views come with their tasks.
 `docs/roadmap.md` ticks each task once it is done and verified.
 
 - **Built:** the guarded workspace and its checks (M0.1–M0.4,
@@ -216,7 +218,23 @@ nothing else yet: no folder or file opens (M2.6, M3.8, M3.4).
   system goes back to the owner as a `workbench::Request`, and the
   binary shows the workbench from M4.3; with golden scenes of the
   explorer, two groups and the trust prompt (M4.13, ADR-0070, ADR-0077,
-  ADR-0079).
+  ADR-0079); and the workbench in the window, in the `cargobay` binary:
+  `cargobay [--print-startup-time] [FOLDER]` opens one folder, its trust
+  store, the check before trust and its session read on worker threads
+  (clamp(cores − 1, 1, 4) of them, whose results wake the loop, at most
+  64 taken a turn); the trust prompt for any folder not both trusted and
+  clear of warnings, a trusted one keeping its grant until the user
+  answers; **Trust** saving the grant and applying the folder's
+  `.cargobay/settings.toml` and its `[keymap]` layer
+  (`Layer::Workspace`); files opened, edited and saved with Ctrl+S, the save
+  question before a save that would split a hard link or change the
+  owner or group, a file past 16 MiB read-only; the clipboard through
+  the window (`gui`'s `set_selection` and `request_selection`, and its
+  `waker` and `metrics`); `editor.soft_wrap` and `editor.tab_size`; the
+  close question before closing with unsaved changes; the session saved
+  on close and restored when the folder opens, only its files inside the
+  folder; with golden scenes of the close question, and window tests
+  under Xvfb (M4.3, ADR-0082).
 - **Not built:** everything else. 12 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.
@@ -457,7 +475,7 @@ These exist now:
 | `cargo xtask site [--out DIR]` | Builds the demo site into `target/site`, or a new, empty or earlier `DIR`: nine pages in Nadir's shape (a home page, Features, Demos and Plans, Instructions, and five Architecture pages that draw every diagram of `diagrams/` as SVG), with a sitemap and `llms.txt`. It runs the gate and the `cargobay-codec` and `cargobay-text` examples, and fills `site/layout.html` with each body in `site/pages/`, starting only `cargo` and with no network. `pages.yml` publishes it at https://jabbott.dev/Cargobay/ after CI passes on `main` (ADR-0030, ADR-0080) |
 | `cargo xtask --help` | Lists the commands |
 | `sh scripts/check-deps.sh` | The narrower dependency check the Claude Code hook falls back to when `xtask` cannot be built |
-| `cargo cb` | Builds and runs the `cargobay` binary, which opens a window on Linux and shows the shell until it is closed (M2.6, M3.4); `cargo cb -- --print-startup-time` also prints the time from the start of `main` to its first frame (ADR-0045) |
+| `cargo cb` | Builds and runs the `cargobay` binary, which opens a window on Linux and shows the workbench until it is closed (M2.6, M3.4, M4.3); `cargo cb -- FOLDER` opens that folder in it, untrusted until the user trusts it (ADR-0082); `cargo cb -- --print-startup-time` also prints the time from the start of `main` to its first frame (ADR-0045) |
 | `make release VERSION=v<version> [DRY_RUN=1]` | The owner's only, never an agent's (rule 11): checks that `VERSION` is `v` and HEAD's workspace version, that HEAD is on `origin`'s `main` and that the tag is new, then tags HEAD and pushes the tag, which starts `release.yml` (`docs/05-release.md` → "Crate releases", ADR-0076); `DRY_RUN=1` prints the tag and the push instead |
 
 Planned. Until its task lands, each exits 1 with "not yet implemented":
@@ -468,8 +486,9 @@ Planned. Until its task lands, each exits 1 with "not yet implemented":
 | `cargo xtask package <os>` | M11.6, M12.4, M14.4 |
 
 `cargo cb -- --tui` starts the terminal UI from M7.1; until then the binary
-refuses every argument but `--print-startup-time` (a `--` only ends the
-options), and exits 2.
+takes only `--print-startup-time` and one folder (a `--` only ends the
+options, so what follows it is a folder), and refuses anything else,
+exiting 2.
 
 `xtask` never uploads, publishes, signs with real credentials, reads
 secrets or opens a socket (`docs/04-quality.md`). Only `release.yml`

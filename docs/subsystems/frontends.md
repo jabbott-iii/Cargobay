@@ -97,6 +97,12 @@ automatically when no display is available, with a message).
 - Clipboard: the window's, from `platform::clipboard`. A paste is asked
   for and answered by a later `Event::Pasted`, so the GUI's `Clipboard`
   hands the text over when it comes, not when it is asked (ADR-0042).
+  Built in M4.3 (ADR-0082) as `Gui::set_selection` and
+  `Gui::request_selection`, for the `CLIPBOARD` and `PRIMARY`
+  selections, with no `Clipboard` trait yet; and `Gui::waker`, which the
+  binary's workers end a wait with, and `Gui::metrics`, the painter's
+  metrics at the window's scale, which the binary gives the workbench to
+  measure with between renders.
 
 ## `cargobay-tui`
 

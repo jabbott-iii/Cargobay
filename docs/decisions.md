@@ -5331,7 +5331,7 @@ to its new name.
 
 ## ADR-0070 — M4.3 splits in three: M4.12 ties a save's answer to its file by device and inode, M4.13 builds the editor's views, M4.3 keeps the binary; folders open from the command line; the trust prompt refuses `/` and the home folder and warns about folders others may change; the explorer shows ignored entries dimmed; editor groups sit side by side, at most 4
 
-- **Status:** Accepted; ADR-0077 splits M4.13 again, into M4.14 (the check of a folder before it is trusted, and the store's refusals, in `platform` and `workspace`) and M4.13 (the views, in `editor` and `ui`); ADR-0078 narrows the exemption of the process's own group to a group numbered as its user, and adds a warning about access control lists
+- **Status:** Accepted; ADR-0077 splits M4.13 again, into M4.14 (the check of a folder before it is trusted, and the store's refusals, in `platform` and `workspace`) and M4.13 (the views, in `editor` and `ui`); ADR-0078 narrows the exemption of the process's own group to a group numbered as its user, and adds a warning about access control lists; ADR-0082 has M4.3 change `editor` too, a third crate
 - **Date:** 2026-11-23
 - **Context:**
   - After ADR-0068's split, M4.3 kept the views (explorer, open editors,
@@ -6988,3 +6988,211 @@ to its new name.
   code is unchanged; one of the other fixed-limit tests above fails
   under load; or a benchmark suite for TOML parsing, `cut_to` or `Modal`
   is added.
+
+## ADR-0082 — M4.3 changes `editor` too: a Save command on Ctrl+S, the session captured, toasts, the editor's two settings, a keymap layer for a trusted folder, the folder's name in the title strip and a question before closing with unsaved changes; a trusted folder whose check now warns is asked about again
+
+- **Status:** Accepted; ADR-0083 waits past 2 s at close for a save that writes in place, reads a trusted folder's settings file at open only when the check finds nothing, refuses a folder argument that is not UTF-8, and restores only a session's files whose real path is inside the folder
+- **Date:** 2026-12-10
+- **Context:**
+  - ADR-0070 left M4.3 the binary and `gui`: the window's clipboard and a
+    waker, opening a folder from the command line, its `TrustStore`, the
+    editor's settings, the keymap's workspace layer, the workers and their
+    channel, and the session. It counted two crates. M4.13 then left M4.3
+    more, in `editor`'s own words: "M4.13 builds no way to capture the
+    layout into a `Session` and binds no key to a save", and the title
+    strip says `NO FOLDER` with no way to name a folder. The keymap reads
+    two layers, the default and the user's (ADR-0064), and ADR-0067 kept
+    the settings' layers apart because the keymap reports each problem
+    with its layer, so a folder's `[keymap]` needs a layer of its own.
+    Tab's spaces are `editor::edit::INDENT_SPACES`, a constant, 4
+    (ADR-0065). Nothing in `editor` shows a toast, so a save that failed
+    would fail unseen.
+  - ADR-0078 has M4.3 run `trust::check` again each time a trusted folder
+    opens and show its warnings, without saying what the user can then do.
+  - Closing the window drops every buffer; recovery of unsaved buffers is
+    M4.9's, after this task.
+  - On 2026-12-10, starting M4.3, the user chose the recommended option of
+    each question: "All in M4.3" (three crates: `gui`, `editor` and the
+    binary); for a trusted folder whose check now warns, "Prompt again,
+    keep grant"; `editor.tab_size` is "Tab's spaces only"; and closing with
+    unsaved changes is "Ask first".
+- **Decision** (the user chose each option on 2026-12-10):
+  - **M4.3 changes three crates.** `gui` gives the binary the window's
+    clipboard, a waker for its workers and the metrics its frames are
+    drawn with. `editor` gains what the binary needs of the workbench
+    (below). The binary does the rest.
+  - **A trusted folder whose check warns is asked about again.** The
+    folder opens untrusted, and stays so until the check, which runs on
+    a worker, comes back. If the store trusts it and the check found
+    nothing, it is trusted. If the check warns, the trust prompt shows the
+    warnings, and the folder is trusted only once the user picks **Trust**;
+    **Don't trust** opens it untrusted this time and leaves `trust.toml`
+    as it is, since the grant that trusts it may be a folder above it.
+  - **The editor's settings** are `editor.soft_wrap`, `true` or `false`,
+    `false` by default (ADR-0063), and `editor.tab_size`, a whole number
+    from 1 to 16, 4 by default: the spaces Tab inserts, to the next
+    multiple of it, the spaces Shift+Tab removes, and the spaces an indent
+    of selected lines adds (ADR-0065). A tab character still shows 4
+    columns wide (`view::TAB_STOP_SPACES`). Both apply to every editor,
+    from the user's `settings.toml` and a trusted folder's
+    `.cargobay/settings.toml` over it, and are resolved again when the
+    folder's trust changes. `[ui] side_panel` and `bottom_panel` are
+    still read once, from the user's file, before a folder opens.
+  - **A trusted folder's `[keymap]` is a layer of its own,**
+    `keymap::Layer::Workspace`, over the user's, which is over the
+    default; each problem names its layer. It is read when the folder is
+    trusted, and dropped when it is not.
+  - **Ctrl+S saves** (`file.save`, "File: Save", as Visual Studio Code
+    binds it): the buffer of the editor whose text has focus, or else the
+    one the active group shows. The workbench hands it back as
+    `Request::SaveFile`, and the binary runs `Buffers::save` in
+    `SaveMode::Check` on a worker. A save that asks opens the save
+    question; a failed save, a read-only buffer, or a save already running
+    shows a toast.
+  - **Toasts.** `Workbench::notify` shows a `ui` toast. The binary shows
+    one when a folder cannot be opened, a file cannot be opened or saved,
+    a folder cannot be trusted, or the session cannot be saved; each is
+    logged too.
+  - **The title strip names the open folder,** by its last name, shown as
+    the explorer shows names (a hidden character as U+FFFD); `NO FOLDER`
+    while none is open.
+  - **The session** is captured by `Workbench::session`: one group, or the
+    groups side by side as a row split of equal weights, each editor with
+    its file, selection and scroll, and the active group. The binary saves
+    it when the window closes, on a worker, and waits for that and the
+    saves still running up to 2 s in all, as `docs/01-architecture.md`'s
+    shutdown rule says. A folder whose session is still being restored
+    (its files loading) keeps the session it had. Restoring loads each
+    file the session names on a worker, then calls `Workbench::restore`;
+    a file that cannot be loaded is left out, with a warning in the log.
+  - **Closing with unsaved changes asks first.** When the window is asked
+    to close and a buffer is modified, `Workbench::ask_close` opens a
+    modal dialog naming each modified file, with **Cancel** and **Close
+    anyway**, which is disabled for `DIALOG_DELAY` and then until no key
+    is held, as the other dialogs' buttons that act (ADR-0079). Escape
+    cancels. The answer comes back as `Request::Close`.
+  - **The binary's workers:** clamp(cores − 1, 1, 4) threads
+    (`docs/01-architecture.md` → "Threading model") run the jobs
+    (`workspace`'s `LoadJob`, `SaveJob` and `ReadDirJob`, opening a
+    folder, trusting it, and saving the session) from one queue, and send
+    each result back on an `mpsc` channel, waking the window. The loop
+    takes at most 64 results a turn, after the turn's input, and wakes
+    itself for the rest.
+  - **Opening a folder** runs on a worker: `Folder::open`,
+    `TrustStore::load` with the home folder (`std::env::home_dir`, kept
+    only if absolute, ADR-0078), `trust::check`, `Session::load`, and the
+    folder's settings file when the store trusts it. A folder that cannot
+    be opened shows a toast, and the window stays at `NO FOLDER`.
+- **Consequences:**
+  - Good: the window edits, saves, restores and protects a folder's files
+    end to end, and a save that fails, or a close that would lose changes,
+    is shown.
+  - Good: a folder that someone else may now change is never trusted
+    silently, and declining it does not destroy a grant of the folders
+    around it.
+  - Bad: one change of three crates to review, larger than ADR-0070
+    planned. `editor`'s public API changes: `Request` gains `SaveFile`
+    and `Close` (it is `#[non_exhaustive]`), `workbench::Command` gains
+    `Save`, `Workbench::run` returns the request a command makes,
+    `Keymap::read` and `Keymap::bundled` take the folder's layer, and
+    `Layer` gains `Workspace`.
+  - Bad: a trusted folder that warns asks at every open until the path is
+    fixed, and opens untrusted for the moment its check takes; a folder's
+    settings and bindings apply only after it.
+  - Bad: a tab character and Tab's spaces can disagree in width when
+    `editor.tab_size` is not 4.
+  - Follow-up: M4.9 recovers unsaved buffers after a crash; M4.5 reloads
+    settings when they change; tabs still show no modified mark
+    (M4.13's "Left for later").
+- **Alternatives considered:**
+  - A new task for the `editor` part, M4.3 waiting for it: two smaller
+    reviews, one more round trip; not chosen.
+  - For a trusted folder that now warns: the same prompt, but **Don't
+    trust** revokes the grant, which may be a parent folder's and so
+    untrust its other folders; or staying trusted with a toast of the
+    warnings, which trusts a folder someone else may have changed.
+  - `editor.tab_size` also setting how wide a tab character shows, as
+    Visual Studio Code's `editor.tabSize` does: the view's layout and the
+    motions' columns would change too.
+  - Closing without asking, with a warning in the log, until M4.9: the
+    first build used for a day of edits could lose them to one click.
+  - Merging a folder's `[keymap]` into the user's table: a problem would
+    name the wrong layer (ADR-0067).
+- **Revisit when:** users ask for a tab character's width as a setting;
+  a trusted folder's prompt shows at every open for a path that cannot be
+  fixed; M4.9 recovers unsaved buffers, which may make the close question
+  unneeded; or a folder's `[ui]` keys are asked to apply.
+
+## ADR-0083 — M4.3's security review: closing waits for a save that writes in place, a warned folder's settings are read only after Trust, a folder argument must be UTF-8, and a session restores only files really inside the folder
+
+- **Status:** Accepted
+- **Date:** 2026-12-10
+- **Context:**
+  - M4.3's security review, on 2026-12-10, of the binary that ADR-0082
+    describes found one medium problem and four low ones, with no new
+    `unsafe`, socket, process or crate.
+  - Medium: closing waits at most 2 s for saves still running (ADR-0082,
+    `docs/01-architecture.md`'s shutdown rule), then ends the process,
+    and with it the workers, which are not joined. A save that writes in
+    place (`text::file::write_in_place_if`, the save question's **In
+    place**, ADR-0068) is not atomic: a write cut off leaves the new
+    text's start over the old text's end, in every name of a hard link.
+    On a slow file system a write past 2 s is possible. An atomic save
+    cut off leaves only its private temporary file behind.
+  - Low: opening a folder read its `.cargobay/settings.toml` whenever
+    `trust.toml` granted it, before the check's verdict was known, as
+    ADR-0082 says. A folder the check warns about stays untrusted until
+    **Trust** (ADR-0082), so the file was parsed, then dropped unused,
+    while the folder was untrusted, which ADR-0067 says never happens.
+  - Low: `core::cli::Args::from_env` reads an argument that is not UTF-8
+    lossily, so `cargobay 'proj\xff'` opened a folder named
+    `proj\u{FFFD}`, which anyone who can write its parent can make, and
+    which a grant of a folder above it may trust with no prompt.
+  - Low: restoring a session loaded each file it names whose path is
+    inside the folder, and the load follows links, so a file there that
+    is a link to one outside the folder was read whole into memory on a
+    worker before the workbench left it out.
+  - Low, not changed here: a save job that panics leaves its buffer
+    marked as saving, since `workspace::buffers` has no call to clear a
+    lost save (roadmap note on M4.3).
+- **Decision** (the user chose each recommended option on 2026-12-10):
+  - **Closing waits for a write in place.** The binary keeps the buffers
+    whose save writes in place; closing waits for each to report back,
+    however long it takes, and keeps the 2 s cap for the session's save
+    and the atomic saves. A write in place whose job panics is not waited
+    for.
+  - **A warned folder's settings are read only after Trust.** Opening a
+    folder reads its settings file only when the store trusts the folder
+    and the check found nothing about it; otherwise it is read once the
+    user picks **Trust** (`TrustJob`), as before.
+  - **A folder argument must be UTF-8.** The binary reads its arguments
+    as `OsString`s and refuses one that is not UTF-8, with its usage,
+    exiting 2, naming the argument's place.
+  - **A restored file must really be inside the folder.** Before a
+    session's file is read, its path is canonicalized on the worker, and
+    the file is read only if that real path is inside the folder's
+    canonical root; else it is left out of the restore, read not at all,
+    with a warning in the log.
+- **Consequences:**
+  - Good: closing never cuts off a write in place; no byte of an
+    untrusted folder's settings file is parsed before **Trust**; a folder
+    argument names exactly one folder; a link in the folder cannot make a
+    restore read a file outside it, unless it is swapped in between the
+    check and the read, and even then no editor shows it.
+  - Bad: a write in place that hangs (a dead network file system) keeps
+    the window open, answering no input, until the process is killed.
+  - Bad: a folder whose name is not UTF-8 cannot be opened from the
+    command line until a folder can be chosen in the window (M4.4).
+  - Follow-up: the loop's error path (a window that fails) and Xlib's
+    exit on a lost X connection still end the process during a write in
+    place; `workspace` gains a way to clear a save whose job panicked
+    when a task touches `buffers` again.
+- **Alternatives considered:**
+  - A longer cap for writes in place: a write past it is still cut off.
+  - Checking a restored file after reading it: it was read by then.
+  - Refusing a non-UTF-8 argument in `core::cli`: a fourth crate for
+    M4.3, and other tools may want the lossy reading.
+- **Revisit when:** a user reports a window that will not close during
+  a save in place; folder names that are not UTF-8 are asked for; or
+  `workspace` gains a way to clear a lost save.
+

@@ -41,21 +41,23 @@ fn an_argument_it_does_not_take_exits_2_with_the_usage() {
     assert_eq!(
         err,
         "cargobay: unexpected argument `--tui` (argument 1)\n\
-         usage: cargobay [--print-startup-time]\n"
+         usage: cargobay [--print-startup-time] [FOLDER]\n"
     );
 
-    let (code, out, err) = run(&["--print-startup-time", "notes.md"]);
+    let (code, out, err) = run(&["--print-startup-time", "one", "two"]);
     assert_eq!(code, Some(2), "{err}");
     assert_eq!(out, "", "nothing is timed when no window opens");
-    assert!(
-        err.contains("`notes.md`: Cargobay opens no files yet"),
-        "{err}"
+    assert_eq!(
+        err,
+        "cargobay: unexpected argument `two`: Cargobay opens one folder\n\
+         usage: cargobay [--print-startup-time] [FOLDER]\n"
     );
 }
 
 #[test]
 fn a_control_character_in_an_argument_is_shown_escaped() {
-    let (code, _, err) = run(&["a\u{1b}[31mb"]);
+    // A second folder, which is refused: one alone would open a window.
+    let (code, _, err) = run(&["project", "a\u{1b}[31mb"]);
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("`a\\u{1b}[31mb`"), "{err}");
     assert!(!err.contains('\u{1b}'), "{err:?}");

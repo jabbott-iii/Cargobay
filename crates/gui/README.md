@@ -86,6 +86,13 @@ Built, with the roadmap task that built it:
   registers an icon for a `ui` icon id with the window's painter, returns
   the one it replaces, and repaints the whole window unless the icon is
   the one the id had — M3.4 (ADR-0060).
+- what the binary needs of the window for the workbench: `Gui::metrics`,
+  the painter's metrics at the window's scale, which whoever lays text
+  out outside a render measures with; `Gui::waker`, which other threads,
+  the binary's workers, end a wait with; and `Gui::set_selection` and
+  `Gui::request_selection`, the clipboard's `CLIPBOARD` and `PRIMARY`
+  selections through the window, a paste arriving as an event of a later
+  wait — M4.3 (ADR-0082).
 
 Not yet: no roadmap task's title names `gui` for more. The shell (M3.4,
 ADR-0060) is `editor::shell`'s, a `ui` tree that `gui` paints as it
@@ -263,7 +270,9 @@ assert_eq!(target.pixel(DevicePoint::new(15, 15)), Some(bg));
   threads of its own over the flat `bg` meanwhile, and the first
   present's wait of up to 250 ms); ADR-0060 (the shell in `editor`, and
   the activity bar's outline icons in `gui::icons`, registered through
-  `Gui::set_icon`).
+  `Gui::set_icon`); ADR-0082 (M4.3: the workbench in the window, for
+  which the binary takes the metrics, a waker and the clipboard from
+  `Gui`).
 - API reference: `cargo doc -p cargobay-gui --open`
 
 ## Rules
@@ -338,11 +347,14 @@ anti-aliased ink past a clipping node's edge. `tests/golden.rs` paints
 the 23 `ui_*` scenes, and its modules `controls`, `components`, and
 `overlays` the controls' 16, M3.7's components' 14, and the overlays'
 8, which `cargo xtask golden` compares exactly with
-`tests/golden/` (ADR-0044, ADR-0048). The window test,
-`tests/window.rs`, opens the window, renders the first frame's tree until
-it is presented and then until the backdrop arrives from its thread, and
-sees an idle wait run out its deadline and a render present nothing; it
-runs only with `CARGOBAY_IT_X11=1`, as `platform`'s do, and prints
+`tests/golden/` (ADR-0044, ADR-0048). The window tests,
+`tests/window.rs`, run one at a time: one opens the window, renders the
+first frame's tree until it is presented and then until the backdrop
+arrives from its thread, and sees an idle wait run out its deadline and
+a render present nothing; others see text the window copies come back
+when it pastes, from each selection, a waker on another thread end a
+wait, and the metrics measure as a painter's at the window's scale. They
+run only with `CARGOBAY_IT_X11=1`, as `platform`'s do, and print
 `SKIPPED:` otherwise (ADR-0039). `cargo xtask
 ci` runs the whole gate, and Linux CI's runs the window test too
 (ADR-0041).

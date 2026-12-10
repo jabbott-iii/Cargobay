@@ -551,9 +551,9 @@ fn the_palette_lists_the_shell_s_fourteen_commands_opening_it_among_them() {
     let (mut tree, mut shell) = shell_in(size, Panels::default());
     let now = Instant::now();
     // The registry holds the editing commands (M4.2) and the workbench's
-    // (M4.13) too, which a shell's own palette does not list: a
-    // workbench's, which runs them, does.
-    assert_eq!(shell.registry().len(), 14 + 40 + 5);
+    // (M4.13, and its save from M4.3) too, which a shell's own palette
+    // does not list: a workbench's, which runs them, does.
+    assert_eq!(shell.registry().len(), 14 + 40 + 6);
     send(&mut tree, &mut shell, size, &[ctrl_shift(Key::P)], now);
     assert_eq!(palette_rows(&tree, &shell), Command::ALL.len());
     let undo: Vec<InputEvent> = "edit undo".chars().map(|c| text(&c.to_string())).collect();
@@ -608,7 +608,7 @@ fn a_keymap_from_the_owner_replaces_the_default_one() {
         .get("keymap")
         .and_then(|keymap| keymap.as_table())
         .expect("a table");
-    let keymap = Keymap::bundled(shell.registry(), Some(user));
+    let keymap = Keymap::bundled(shell.registry(), Some(user), None);
     assert_eq!(keymap.problems().len(), 1, "the one override");
     shell.set_keymap(keymap);
     assert_eq!(shell.keymap_engine().mode(), "insert");
@@ -648,7 +648,7 @@ fn keys_a_widget_handled_or_a_modal_blocked_never_reach_the_keymap() {
     )
     .expect("TOML");
     let user = settings.get("keymap").and_then(|keymap| keymap.as_table());
-    shell.set_keymap(Keymap::bundled(shell.registry(), user));
+    shell.set_keymap(Keymap::bundled(shell.registry(), user, None));
     // Enter on a focused button is the button's: after Ctrl+K, it shows
     // the button's view, and does not finish `ctrl+k enter`.
     tree.set_focus(shell.button(View::Search), true)
@@ -664,7 +664,7 @@ fn keys_a_widget_handled_or_a_modal_blocked_never_reach_the_keymap() {
     );
     assert_eq!((flow, shell.view()), (Flow::Continue, View::Search));
     assert_eq!(shell.keymap_engine().pending().len(), 1, "still waiting");
-    shell.set_keymap(Keymap::bundled(shell.registry(), user));
+    shell.set_keymap(Keymap::bundled(shell.registry(), user, None));
     // While the palette is open, keys are blocked: the engine never sees
     // Ctrl+K, so nothing is pending when it closes.
     send(&mut tree, &mut shell, size, &[ctrl_shift(Key::P)], now);
@@ -1324,7 +1324,7 @@ fn a_new_shell_has_the_shell_s_registry_and_the_bundled_keymap_in_its_start_mode
     let (_tree, shell) = built(Panels::default());
     let registry = commands::registry();
     assert_eq!(shell.registry().entries(), registry.entries());
-    let bundled = Keymap::bundled(&registry, None);
+    let bundled = Keymap::bundled(&registry, None, None);
     let engine = shell.keymap_engine();
     assert_eq!(engine.keymap(), &bundled);
     assert_eq!(engine.stack().collect::<Vec<_>>(), [bundled.start()]);

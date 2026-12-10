@@ -63,7 +63,8 @@
 //!   ([`Editor::type_text`], or an `InputEvent::Text` given to
 //!   [`Editor::handle`]); deleting each selection or the cluster or word
 //!   before or after each caret; a new line, with the line's indentation;
-//!   indenting with [`INDENT_SPACES`] spaces, and outdenting.
+//!   indenting with the editor's [tab size](Editor::set_tab_size) in
+//!   spaces, [`INDENT_SPACES`] by default, and outdenting.
 //! - **Undo and redo** through the buffer's [`History`], one command one
 //!   step.
 //! - **The clipboard** ([`Request`]), the owner's to carry out.
@@ -222,9 +223,13 @@ pub const TYPING_WINDOW: Duration = Duration::from_secs(1);
 /// How soon a second press at the same place counts as a double click.
 pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
-/// How many spaces Tab indents by, and Shift+Tab outdents by at most: a
-/// tab stop's width, until M4.3 applies the settings (ADR-0067).
+/// How many spaces Tab indents by, and Shift+Tab outdents by at most, by
+/// default: a tab stop's width. The setting `editor.tab_size` changes it
+/// for every editor ([`Editor::set_tab_size`], ADR-0082).
 pub const INDENT_SPACES: usize = TAB_STOP_SPACES;
+
+/// The most spaces an editor's tab size may be ([`Editor::set_tab_size`]).
+pub const MAX_TAB_SIZE: usize = 16;
 
 /// The [`Group::Coalesce`] kinds of typing, which take turns, so that a
 /// word that starts after a space starts a new step and its letters join
@@ -292,11 +297,13 @@ pub enum Command {
     /// indentation, up to the cursor.
     NewLine,
     /// With a selection over more than one line, indents each line it
-    /// spans that is not empty by [`INDENT_SPACES`] spaces; otherwise
-    /// replaces each selection with spaces to the next tab stop.
+    /// spans that is not empty by the editor's tab size in spaces
+    /// ([`Editor::tab_size`]); otherwise replaces each selection with
+    /// spaces to the next column that is a multiple of it, counting a tab
+    /// character as the view shows it, [`TAB_STOP_SPACES`] wide.
     Indent,
-    /// Removes a tab, or up to [`INDENT_SPACES`] spaces, from the start of
-    /// each line a cursor is on.
+    /// Removes a tab, or up to the editor's tab size in spaces, from the
+    /// start of each line a cursor is on.
     Outdent,
     /// Undoes the last step.
     Undo,
@@ -560,6 +567,8 @@ pub struct Editor {
     last_press: Option<(Instant, usize)>,
     /// The text the last copy or cut of whole lines asked for.
     line_copy: Option<Rope>,
+    /// The spaces [`Command::Indent`] and [`Command::Outdent`] use.
+    tab_size: usize,
 }
 
 impl Editor {
@@ -592,6 +601,7 @@ impl Editor {
             drag: None,
             last_press: None,
             line_copy: None,
+            tab_size: INDENT_SPACES,
         })
     }
 
@@ -614,6 +624,20 @@ impl Editor {
     /// endings say (M4.3).
     pub fn set_line_break(&mut self, line_break: LineBreak) {
         self.line_break = line_break;
+    }
+
+    /// The spaces Tab inserts, to the next multiple of it, and Shift+Tab
+    /// and an indent of lines remove and add: [`INDENT_SPACES`] until
+    /// [`set_tab_size`](Self::set_tab_size).
+    pub const fn tab_size(&self) -> usize {
+        self.tab_size
+    }
+
+    /// Sets the editor's tab size to `spaces`, kept from 1 to
+    /// [`MAX_TAB_SIZE`], as the setting `editor.tab_size` says (ADR-0082).
+    /// A tab character still shows [`TAB_STOP_SPACES`] wide.
+    pub fn set_tab_size(&mut self, spaces: usize) {
+        self.tab_size = spaces.clamp(1, MAX_TAB_SIZE);
     }
 
     /// The selection.
@@ -1365,7 +1389,7 @@ impl Editor {
         }
         let edit = if spans_lines {
             lines.dedup();
-            let spaces = Rope::from(" ".repeat(INDENT_SPACES));
+            let spaces = Rope::from(" ".repeat(self.tab_size));
             let mut edits = Vec::with_capacity(lines.len());
             for line in lines {
                 let span = text.line_span(line)?;
@@ -1382,9 +1406,7 @@ impl Editor {
                 let start = cursor.start();
                 let (_, span) = line_of(text, start)?;
                 let at = column(text, &span, start);
-                texts.push(Rope::from(
-                    " ".repeat(TAB_STOP_SPACES - at % TAB_STOP_SPACES),
-                ));
+                texts.push(Rope::from(" ".repeat(self.tab_size - at % self.tab_size)));
             }
             let mut texts = texts.into_iter();
             Transaction::change_each(text, &selection, |cursor| {
@@ -1416,7 +1438,7 @@ impl Editor {
             // fall on a char boundary.
             let end = span
                 .content_end
-                .min(text.floor_char_boundary(span.start + INDENT_SPACES));
+                .min(text.floor_char_boundary(span.start + self.tab_size));
             let mut removed = span.start;
             for c in text.chars_in(span.start..end)? {
                 match c {

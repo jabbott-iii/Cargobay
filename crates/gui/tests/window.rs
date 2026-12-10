@@ -14,32 +14,46 @@
 
 //! The GUI's window under an X server: the first frame presented, the
 //! backdrop arriving from its thread, and an idle window presenting
-//! nothing (M3.8, ADR-0059). Like `cargobay-platform`'s window tests, these
+//! nothing (M3.8, ADR-0059); and the window's clipboard, a waker other
+//! threads end its wait with, and the metrics it measures with (M4.3,
+//! ADR-0082). Like `cargobay-platform`'s window tests, these
 //! run only with `CARGOBAY_IT_X11=1`, under `xvfb-run` (ADR-0039,
 //! ADR-0041), and print `SKIPPED:` otherwise.
 
 use std::io::{self, Write};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use cargobay_core::geom::Size;
-use cargobay_gui::{Gui, GuiError, first_frame};
+use cargobay_gui::{Gui, GuiError, Painter, first_frame};
+use cargobay_platform::clipboard::Selection;
 use cargobay_platform::events::Event;
 use cargobay_platform::window::WindowConfig;
 use cargobay_ui::Tree;
+use cargobay_ui::metrics::{Family, TextMetrics, TextStyle};
 
-/// Says whether the window tests may run, as `CARGOBAY_IT_X11=1` allows;
-/// if not, says on standard error, as the gate counts it, that `test`
-/// skipped.
-fn x11(test: &str) -> bool {
+/// Runs the window tests one at a time: every window of a process lives on
+/// the thread that opened the first, until all are closed, and the tests
+/// run on threads of their own.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// Says whether the window tests may run, as `CARGOBAY_IT_X11=1` allows,
+/// and if so holds the lock that runs them one at a time; if not, says on
+/// standard error, as the gate counts it, that `test` skipped.
+fn x11(test: &str) -> Option<MutexGuard<'static, ()>> {
     let reason = match std::env::var_os("CARGOBAY_IT_X11") {
-        Some(value) if value == "1" => return true,
+        // A test that failed holding the lock leaves nothing behind to
+        // guard: its window was dropped as it unwound.
+        Some(value) if value == "1" => {
+            return Some(SERIAL.lock().unwrap_or_else(PoisonError::into_inner));
+        }
         Some(value) => format!("CARGOBAY_IT_X11 is {value:?}, not 1"),
         None => "CARGOBAY_IT_X11 is not set".to_string(),
     };
     // One write, so that the line reaches the stream whole.
     let _ = io::stderr().write_all(format!("SKIPPED: {test}: {reason}\n").as_bytes());
-    false
+    None
 }
 
 /// Opens a small window, trying again while the server refuses the
@@ -86,10 +100,11 @@ fn run_until(gui: &mut Gui, tree: &mut Tree, what: &str, done: impl Fn(&Gui, boo
 
 #[test]
 fn the_first_frame_is_presented_the_backdrop_arrives_and_an_idle_window_presents_nothing() {
-    if !x11("the_first_frame_is_presented_the_backdrop_arrives_and_an_idle_window_presents_nothing")
-    {
+    let Some(_serial) = x11(
+        "the_first_frame_is_presented_the_backdrop_arrives_and_an_idle_window_presents_nothing",
+    ) else {
         return;
-    }
+    };
     let mut gui = open();
     let mut tree = first_frame::tree();
     assert!(gui.next_deadline().is_some() || gui.backdrop_ready());
@@ -134,4 +149,78 @@ fn the_first_frame_is_presented_the_backdrop_arrives_and_an_idle_window_presents
     }
     let waited = started.elapsed();
     assert!(waited >= Duration::from_millis(90), "{waited:?}");
+}
+
+/// Waits on `gui` until an event `wanted` picks comes, failing, saying
+/// `what`, after 5 s; returns it.
+fn wait_for(gui: &mut Gui, what: &str, wanted: impl Fn(&Event) -> bool) -> Event {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut events = Vec::new();
+    loop {
+        assert!(Instant::now() < deadline, "{what} in 5 s");
+        events.clear();
+        gui.wait_events(Some(deadline), &mut events)
+            .unwrap_or_else(|error| panic!("{error}"));
+        if let Some(event) = events.drain(..).find(|event| wanted(event)) {
+            return event;
+        }
+    }
+}
+
+#[test]
+fn text_the_window_copies_comes_back_when_it_pastes() {
+    let Some(_serial) = x11("text_the_window_copies_comes_back_when_it_pastes") else {
+        return;
+    };
+    let mut gui = open();
+    gui.set_selection(Selection::Clipboard, "fn main() {}\n");
+    gui.request_selection(Selection::Clipboard);
+    let pasted = wait_for(&mut gui, "no paste came", |event| {
+        matches!(event, Event::Pasted { .. })
+    });
+    assert_eq!(
+        pasted,
+        Event::Pasted {
+            selection: Selection::Clipboard,
+            text: Some("fn main() {}\n".to_string()),
+        }
+    );
+}
+
+#[test]
+fn a_waker_from_another_thread_ends_the_wait() {
+    let Some(_serial) = x11("a_waker_from_another_thread_ends_the_wait") else {
+        return;
+    };
+    let mut gui = open();
+    let waker = gui.waker();
+    let worker = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(50));
+        waker.wake();
+    });
+    let woken = wait_for(&mut gui, "no wake came", |event| *event == Event::Woken);
+    assert_eq!(woken, Event::Woken);
+    worker.join().expect("the waking thread ends");
+}
+
+#[test]
+fn the_metrics_are_the_painter_s_at_the_window_s_scale() {
+    let Some(_serial) = x11("the_metrics_are_the_painter_s_at_the_window_s_scale") else {
+        return;
+    };
+    let gui = open();
+    let painter = Painter::new().expect("the bundled faces load");
+    let expected = painter.metrics(gui.scale());
+    for style in [
+        TextStyle::new(Family::Mono, 14.0),
+        TextStyle::new(Family::Ui, 12.0),
+    ] {
+        for text in ["", "m", "fn main() {}", "Résumé ✓"] {
+            assert_eq!(
+                gui.metrics().measure(text, &style),
+                expected.measure(text, &style),
+                "{text:?} in {style:?}"
+            );
+        }
+    }
 }

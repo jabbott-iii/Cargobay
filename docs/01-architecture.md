@@ -207,11 +207,25 @@ tree before anything else, stops at a close request, and renders, which
 presents only what changed. The only deadline so far is `gui`'s: the
 first present waits at most 250 ms for the backdrop
 (`gui::FIRST_FRAME_WAIT`). The backdrop is built off the main thread, and
-the window shows the flat `bg` until it arrives. The channel of messages
-from workers, and its cap per turn, come with the first worker that
-reports to the main thread (M4.3); the loop's own timers, a tooltip's
-delay and a toast's timeout, with the shell (M3.4), which also loads the
-settings; and `--tui`, with M7.1.
+the window shows the flat `bg` until it arrives. The loop's own timers, a
+tooltip's delay and a toast's timeout, came with the shell (M3.4), which
+also loads the settings.
+
+From M4.3 (ADR-0082) the binary starts its workers: clamp(cores − 1, 1,
+4) plain `std` threads sharing one queue of jobs (a file's load and save,
+a folder's read, opening a folder, trusting one, and saving the session).
+Each sends its result back on a channel and wakes the window's wait with
+`gui`'s waker. After the turn's input, the loop takes at most 64 results
+(`MAX_RESULTS_PER_TURN`) and, while more are left, waits no longer before
+the next turn. A job that panics is caught on its worker, which reports
+its kind and goes on. Both channels are unbounded, because a full bounded
+one would make the main thread wait; each job comes from something the
+user did. The workers are not joined: on a close the loop goes on, and
+answers no input, for at most 2 s while the session and any file saves
+finish, and a job still running then ends with the process; a save that
+writes in place, which is not atomic, is waited for however long it
+takes (ADR-0083). `--tui`
+comes with M7.1.
 
 ## Data flow
 

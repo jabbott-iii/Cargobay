@@ -12,17 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Reading a keymap's two layers into a [`Keymap`], with its
+//! Reading a keymap's three layers into a [`Keymap`], with its
 //! [`Problem`]s, as the [`keymap`](super) module documentation says.
 //!
 //! New in Cargobay.
 //!
 //! It reads in three passes. The first collects each layer's modes, so
-//! that `mode.enter.<mode>` can name a mode either layer has. The second
+//! that `mode.enter.<mode>` can name a mode any layer has. The second
 //! reads each layer's bindings, leaving out what does not read and the
 //! second of two bindings of the same keys. The third lays the user's
-//! layer over the default one, mode by mode, and then leaves out each
-//! binding whose keys start with another's, the shorter winning.
+//! layer over the default one, and then the workspace layer over both,
+//! mode by mode, and then leaves out each binding whose keys start with
+//! another's, the shorter winning. Each layer counts toward its own
+//! [`Limits`].
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -37,8 +39,8 @@ use crate::command::{Registry, is_engine_id};
 /// The keys of a keymap file's top level.
 const FILE_KEYS: [&str; 3] = ["version", "start", "keymap"];
 
-/// Reads a keymap file's tree, `root`, as the default layer, and `user` as
-/// the user's layer over it.
+/// Reads a keymap file's tree, `root`, as the default layer, `user` as the
+/// user's layer over it, and `workspace` as the workspace layer over both.
 ///
 /// # Errors
 ///
@@ -46,6 +48,7 @@ const FILE_KEYS: [&str; 3] = ["version", "start", "keymap"];
 pub(super) fn keymap(
     root: &Table,
     user: Option<&Table>,
+    workspace: Option<&Table>,
     registry: &Registry,
     limits: Limits,
 ) -> Result<Keymap, FileError> {
@@ -75,9 +78,11 @@ pub(super) fn keymap(
         registry,
         limits,
         names: Vec::new(),
-        problems: [Vec::new(), Vec::new()],
+        problems: [Vec::new(), Vec::new(), Vec::new()],
     };
     let default_modes = reader.modes(Layer::Default, default);
+    // Only the default layer's modes are known yet: a layer over it may not
+    // change `start`.
     let start = reader
         .names
         .iter()
@@ -86,20 +91,32 @@ pub(super) fn keymap(
     let user_modes = user
         .map(|user| reader.modes(Layer::User, user))
         .unwrap_or_default();
+    let workspace_modes = workspace
+        .map(|workspace| reader.modes(Layer::Workspace, workspace))
+        .unwrap_or_default();
     let default_bindings = reader.bindings(Layer::Default, &default_modes);
     let user_bindings = reader.bindings(Layer::User, &user_modes);
-    Ok(reader.merge(start, default_bindings, user_bindings))
+    let workspace_bindings = reader.bindings(Layer::Workspace, &workspace_modes);
+    Ok(reader.merge(
+        start,
+        default_bindings,
+        [
+            (Layer::User, user_bindings),
+            (Layer::Workspace, workspace_bindings),
+        ],
+    ))
 }
 
 /// The state of a read.
 struct Reader<'r> {
     registry: &'r Registry,
     limits: Limits,
-    /// The modes of both layers, the default layer's first, in the order
-    /// the layers give them.
+    /// The modes of every layer, the default layer's first, then the
+    /// user's, then the workspace layer's, in the order the layers give
+    /// them.
     names: Vec<String>,
-    /// The problems found in each layer, the default layer's first.
-    problems: [Vec<Problem>; 2],
+    /// The problems found in each layer, in [`layer_index`]'s order.
+    problems: [Vec<Problem>; 3],
 }
 
 /// A mode's table of bindings in a layer: the mode's index in
@@ -125,11 +142,7 @@ type ModeBindings = (usize, Vec<Read>);
 impl Reader<'_> {
     /// Adds `problem`, found in `layer`.
     fn problem(&mut self, layer: Layer, problem: Problem) {
-        let at = match layer {
-            Layer::Default => 0,
-            Layer::User => 1,
-        };
-        if let Some(problems) = self.problems.get_mut(at) {
+        if let Some(problems) = self.problems.get_mut(layer_index(layer)) {
             problems.push(problem);
         }
     }
@@ -268,12 +281,18 @@ impl Reader<'_> {
         }
     }
 
-    /// The third pass: the user's bindings over the default ones in each
-    /// mode, and then the bindings whose keys start with another's left
-    /// out.
-    fn merge(self, start: usize, default: Vec<ModeBindings>, user: Vec<ModeBindings>) -> Keymap {
-        let [mut problems, user_problems] = self.problems;
+    /// The third pass: the bindings of each layer in `over`, in order, over
+    /// those below them in each mode, and then the bindings whose keys
+    /// start with another's left out.
+    fn merge(
+        self,
+        start: usize,
+        default: Vec<ModeBindings>,
+        over: [(Layer, Vec<ModeBindings>); 2],
+    ) -> Keymap {
+        let [mut problems, user_problems, workspace_problems] = self.problems;
         problems.extend(user_problems);
+        problems.extend(workspace_problems);
         let mut maps: Vec<BTreeMap<Sequence, Binding>> = vec![BTreeMap::new(); self.names.len()];
         for (mode, reads) in default {
             let Some(map) = maps.get_mut(mode) else {
@@ -294,35 +313,39 @@ impl Reader<'_> {
                 }
             }
         }
-        for (mode, reads) in user {
-            let (Some(map), Some(name)) = (maps.get_mut(mode), self.names.get(mode)) else {
-                continue;
-            };
-            for read in reads {
-                if let Some(default) = map.get(&read.keys) {
-                    problems.push(Problem::Override {
-                        default: place(default, name),
-                        user: Place {
-                            layer: Layer::User,
-                            mode: name.clone(),
-                            keys: read.written.clone(),
-                        },
-                        unbinds: read.command.is_none(),
-                    });
-                }
-                match read.command {
-                    None => {
-                        map.remove(&read.keys);
+        // The user's layer, then the workspace layer: each replaces, or
+        // unbinds, what the layers below it bind.
+        for (layer, layer_bindings) in over {
+            for (mode, reads) in layer_bindings {
+                let (Some(map), Some(name)) = (maps.get_mut(mode), self.names.get(mode)) else {
+                    continue;
+                };
+                for read in reads {
+                    if let Some(below) = map.get(&read.keys) {
+                        problems.push(Problem::Override {
+                            default: place(below, name),
+                            user: Place {
+                                layer,
+                                mode: name.clone(),
+                                keys: read.written.clone(),
+                            },
+                            unbinds: read.command.is_none(),
+                        });
                     }
-                    Some((command, action)) => {
-                        let binding = Binding {
-                            keys: read.keys.clone(),
-                            command,
-                            layer: Layer::User,
-                            written: read.written,
-                            action,
-                        };
-                        map.insert(read.keys, binding);
+                    match read.command {
+                        None => {
+                            map.remove(&read.keys);
+                        }
+                        Some((command, action)) => {
+                            let binding = Binding {
+                                keys: read.keys.clone(),
+                                command,
+                                layer,
+                                written: read.written,
+                                action,
+                            };
+                            map.insert(read.keys, binding);
+                        }
                     }
                 }
             }
@@ -364,6 +387,16 @@ enum Unknown<'c> {
     Command,
     /// `mode.enter.<mode>` of a mode the keymap does not have: the mode.
     Mode(&'c str),
+}
+
+/// Where `layer`'s problems are in [`Reader::problems`]: the default
+/// layer's first, then the user's, then the workspace layer's.
+const fn layer_index(layer: Layer) -> usize {
+    match layer {
+        Layer::Default => 0,
+        Layer::User => 1,
+        Layer::Workspace => 2,
+    }
 }
 
 /// Where `binding`, of the mode `mode`, is written.

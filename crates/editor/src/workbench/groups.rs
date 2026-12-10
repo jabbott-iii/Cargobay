@@ -28,6 +28,8 @@ use cargobay_workspace::buffers::{Buffer, BufferId};
 
 use crate::EditorError;
 use crate::edit::{Editor, Kept};
+
+use super::EditorSettings;
 use crate::shell::parts::{Edges, Surface};
 
 /// Each first pane's share of a split of the groups still to place, by
@@ -128,12 +130,15 @@ impl PlannedSlot {
     }
 
     /// Builds its view as the last child of `body`, over `buffer`, its
-    /// buffer.
+    /// buffer. A new editor takes `settings`' tab size, and its soft wrap
+    /// unless what it keeps says otherwise; an editor built again keeps its
+    /// own.
     pub(super) fn place(
         self,
         tree: &mut Tree,
         body: NodeId,
         buffer: &Buffer,
+        settings: EditorSettings,
     ) -> Result<Slot, EditorError> {
         let editor = match self.editor {
             Some(mut editor) => {
@@ -142,7 +147,12 @@ impl PlannedSlot {
             }
             None => {
                 let mut editor = Editor::insert(tree, body, self.name.clone(), buffer)?;
-                editor.apply(tree, self.kept)?;
+                editor.set_tab_size(settings.tab_size);
+                let kept = Kept {
+                    wrap: self.kept.wrap.or(Some(settings.soft_wrap)),
+                    ..self.kept
+                };
+                editor.apply(tree, kept)?;
                 editor
             }
         };

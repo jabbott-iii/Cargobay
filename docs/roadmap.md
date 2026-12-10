@@ -3143,7 +3143,28 @@ jabbott.dev, reads as the same design (human review).
     keeps room for at least 988 extra entries, not 990, the two new
     contrast pairs taking the other two.
 
-- [ ] **M4.3 — app: folders, trust, settings, the clipboard and sessions in the window**
+- [x] **M4.3 — app: folders, trust, settings, the clipboard and sessions in the window**
+  - Note (2026-12-10): built as ADR-0082 records. The binary takes
+    `[--print-startup-time] [FOLDER]`; its workers are clamp(cores − 1, 1,
+    4) `std` threads, whose results wake the loop, at most 64 taken a
+    turn (`MAX_RESULTS_PER_TURN`); a close waits at most 2 s for the
+    session's and the files' saves (`SHUTDOWN_WAIT`), but for a save that
+    writes in place however long it takes. ADR-0083 records the security
+    review's fixes, which the user chose that day: that wait, a warned
+    folder's settings read only after **Trust**, a folder argument in
+    UTF-8, and a session restoring only files really inside the folder.
+    The app's tests
+    drive `app::App` with real `platform` events and real files, its jobs
+    run inline; the window tests, under Xvfb, open a folder untrusted and
+    check that the loop idles. No test types into a real window: a person
+    running `cargo cb -- <folder>` sees the round trip there. Left for
+    later: a save job that panics leaves its buffer marked as saving, so
+    the buffer is not saved again, nor closed, until Cargobay starts
+    again, and closing waits the whole 2 s for it; the loop's error path
+    and Xlib's exit on a lost X connection can still cut off a write in
+    place; a trust job that panics loses the store, so **Trust** then shows
+    an error until Cargobay starts again; opening a folder from the
+    window is M4.4's.
   - Depends: M4.12, M4.13, M4.11, M4.7, M4.2
   - Decide first (ADR-0068):
     - how a folder is opened: a command-line argument, a command that
@@ -3246,6 +3267,15 @@ jabbott.dev, reads as the same design (human review).
     `Workbench::restore`.
     M4.13 builds no way to capture the layout into a `Session` and binds
     no key to a save.
+  - Note (2026-12-10): ADR-0082 records the user's answers that day, each
+    the recommended option, to what ADR-0070 left open: M4.3 changes
+    `editor` too (a Save command on Ctrl+S, `Workbench::session`, toasts,
+    the editor's two settings, the keymap's `Workspace` layer, the
+    folder's name in the title strip and a question before closing with
+    unsaved changes), three crates in all; a trusted folder whose check
+    now warns shows the trust prompt again, and **Don't trust** keeps the
+    grant; `editor.tab_size` sets Tab's spaces only; and closing with
+    unsaved changes asks first.
 
 - [ ] **M4.8 — regex: the engine and Unicode classes**
   - Depends: M0.2, M1.6

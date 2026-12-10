@@ -159,14 +159,24 @@ pub struct TitleStrip {
 }
 
 impl TitleStrip {
-    /// A strip naming `workspace`, shown uppercase, as chrome is.
+    /// A strip naming `workspace`, shown uppercase, as chrome is: what it
+    /// shows while no folder is open.
     pub fn new(workspace: impl AsRef<str>) -> Self {
         Self {
             workspace: workspace.as_ref().to_uppercase(),
         }
     }
 
-    /// What it shows for the workspace, uppercase.
+    /// A strip naming the open folder by `name`, shown as it is, since a
+    /// folder's name is the user's and never uppercased (M4.3, ADR-0082).
+    pub fn folder(name: impl AsRef<str>) -> Self {
+        Self {
+            workspace: name.as_ref().to_string(),
+        }
+    }
+
+    /// What it shows for the workspace: [`NO_FOLDER`](super::NO_FOLDER)
+    /// uppercase, or the open folder's name as it is.
     pub fn workspace(&self) -> &str {
         &self.workspace
     }

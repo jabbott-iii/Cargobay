@@ -8,7 +8,8 @@ fuzz engine's run, a text `History`, a saved file, workspace trust, vim
 mode, a managed tool, a language session, `ui`'s press guard around a
 modal, and a toast and the column of toasts. The text engine, the fuzz engine, fuzz smoke,
 `ui`'s overlays, the workspace's trust (M4.7) and its buffers, file
-tree and sessions (M4.11), and `editor`'s workbench (M4.13) are built;
+tree and sessions (M4.11), `editor`'s workbench (M4.13), and the binary
+that shows it in the window, with its worker threads (M4.3), are built;
 the rest is planned.
 
 Drawn from the code and docs as of roadmap task M3.3 (2026-11-22, version 0.1). What the code has is drawn solid; what the roadmap plans is dashed and labelled with the task that builds it (ADR-0029).
@@ -107,7 +108,7 @@ flowchart TB
   group, but is not atomic: a crash or a full disk during it leaves the
   new text's start over the old text's end.
 
-## 2. Data flow: buffers, the file tree, watching and sessions around the text engine (built, and planned where the binary, watching and recovery add to it)
+## 2. Data flow: buffers, the file tree, watching and sessions around the text engine (built, and planned where watching and recovery add to it)
 
 The workspace wraps section 1: buffers keyed by canonical path, loaded
 and saved by jobs that a worker runs, a folder's file tree read a folder
@@ -118,11 +119,12 @@ ADR-0069), with the text engine they call, `platform`'s file metadata
 ADR-0065), which edit a buffer through `Buffer::edit` since M4.13, and
 `editor`'s workbench (M4.13, ADR-0070, ADR-0077), which shows the open
 folder's file tree and the open buffers, lays out a session, and asks
-the save's question, whose answer is tied to its file (M4.12). Who runs
-the jobs, the channel that brings their results back to the main loop,
-showing the workbench in the window, and restoring a session when a
-folder opens and saving it are M4.3's; watching is M4.5's, and recovery
-M4.9's.
+the save's question, whose answer is tied to its file (M4.12). The
+binary shows the workbench in the window (M4.3, ADR-0082): its worker
+threads run the jobs and send each result back to the main loop on a
+channel, Ctrl+S saves, and a folder's session is restored when the
+folder opens and saved when the window closes. Watching is M4.5's, and
+recovery M4.9's.
 
 ```mermaid
 flowchart TB
@@ -133,7 +135,7 @@ flowchart TB
     wb(["editor::workbench<br/>Workbench: the explorer,<br/>editor groups and tabs,<br/>the save question (M4.13)"])
     cmds(["editor commands, editor::edit<br/>edits as Transactions,<br/>one command one<br/>undo step (M4.2), on a<br/>buffer (M4.13)"])
     buffers(["workspace::buffers<br/>Buffers keyed by canonical<br/>path, each a Rope, its<br/>History and a Version;<br/>read-only above<br/>16 MiB (M4.11)"])
-    worker(["LoadJob, SaveJob and<br/>ReadDirJob run on a<br/>worker thread (M4.11);<br/>the binary's workers,<br/>planned M4.3"])
+    worker(["LoadJob, SaveJob and<br/>ReadDirJob (M4.11), run<br/>by the binary's workers,<br/>1 to 4 threads (M4.3)"])
     meta(["platform::file<br/>metadata: link count,<br/>owner and group (M4.10),<br/>the FileId (M4.12)"])
     files(["workspace::files<br/>FileTree: a folder at a<br/>time, at most 10,000<br/>entries a folder, each<br/>with its ignore<br/>state (M4.11)"])
     folder(["workspace::folder<br/>the ignore files (M4.7)"])
@@ -143,7 +145,7 @@ flowchart TB
     sessionStore[("sessions/ in the user<br/>data folder, one TOML<br/>file a folder, named by<br/>the SHA-256 of its<br/>path (M4.11)")]
     recovery[("recovery/<br/>unsaved buffers<br/>after a crash<br/>planned M4.9")]
 
-    user -.->|"keys and commands,<br/>planned M4.3: the binary<br/>shows the workbench"| wb
+    user -->|"keys and commands,<br/>in the window (M4.3)"| wb
     wb -->|"keys and commands to<br/>the editor whose text<br/>has focus (M4.13)"| cmds
     cmds -->|"commit, undo, redo<br/>through the buffer's<br/>History (M4.2, M4.13)"| text
     cmds -->|"Transactions through<br/>Buffer::edit (M4.13)"| buffers
@@ -156,8 +158,8 @@ flowchart TB
     meta -->|"the target's links, owner<br/>and group, and the temp<br/>file's owner and group,<br/>before the rename (M4.11)"| worker
     worker -->|"LoadDone; SaveDone:<br/>saved, asks with a<br/>SaveQuestion, or failed,<br/>with the buffer's<br/>version (M4.11)"| buffers
     buffers -->|"SaveReport::Asks: the<br/>SaveQuestion, for<br/>Workbench::ask_save (M4.13)"| wb
-    wb -->|"Request::Save: the<br/>SaveMode the question<br/>makes, for Buffers::save<br/>(M4.13)"| buffers
-    wb -.->|"the explorer, the editors,<br/>the save question (in place,<br/>a new file or cancel),<br/>planned M4.3: in the window"| user
+    wb -->|"Request::Save: the<br/>SaveMode the question<br/>makes (M4.13), and<br/>Request::SaveFile on<br/>Ctrl+S (M4.3), for<br/>Buffers::save"| buffers
+    wb -->|"the explorer, the editors,<br/>the save question (in place,<br/>a new file or cancel), toasts,<br/>in the window (M4.3)"| user
     files -->|"ReadDirJob: a folder<br/>of the tree (M4.11)"| worker
     disk -->|"a folder's entries,<br/>links not followed<br/>(M4.11)"| worker
     disk -->|"the ignore files<br/>(M4.7)"| folder
@@ -169,10 +171,10 @@ flowchart TB
     fsEvents -.->|"changed paths,<br/>planned M4.5"| watcher
     watcher -.->|"file events,<br/>planned M4.5"| watch
     watch -.->|"a file changed on disk,<br/>planned M4.5"| buffers
-    wb -.->|"each editor's path,<br/>selection and scroll,<br/>planned M4.3"| session
-    session -->|"Session::save: to_text,<br/>then text::file::save<br/>(M4.11)"| sessionStore
-    sessionStore -->|"Session::load: parse,<br/>another folder's<br/>refused (M4.11)"| session
-    session -->|"Workbench::restore: the<br/>groups, editors, selections<br/>and scroll (M4.13); when the<br/>folder opens, planned M4.3"| wb
+    wb -->|"Workbench::session: each<br/>editor's path, selection<br/>and scroll, when the<br/>window closes (M4.3)"| session
+    session -->|"Session::save on a<br/>worker (M4.3): to_text,<br/>then text::file::save<br/>(M4.11)"| sessionStore
+    sessionStore -->|"Session::load on a<br/>worker as the folder<br/>opens (M4.3): parse,<br/>another folder's<br/>refused (M4.11)"| session
+    session -->|"Workbench::restore: the<br/>groups, editors, selections<br/>and scroll (M4.13), once its<br/>files in the folder have<br/>loaded (M4.3)"| wb
     buffers -.->|"the panic hook saves<br/>unsaved buffers,<br/>planned M4.9"| recovery
     recovery -.->|"offered on the next<br/>start, planned M4.9"| user
 
@@ -206,6 +208,17 @@ flowchart TB
 - Only the main thread touches buffers; other threads get immutable rope
   snapshots (`docs/01-architecture.md` → "Threading model"), as a
   `SaveJob` does.
+- The binary's workers (M4.3, ADR-0082) are one fewer than the
+  processors, from 1 to 4 threads, sharing one queue of jobs: these
+  three, and opening a folder, trusting it and saving its session. Each
+  sends its result back on a channel and wakes the window; the main loop
+  takes at most 64 results a turn, after the turn's input. A job that
+  panics comes back as `Done::Panicked`, shown as a toast, and its
+  worker goes on.
+- A session restores only its files inside the folder, by absolute paths
+  with no `..`; a file that does not load is left out, with a warning in
+  the log (M4.3). While a restore is loading, closing the window keeps
+  the session the folder had.
 
 ## 3. Data flow: a managed tool's install (planned)
 
@@ -632,7 +645,7 @@ stateDiagram-v2
     large --> clean: Buffer make_editable
     clean --> dirty: a commit through<br/>Buffer edit
     dirty --> clean: undo or redo back<br/>to the saved revision
-    dirty --> saving: Buffers save,<br/>the default mode
+    dirty --> saving: Buffers save, the<br/>default mode, as Ctrl+S<br/>in the window does (M4.3)
     saving --> clean: one name, and the temp<br/>file's owner and group<br/>are the file's, so<br/>commit and mark_saved
     saving --> asked: a second hard link,<br/>another owner or group,<br/>or one not known, so<br/>the temp file is removed
     saving --> dirty: failed, or edited<br/>since the checkpoint
@@ -674,7 +687,7 @@ stateDiagram-v2
   `SyncInPlace`, `finish_save` forgets which revision is on disk
   (`History::clear_saved`), so the buffer reads as modified.
 
-## 9. State: workspace trust (built, and planned where the binary and later tasks add to it)
+## 9. State: workspace trust (built, and planned where later tasks add to it)
 
 A folder opens untrusted until the user trusts it, and the decision is
 stored in user data (ADR-0014, ADR-0067): `workspace::trust`'s
@@ -685,22 +698,29 @@ grant of one in the file trusts nothing and is logged (M4.14, ADR-0077).
 Before the user is asked, `trust::check` warns about each folder on the
 path that someone else may change (M4.14, ADR-0070). The prompt is
 `editor`'s workbench's `ask_trust`, with `check`'s `Verdict`, whose
-answer comes back as `Request::Trust` with a `TrustAnswer` (M4.13); the
-binary shows it, and saves a grant for `TrustAnswer::Trust`, from M4.3.
+answer comes back as `Request::Trust` with a `TrustAnswer` (M4.13). The
+binary opens a folder on a worker, which loads `trust.toml` and runs
+`check` (M4.3, ADR-0082), and the folder is untrusted until that comes
+back. A folder a grant covers, which the check finds nothing about, is
+then trusted with no prompt. Any other shows the prompt: a folder a
+grant covers that the check now warns about stays untrusted, its grant
+kept, until the user answers (ADR-0078, ADR-0082). **Trust** saves the
+grant on a worker; **Don't trust** leaves `trust.toml` as it was.
 
 ```mermaid
 stateDiagram-v2
     state "Untrusted" as untrusted
     state "Trusted" as trusted
 
-    [*] --> untrusted: a folder opens that no grant covers (is_trusted is false)
-    [*] --> trusted: a folder opens that is a grant or inside one
+    [*] --> untrusted: a folder opens in the binary, untrusted until its worker has loaded trust.toml and run check (M4.3)
+    untrusted --> trusted: a grant covers it (is_trusted) and check finds nothing, so no prompt (M4.3)
     untrusted --> untrusted: trust of the root or home folder, or one holding it, is refused (TrustRefused, M4.14)
-    untrusted --> trusted: trust, a grant saved in trust.toml, after check's warnings (M4.14) in the workbench's trust prompt (M4.13); the binary asks from M4.3
+    untrusted --> trusted: Trust in the workbench's trust prompt (M4.13), after check's warnings (M4.14); the grant saved in trust.toml on a worker (M4.3)
+    untrusted --> untrusted: Don't trust in the prompt, which leaves trust.toml as it was, a grant that covers the folder kept (M4.3, ADR-0082)
     trusted --> untrusted: revoke of the grant, when no other grant covers it
 
     note right of untrusted
-        The folder's .cargobay/settings.toml is never read (M4.7).
+        The folder's .cargobay/settings.toml is not used: workspace reads it only for a folder a grant covers (M4.7), and the binary uses it only once the folder is trusted (M4.3).
         Planned: no tasks run, M6.4;
         rust-analyzer runs without build scripts or proc macros, M6.7;
         no Gradle runs, M10.4;
@@ -708,8 +728,10 @@ stateDiagram-v2
         managed tools get detection only, M5.1.
     end note
     note right of trusted
-        Its settings apply over the user's, key bindings
-        included (M4.7; the binary opens folders from M4.3).
+        Its editor.soft_wrap and editor.tab_size apply over
+        the user's, and its [keymap] is a layer of its own over
+        the user's (M4.3, ADR-0082); the panels' [ui] keys
+        come from the user's file alone.
         A trust file that cannot be used grants nothing,
         and is never overwritten. A grant of the root or
         home folder, or one holding it, trusts nothing (M4.14).
@@ -718,6 +740,9 @@ stateDiagram-v2
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     class untrusted, trusted built
 ```
+
+- With no user data folder there is no store: the binary opens the folder
+  untrusted, with a warning toast and no prompt (M4.3).
 
 ## 10. State: vim modes (planned)
 
@@ -948,8 +973,12 @@ at the bottom, no two overlapping (M3.3, ADR-0052, ADR-0055, ADR-0056).
 `ui` has no clock: `Toast::held` tells the owner when a toast's timeout
 should wait, and the owner closes the toast with `Toast::close` when the
 timeout runs out or on the toast's `Dismiss` (its close control, or
-Escape while focus is in it). 14.1 draws one toast, and 14.2 when the
-column keeps still.
+Escape while focus is in it). `editor`'s workbench is the first owner
+(M4.3, ADR-0082): `Workbench::notify` shows a toast, which it closes on
+its `Dismiss`, and it sets no timeout, so a toast stays until the user
+closes it, or until four show and a newer one closes the oldest the user
+does not hold. 14.1 draws one toast, and
+14.2 when the column keeps still.
 
 ### 14.1 One toast
 
@@ -1047,11 +1076,12 @@ The docs and code these diagrams were drawn from:
 - `docs/decisions.md`: ADR-0002, ADR-0006, ADR-0009, ADR-0014, ADR-0016,
   ADR-0019, ADR-0020, ADR-0025, ADR-0027, ADR-0029, ADR-0047, ADR-0052,
   ADR-0053, ADR-0054, ADR-0055, ADR-0056, ADR-0067, ADR-0068, ADR-0069,
-  ADR-0070, ADR-0077
+  ADR-0070, ADR-0077, ADR-0078, ADR-0082
 - `crates/workspace/src/buffers.rs`, `files.rs`, `session.rs`,
-  `folder.rs`; `crates/platform/src/file.rs`
+  `folder.rs`, `trust.rs`, `settings.rs`; `crates/platform/src/file.rs`
 - `crates/editor/src/edit.rs`, `workbench.rs`, `workbench/explorer.rs`,
   `workbench/dialogs.rs`
+- `crates/app/src/app.rs`, `jobs.rs`, `workers.rs`, `settings.rs`
 - `crates/text/src/file.rs`, `encoding.rs`, `history.rs`,
   `transaction.rs`, `rope.rs`, `selection.rs`, `error.rs`, `lib.rs`
 - `crates/core/src/testing/fuzz.rs`, `testing/fuzz/engine.rs`,

@@ -33,7 +33,8 @@ use cargobay_core::testing::check_sized;
 use cargobay_editor::EditorError;
 use cargobay_editor::command::is_valid_id;
 use cargobay_editor::edit::{
-    Command, DOUBLE_CLICK, Editor, INDENT_SPACES, Motion, Outcome, Request, TYPING_WINDOW,
+    Command, DOUBLE_CLICK, Editor, INDENT_SPACES, MAX_TAB_SIZE, Motion, Outcome, Request,
+    TYPING_WINDOW,
 };
 use cargobay_editor::view::{GUTTER_PADDING, MAX_LINE_BYTES};
 use cargobay_text::{Cursor, LineBreak, Rope, Selection};
@@ -542,6 +543,47 @@ fn tab_indents_to_the_next_stop_and_lines_of_a_selection() {
     lines.set(&[(1, 3)]);
     lines.run(Command::Indent);
     assert_eq!(lines.text(), "o   \n\ntwo\nthree");
+}
+
+#[test]
+fn the_tab_size_sets_tab_s_stops_and_the_spaces_an_indent_adds_and_removes() {
+    let mut ed = ed("ab");
+    assert_eq!(ed.editor.tab_size(), INDENT_SPACES);
+    ed.editor.set_tab_size(2);
+    assert_eq!(ed.editor.tab_size(), 2);
+    ed.caret(1);
+    ed.run(Command::Indent);
+    assert_eq!(ed.text(), "a b");
+    ed.run(Command::Indent);
+    assert_eq!(ed.text(), "a   b");
+    assert_eq!(ed.heads(), [4]);
+
+    let mut lines = self::ed("one\ntwo\n    three\n\tfour");
+    lines.editor.set_tab_size(2);
+    lines.set(&[(0, 7)]);
+    lines.run(Command::Indent);
+    assert_eq!(lines.text(), "  one\n  two\n    three\n\tfour");
+    let end = lines.text().len();
+    lines.set(&[(0, end)]);
+    lines.run(Command::Outdent);
+    assert_eq!(
+        lines.text(),
+        "one\ntwo\n  three\nfour",
+        "two spaces, or a tab"
+    );
+}
+
+#[test]
+fn the_tab_size_is_kept_from_1_to_16() {
+    let mut ed = ed("");
+    assert_eq!(MAX_TAB_SIZE, 16);
+    for (asked, kept) in [(0, 1), (1, 1), (16, 16), (17, 16), (usize::MAX, 16)] {
+        ed.editor.set_tab_size(asked);
+        assert_eq!(ed.editor.tab_size(), kept, "{asked}");
+    }
+    ed.editor.set_tab_size(0);
+    ed.run(Command::Indent);
+    assert_eq!(ed.text(), " ", "one space");
 }
 
 #[test]

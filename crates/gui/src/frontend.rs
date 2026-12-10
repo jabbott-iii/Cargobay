@@ -24,7 +24,8 @@ use std::time::{Duration, Instant};
 use cargobay_core::geom::{DeviceSize, Scale};
 use cargobay_gfx::backdrop::BackdropStyle;
 use cargobay_gfx::framebuffer::MAX_DIMENSION;
-use cargobay_platform::events::Event;
+use cargobay_platform::clipboard::Selection;
+use cargobay_platform::events::{Event, Waker};
 use cargobay_platform::surface::Pixels;
 use cargobay_platform::window::{Window, WindowConfig};
 use cargobay_ui::Tree;
@@ -32,7 +33,7 @@ use cargobay_ui::draw::IconId;
 
 use crate::builds::{Builds, Threads, Want};
 use crate::screen::Screen;
-use crate::{GuiError, Icon, Painter};
+use crate::{FontMetrics, GuiError, Icon, Painter};
 
 /// How long the first present waits for the backdrop after the window
 /// opened: 250 ms ([`Gui`'s "The first present waits"](Gui#the-first-present-waits)).
@@ -67,7 +68,7 @@ pub const FIRST_FRAME_WAIT: Duration = Duration::from_millis(250);
 /// its top-left corner, and its own black background beyond. A `ui` tree
 /// is laid out in logical units, at the framebuffer's size over the
 /// window's scale, with the [`Painter`]'s
-/// [`FontMetrics`](crate::FontMetrics) at that scale. Its frame's damage
+/// [`FontMetrics`] at that scale. Its frame's damage
 /// (the parts that changed and must be drawn again) is painted over the
 /// *base*, the image under the tree, and what was painted is presented
 /// with what the window asked to have shown again. A new framebuffer
@@ -87,7 +88,7 @@ pub const FIRST_FRAME_WAIT: Duration = Duration::from_millis(250);
 /// most two at once, a waiting request replaced by a newer one, and a
 /// result for a size or scale the window no longer has dropped. Each
 /// finished build wakes the window's wait, through its
-/// [`Waker`](cargobay_platform::events::Waker).
+/// [`Waker`].
 ///
 /// Until the backdrop of the window's size arrives, the base is a
 /// framebuffer cleared to the tree's theme's `bg`, which is the backdrop's
@@ -164,6 +165,36 @@ impl Gui {
     /// opened.
     pub fn scale(&self) -> Scale {
         self.window.scale()
+    }
+
+    /// The metrics the window's frames are measured with: the
+    /// [`Painter`]'s faces at the window's scale, as [`render`](Gui::render)
+    /// lays a tree out with. Whoever lays text out for the tree outside a
+    /// render, as `editor`'s editors do to move a cursor by rows, measures
+    /// with these, so that it agrees with what is drawn.
+    pub const fn metrics(&self) -> FontMetrics<'_> {
+        self.screen.metrics()
+    }
+
+    /// Returns a waker for the window's waits, for other threads to end
+    /// [`wait_events`](Gui::wait_events) with an [`Event::Woken`], as a
+    /// worker does when its result is ready ([`Window::waker`]).
+    pub fn waker(&self) -> Waker {
+        self.window.waker()
+    }
+
+    /// Makes `text` the selection's text, which other programs, and this
+    /// window, then paste ([`Window::set_selection`], ADR-0042). The
+    /// window answers for it inside [`wait_events`](Gui::wait_events).
+    pub fn set_selection(&mut self, selection: Selection, text: &str) {
+        self.window.set_selection(selection, text);
+    }
+
+    /// Asks for the selection's text, which a later
+    /// [`wait_events`](Gui::wait_events) reports as an [`Event::Pasted`]
+    /// ([`Window::request_selection`], ADR-0042). It waits for nothing.
+    pub fn request_selection(&mut self, selection: Selection) {
+        self.window.request_selection(selection);
     }
 
     /// The deadline of the first present's wait for the backdrop

@@ -66,7 +66,8 @@ within its own `keymap::Limits`, wrapping a `codec::CodecError` in its
 `workspace`'s `Buffer`s, and its `Workbench` shows `workspace`'s
 `FileTree`, `trust::check`'s `Verdict` and a `SaveQuestion`, and lays
 out a `Session`, wrapping a `WorkspaceError` in its `EditorError`
-(sections 29.4 and 29.5). `cargobay-workspace` uses `core`'s
+(sections 29.4 and 29.5); from M4.3 it makes a `Session` too, and shows
+`ui`'s `Toast`s. `cargobay-workspace` uses `core`'s
 paths and log, `codec::toml`, and `text`'s `Rope` and `file::save`
 (M4.7), and, from M4.11, `core`'s SHA-256, `text`'s `History`,
 `Selection` and the rest of `file`, and `platform::file`'s `Metadata`
@@ -3766,7 +3767,11 @@ its bytes (ADR-0040). `Builds` starts each build through a `Builder`:
 `Threads`, one thread per build, at most two at once, each sending its
 `Backdrop` back over a channel and waking the window. `Gui::set_icon`
 registers an `Icon` with the screen's painter, and `gui::icons` makes the
-activity bar's six (M3.4, ADR-0060). `first_frame::tree`
+activity bar's six (M3.4, ADR-0060). For the binary's workbench (M4.3,
+ADR-0082), `Gui::metrics` lends the screen painter's `FontMetrics` at the
+window's scale, `Gui::waker` gives the window's `Waker` to the binary's
+worker threads, and `set_selection` and `request_selection` pass the
+clipboard's selections through to the window. `first_frame::tree`
 gives the `ui` tree of the first frame's lines, a line in each bundled
 face, the labels in `text-3` and the samples in `text` from the tree's
 theme (M3.2, ADR-0047).
@@ -3786,6 +3791,10 @@ classDiagram
         +render(tree) Result~bool~
         +backdrop_ready() bool
         +set_icon(id, icon) Option~Icon~
+        +metrics() FontMetrics
+        +waker() Waker
+        +set_selection(selection, text)
+        +request_selection(selection)
     }
     class IconsFns["gui::icons"] {
         <<module>>
@@ -3811,6 +3820,7 @@ classDiagram
         expose(rect)
         set_backdrop(backdrop)
         render(tree, now, present) Result~bool~
+        metrics() FontMetrics
     }
     class Base["gui::screen::Base"] {
         <<enumeration>>
@@ -3869,6 +3879,9 @@ classDiagram
     class Painter["gui::Painter"]
     class Tree["ui::Tree"]
     class Icon["gui::icon::Icon"]
+    class FontMetrics["gui::metrics::FontMetrics"]
+    class Waker["platform::events::Waker"]
+    class Selection["platform::clipboard::Selection"]
 
     Gui "1" *-- "1" Window
     Gui "1" *-- "1" Screen
@@ -3892,6 +3905,9 @@ classDiagram
     FirstFrameFns ..> Tree : tree makes
     IconsFns ..> Icon : each makes one
     Gui ..> Icon : set_icon registers<br/>with the painter
+    Gui ..> FontMetrics : metrics lends<br/>the screen's (M4.3)
+    Gui ..> Waker : waker gives<br/>the window's (M4.3)
+    Gui ..> Selection : set_selection,<br/>request_selection (M4.3)
 ```
 
 - `Gui` and `Window` are neither `Send` nor `Sync`: the window stays on
@@ -5486,7 +5502,10 @@ keymap `Engine`, and a command it resolves to runs by its id, but not on
 an auto-repeat. `Shell::update` follows the tree's tooltip target and
 opens a `Tooltip` when its timer fires; `next_deadline` gives the main
 loop that timer. The `cargobay` binary reads the two `Panels` settings
-and registers each `View`'s icon with `gui`.
+and registers each `View`'s icon with `gui`. `Shell::set_folder` names
+the open folder in the title strip, which `TitleStrip::folder` shows as
+it is, never uppercased, since the name is the user's, and puts back
+`NO_FOLDER`, uppercased as chrome is, for none (M4.3, ADR-0082).
 
 ```mermaid
 classDiagram
@@ -5516,6 +5535,8 @@ classDiagram
         +registry() Registry
         +keymap_engine() Engine
         +set_keymap(keymap)
+        +set_folder(tree, name) Result
+        +title() NodeId
     }
     class Panels["editor::shell::Panels"] {
         +side: bool
@@ -5580,6 +5601,9 @@ classDiagram
     }
     class TitleStrip["editor::shell::parts::TitleStrip"] {
         -workspace: String
+        +new(workspace) TitleStrip
+        +folder(name) TitleStrip
+        +workspace() str
     }
     class ActivityButton["editor::shell::parts::ActivityButton"] {
         -view: View
@@ -5622,6 +5646,7 @@ classDiagram
     Shell ..> Splitter : the side and bottom splits
     Shell ..> TabStrip : the bottom panel's tabs
     Shell ..> ActivityButton : one per view
+    Shell ..> TitleStrip : set_folder replaces
     TitleStrip ..|> Widget
     ActivityButton ..|> Control
     Control --|> Widget
@@ -5749,9 +5774,10 @@ classDiagram
 owner runs a command by its id. `rank` matches a query against the
 titles as subsequences, best first, in `Match`es. `keymap` reads a
 `Keymap` from TOML: the default keymap, `DEFAULT_TOML`, compiled in from
-`keymaps/default.toml`, and the user's layer over it, each mode's
-`Binding`s of a `Sequence` of `Step`s to a command id, within `Limits`,
-with the `Problem`s found (a conflict, an override, or an error, by
+`keymaps/default.toml`, the user's layer over it, and a trusted folder's
+workspace layer over both (M4.3, ADR-0082), each mode's
+`Binding`s of a `Sequence` of `Step`s to a command id, each layer within
+`Limits` on its own, with the `Problem`s found (a conflict, an override, or an error, by
 `ProblemKind`), each at a `Place`. An `Engine` holds a keymap, a stack of
 its modes and the steps of a pending sequence, and resolves each key going
 down to a `Resolution`.
@@ -5785,8 +5811,8 @@ classDiagram
         +MAX_ID_BYTES: usize
     }
     class Keymap["editor::keymap::Keymap"] {
-        +read(text, user, registry, limits) Result~Keymap~
-        +bundled(registry, user) Keymap
+        +read(text, user, workspace, registry, limits) Result~Keymap~
+        +bundled(registry, user, workspace) Keymap
         +start() str
         +modes() iterator of str
         +has_mode(mode) bool
@@ -5802,6 +5828,7 @@ classDiagram
         <<enumeration>>
         Default
         User
+        Workspace
     }
     class Limits["editor::keymap::Limits"] {
         +toml: codec Limits
@@ -5839,6 +5866,7 @@ classDiagram
         TooManyModes
         TooManyBindings
         +kind() ProblemKind
+        +layer() Layer
     }
     class ProblemKind["editor::keymap::ProblemKind"] {
         <<enumeration>>
@@ -5903,9 +5931,13 @@ classDiagram
   engine's two commands, `mode.enter.<mode>` and `mode.leave`, which a
   binding may name and the engine runs itself.
 - `Shell::new` takes the default keymap (`Keymap::bundled` with no user
-  layer); the binary builds one with `settings.toml`'s `[keymap]` as the
-  user's layer over the shell's `registry()`, and passes it to
-  `set_keymap` (29.1).
+  or workspace layer); the binary builds one with `settings.toml`'s
+  `[keymap]` as the user's layer over the shell's `registry()`, and, once
+  a folder is trusted, its `.cargobay/settings.toml`'s `[keymap]` as the
+  workspace layer (M4.3), and passes it to the workbench's shell's
+  `set_keymap` (29.1, 29.5).
+- `Problem::layer` names the layer a problem is reported in, which the
+  binary logs with it (M4.3).
 
 ### 29.4 Editing
 
@@ -5923,7 +5955,9 @@ editor of the buffer `follow`s (M4.13). `handle` gives an event to the
 view's tree and answers typed text and the mouse, returning a `Reply`:
 the tree's `Response` and an `Outcome`. `paste` takes the clipboard's
 text that a `Request::Paste` asked for. `Command::register` adds the
-commands to a `Registry` (29.3), as the shell's `registry()` does.
+commands to a `Registry` (29.3), as the shell's `registry()` does. Tab
+indents by the editor's tab size, `INDENT_SPACES` until `set_tab_size`
+keeps a setting's from 1 to `MAX_TAB_SIZE` (M4.3, ADR-0082).
 
 ```mermaid
 classDiagram
@@ -5935,11 +5969,14 @@ classDiagram
         -goals: Option of goal columns
         -drag: Option~usize~
         -line_copy: Option~Rope~
+        -tab_size: usize
         +insert(tree, parent, name, buffer) Result~Editor~
         +view() EditorView
         +buffer() BufferId
         +line_break() LineBreak
         +set_line_break(line_break)
+        +tab_size() usize
+        +set_tab_size(spaces)
         +selection(tree) Result~Selection~
         +set_selection(tree, selection) Result
         +run(tree, buffer, command, now, metrics) Result~Outcome~
@@ -6007,6 +6044,7 @@ classDiagram
         +TYPING_WINDOW: Duration
         +DOUBLE_CLICK: Duration
         +INDENT_SPACES: usize
+        +MAX_TAB_SIZE: usize
     }
     class EditorView["editor::view::EditorView"]
     class Buffer["workspace::buffers::Buffer"]
@@ -6068,10 +6106,20 @@ run on a worker (`AGENTS.md` rule 6). `ask_trust` shows
 `TrustAnswer`; `ask_save` shows a `SaveQuestion` (30.2), whose
 `SaveAnswer` carries the `SaveMode` the question makes, for the owner to
 give to `Buffers::save`. `restore` lays out a
-`workspace::session::Session`'s groups (30.4) side by side. Its five
-`Command`s, `view.splitEditor` and `view.focusGroup1` to
-`view.focusGroup4`, follow the editing commands in the shell's registry
-(29.3). The binary shows the workbench from M4.3.
+`workspace::session::Session`'s groups (30.4) side by side. Its six
+`Command`s, `view.splitEditor`, `view.focusGroup1` to
+`view.focusGroup4` and `file.save`, follow the editing commands in the
+shell's registry (29.3).
+
+The binary shows the workbench in its window from M4.3 (ADR-0082), and
+M4.3 adds what the binary needs of it: Ctrl+S runs `Command::Save`, which
+asks for the shown editor's buffer to be saved with `Request::SaveFile`;
+`session` gives the layout of the editors to save when the window
+closes, `restore`'s input; `notify` shows a `ui` toast for the binary's
+errors and warnings; `ask_close` asks before the window closes over
+buffers with changes, answered with a `CloseAnswer` in `Request::Close`;
+and `set_editor_settings` gives every editor, and each one opened later,
+the `EditorSettings` the settings files say.
 
 ```mermaid
 classDiagram
@@ -6087,6 +6135,7 @@ classDiagram
         -held: BTreeSet~Key~
         -next_serial: u64
         -paste_to: Option~u64~
+        -settings: EditorSettings
         +new(tree, panels) Result~Workbench~
         +shell() Shell
         +shell_mut() Shell
@@ -6106,12 +6155,18 @@ classDiagram
         +finish_read(tree, done) Result~bool~
         +open(tree, buffers, id) Result~bool~
         +close(tree, buffers, group, index) Result~bool~
-        +run(tree, buffers, command) Result
+        +run(tree, buffers, command) Result~Option~Request~~
         +handle(tree, buffers, event, now, metrics) Result~Reply~
         +paste(tree, buffers, pasted, now, metrics) Result~Vec~Request~~
         +restore(tree, buffers, session) Result
         +ask_trust(tree, folder, verdict, now) Result~Option~Request~~
         +ask_save(tree, question, now) Result~Option~Request~~
+        +ask_close(tree, buffers, now) Result~Option~Request~~
+        +asks_close() bool
+        +editor_settings() EditorSettings
+        +set_editor_settings(tree, settings) Result
+        +notify(tree, kind, text) Result~NodeId~
+        +session(tree, buffers) Result~Option~Session~~
     }
     class WorkbenchMod["editor::workbench"] {
         <<module>>
@@ -6129,6 +6184,9 @@ classDiagram
         +TRUST_ACLS: str
         +SAVE_TITLE: str
         +SAVE_TEXT: str
+        +CLOSE_TITLE: str
+        +CLOSE_TEXT: str
+        +UNSAVED_HEIGHT: f32
     }
     class WbCommand["editor::workbench::Command"] {
         <<enumeration>>
@@ -6137,7 +6195,8 @@ classDiagram
         FocusSecondGroup
         FocusThirdGroup
         FocusFourthGroup
-        +ALL: 5 commands
+        Save
+        +ALL: 6 commands
         +id() str
         +title() str
         +from_id(id) Option~Command~
@@ -6151,6 +6210,17 @@ classDiagram
         Clipboard(edit::Request)
         Trust(TrustAnswer)
         Save(SaveAnswer)
+        Close(CloseAnswer)
+        SaveFile(BufferId)
+    }
+    class CloseAnswer["editor::workbench::CloseAnswer"] {
+        <<enumeration>>
+        Close
+        Cancel
+    }
+    class EditorSettings["editor::workbench::EditorSettings"] {
+        +soft_wrap: bool
+        +tab_size: usize
     }
     class TrustAnswer["editor::workbench::TrustAnswer"] {
         <<enumeration>>
@@ -6191,6 +6261,7 @@ classDiagram
         <<enumeration>>
         Trust: node, trust, decline
         Save: node, question, in_place, new_file, cancel
+        Close: node, close, cancel
         -answer(action) Option~Request~
         -acting() Vec~NodeId~
         -declined() Request
@@ -6219,6 +6290,7 @@ classDiagram
     class ReadDirJob["workspace::files::ReadDirJob"]
     class Session["workspace::session::Session"]
     class Verdict["workspace::trust::Verdict"]
+    class Toast["ui::widgets::Toast"]
 
     Workbench *-- Shell
     Workbench *-- Explorer
@@ -6229,7 +6301,9 @@ classDiagram
     Workbench ..> Buffers : the owner's, given to<br/>each call that needs<br/>a buffer
     Workbench ..> WbCommand : run takes
     Workbench ..> WbReply : handle returns
-    Workbench ..> Session : restore lays out
+    Workbench ..> Session : restore lays out,<br/>session makes
+    Workbench *-- EditorSettings : every editor's
+    Workbench ..> Toast : notify shows
     Workbench ..> Verdict : ask_trust shows
     Workbench ..> SaveQuestion : ask_save shows
     Workbench ..> Splitter : one between<br/>each two groups
@@ -6250,6 +6324,8 @@ classDiagram
     WbRequest *-- EditRequest : Clipboard
     WbRequest *-- TrustAnswer : Trust
     WbRequest *-- SaveAnswer : Save
+    WbRequest *-- CloseAnswer : Close
+    WbRequest --> BufferId : SaveFile
     SaveAnswer --> BufferId : buffer
     SaveAnswer *-- "0..1" SaveMode : Save's mode
     SaveQuestion ..> SaveMode : write_in_place and<br/>save_as_new_file make
@@ -6267,8 +6343,8 @@ classDiagram
   so a paste, which the clipboard answers later, goes to the editor that
   asked (`paste_to`), or to none if that one closed.
 - A dialog keeps focus on itself, and Escape declines or cancels; a
-  dialog opened over another closes the first, and `ask_trust` or
-  `ask_save` returns the answer that gives. Its buttons that act open
+  dialog opened over another closes the first, and `ask_trust`,
+  `ask_save` or `ask_close` returns the answer that gives. Its buttons that act open
   disabled, and the private `Guard` keeps them so until `DIALOG_DELAY`
   has passed and `held`, the keys down, is empty (ADR-0079);
   `next_deadline` gives the main loop the delay's end. While a modal is open, an
@@ -6979,8 +7055,11 @@ classDiagram
   file as it is now, else a caret at the start.
 - `Session::save` writes through `text::file::save`, making `sessions/`
   if needed. `editor::workbench::Workbench::restore` lays out a
-  session's groups side by side, a stacked split's too (M4.13, 29.5);
-  restoring a session when a folder opens and saving it are M4.3's.
+  session's groups side by side, a stacked split's too (M4.13, 29.5),
+  and `Workbench::session` makes one. The binary loads a folder's
+  session when the folder opens, restores it once its files have
+  loaded, and saves it when the window closes, both on its worker
+  threads (M4.3, ADR-0082).
 
 ## 31. Error enums across crates
 
@@ -7271,8 +7350,11 @@ classDiagram
 ## 32. Planned types
 
 The other 12 members are empty crates, so they have no class diagram yet;
-the `cargobay` binary's few types are private to its `main.rs` and
-`settings.rs`.
+the `cargobay` binary's types are private to the crate, in its `main.rs`,
+`settings.rs`, `app.rs`, `jobs.rs` and `workers.rs` (M4.3, ADR-0082):
+`App`, which owns the tree, the workbench and the buffers on the main
+thread; `Job` and `Done`, the work it sends its workers and their
+results; and `Workers`, the two channels and the worker threads.
 Their specs name these types, which the tasks in `docs/roadmap.md` build;
 the other files of `diagrams/` draw them dashed. A spec that gives no name
 is described in words here.
@@ -7284,8 +7366,9 @@ is described in words here.
   `docs/subsystems/frontends.md` (`wait_events`, `waker`, `metrics`,
   `present`, `clipboard`). No task names the trait itself; the GUI's
   window, which shows `ui` frames for the main loop (M3.8), and its
-  draw-list painter are built (section 27), and the
-  TUI's renderer and input decoder are planned (M7.1).
+  draw-list painter are built (section 27), and `Gui` gives the binary
+  its waker, its metrics and the clipboard as methods of its own (M4.3);
+  the TUI's renderer and input decoder are planned (M7.1).
 - `cargobay-toolchain`: the registry's tool states `Missing`, `Found`,
   `Outdated`, `Installing` and `Broken`, planned (M5.1); the `Spawn`
   builder and the `SecretArg` and `SecretEnv` types that redact
@@ -7348,6 +7431,8 @@ The main files these diagrams were drawn from:
   `keymap/read.rs`, `keymap/engine.rs`, `shell.rs`, `shell/commands.rs`,
   `edit.rs`, `workbench.rs`, `workbench/explorer.rs`,
   `workbench/groups.rs`, `workbench/dialogs.rs`; `keymaps/default.toml`
+- `crates/app/src/main.rs`, `app.rs`, `jobs.rs`, `workers.rs`,
+  `settings.rs`, for section 32
 - `crates/workspace/src/lib.rs`, `error.rs`, `folder.rs`,
   `folder/glob.rs`, `trust.rs`, `settings.rs`, `buffers.rs`, `files.rs`,
   `session.rs`
@@ -7361,7 +7446,8 @@ The main files these diagrams were drawn from:
   ADR-0020, ADR-0027, ADR-0029, ADR-0035, ADR-0039, ADR-0040, ADR-0042,
   ADR-0044, ADR-0045, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050,
   ADR-0052, ADR-0053, ADR-0054, ADR-0055, ADR-0056, ADR-0057, ADR-0058,
-  ADR-0063, ADR-0064, ADR-0067, ADR-0068, ADR-0069, ADR-0070, ADR-0077)
+  ADR-0063, ADR-0064, ADR-0067, ADR-0068, ADR-0069, ADR-0070, ADR-0077,
+  ADR-0082)
 - `docs/subsystems/core.md`, `text-and-formats.md`,
   `sys-and-platform.md`, `rendering.md`, `ui-and-theme.md`,
   `frontends.md`, `toolchains.md`, `vim-mode.md`, `editor.md`

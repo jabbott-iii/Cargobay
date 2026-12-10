@@ -56,13 +56,38 @@ Built, with the roadmap task that built it:
   reads the user's `settings.toml` as that crate reads it, still once at
   startup and writing nothing back; a file with a `version` other than 1
   gives the defaults, with a warning — M4.7 (ADR-0067).
+- the workbench in the window, over a folder named on the command line
+  (`cargobay [--print-startup-time] [FOLDER]`): the explorer, editors
+  of `cargobay-workspace`'s buffers, groups, and the trust prompt, the
+  save question and the close question. The folder opens untrusted
+  (ADR-0014): one `trust.toml` trusts and `trust::check` finds nothing
+  about is trusted at once; any other shows the trust prompt, a trusted
+  one the check now warns about too keeping its grant until the user
+  answers, and a refused one (the root, the home folder or one holding
+  it) a prompt that only refuses. **Trust** saves the grant, then reads
+  the folder's `.cargobay/settings.toml` and its `[keymap]` layer over
+  the user's; **Don't trust** leaves `trust.toml` as it was. Ctrl+S
+  saves; a save that would split a hard link or change the owner or
+  group asks first; a file past 16 MiB opens read-only, with a toast;
+  the editors' `editor.soft_wrap` and `editor.tab_size` (1 to 16,
+  default 4, the spaces Tab and an indent add) come from the settings;
+  copy, cut and paste go through the window's `CLIPBOARD` selection. A
+  close with unsaved changes asks first, then the folder's session is
+  saved, and it is restored when the folder opens again, only its files
+  whose real path is inside the folder (ADR-0083). Closing waits at most
+  2 s for saves, but for a save that writes in place however long it
+  takes, since that write is not atomic; a trusted folder the check warns
+  about has its settings file read only after **Trust**; and a folder
+  argument that is not UTF-8 is refused. What needs the file system runs as a job on a pool
+  of 1 to 4 worker threads, whose results wake the loop, which takes at
+  most 64 a turn; a job that panics is logged and shown as a toast, and
+  the workers go on — M4.3 (ADR-0082).
 
 Not yet, with the roadmap task that adds it:
 
-- a folder opened, its own settings and key bindings once it is trusted,
-  and the trust prompt — M4.3.
+- opening a folder from the window, and opening files from a path —
+  M4.4.
 - settings that take effect without a restart — M4.5.
-- the channel of messages from workers to the loop — M4.3.
 - crash reports and buffer recovery — M4.9.
 - `--tui` — M7.1, M7.5.
 - `--smoke-test` — M14.4.
@@ -73,20 +98,33 @@ Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 
 ```bash
 cargo cb
+cargo cb -- path/to/folder
 cargo cb -- --print-startup-time
 ```
 
 `cargo cb` builds and runs the binary, which opens a window on Linux and
-shows the shell until you close it: Ctrl+Shift+P or F1 opens the command
-palette, and Ctrl+B and Ctrl+J toggle the side and bottom panels. Two
-settings, in `~/.config/cargobay/settings.toml` on Linux (or
-`$XDG_CONFIG_HOME/cargobay/settings.toml`), say which panels show at
-start:
+shows the workbench until you close it: Ctrl+Shift+P or F1 opens the
+command palette, Ctrl+B and Ctrl+J toggle the side and bottom panels,
+Ctrl+S saves, Ctrl+\ splits the editor, and Ctrl+1 to Ctrl+4 focus a
+group. With a folder after `--`, the explorer shows it, untrusted until
+you answer the trust prompt's **Trust**; the files you open from the
+explorer are edited and saved in the window, and the folder's session
+(its editors, groups, selections and scroll) is kept in the user data
+folder (`$XDG_DATA_HOME/cargobay`, or `~/.local/share/cargobay`) when
+the window closes, and restored next time. Settings in
+`~/.config/cargobay/settings.toml` on Linux (or
+`$XDG_CONFIG_HOME/cargobay/settings.toml`), and in a trusted folder's
+`.cargobay/settings.toml` over them, say which panels show at start and
+how the editors behave:
 
 ```toml
 [ui]
 side_panel = true
 bottom_panel = false
+
+[editor]
+soft_wrap = false
+tab_size = 4
 ```
 
 The same file's `[keymap.<mode>]` tables bind keys to commands over the
@@ -115,14 +153,20 @@ starts the terminal UI from M7.1.
   main loop")
 - Release: [`docs/05-release.md`](../../docs/05-release.md)
 - Decisions in [`docs/decisions.md`](../../docs/decisions.md): ADR-0012 (the
-  event-driven main loop on plain threads, no async runtime); ADR-0045
+  event-driven main loop on plain threads, no async runtime); ADR-0014
+  (a folder is untrusted until the user trusts it); ADR-0045
   (the first frame, its budget and `--print-startup-time`); ADR-0059 (the
   loop, built in M3.8, and the backdrop built off the main thread);
   ADR-0060 (the shell, its icons, the settings it reads and its golden
   scenes); ADR-0063 (the editor view, whose golden scenes it draws);
   ADR-0064 (keymaps as TOML layers, the user's in `settings.toml`, whose
   problems it logs); ADR-0067 (settings read through
-  `workspace::settings`).
+  `workspace::settings`); ADR-0082 (M4.3: the workbench in the window,
+  the prompt again for a trusted folder the check warns about, the tab
+  size, and the close question); ADR-0083 (M4.3's security review: the
+  wait for a write in place, a warned folder's settings read only after
+  **Trust**, a folder argument in UTF-8, and a restore only of files
+  really inside the folder).
 - API reference: `cargo doc -p cargobay --open`
 
 ## Rules
@@ -142,7 +186,19 @@ cargo xtask golden
 cargo cb -- --print-startup-time
 ```
 
-The tests check the command line, the startup line, that the loop hands
+The tests check the command line (one folder at most, each argument in
+UTF-8), the startup line, the workers (their count, each result waking
+the loop, a job that panics reported and the worker going on), each job
+on a scratch folder of its own (a warned folder's settings not read, a
+restored file read only if its real path is inside the folder), the app
+with its jobs run inline: the trust prompt and each answer, a trusted
+folder, one warned about, refused or missing, and no data folder; a file
+opened, edited and saved with Ctrl+S; a hard link's save question, then
+a write in place that keeps the link, and that closing waits for past
+2 s unless its job panicked; a large file
+read-only; the session saved and restored, a file outside the folder
+left out; the close question and the wait for saves; the clipboard; and
+a job that panicked; that the loop hands
 input to the shell in order and stops at a close request, the earliest
 deadline, a distinct icon for each view, and the settings: the defaults,
 the two keys, unknown keys ignored, a wrong type, a file that is not
@@ -150,13 +206,16 @@ TOML, missing, too large or a folder, each warning logged; the `[keymap]` table 
 the user's layer over the default keymap, a `keymap` that is not a table,
 and the keymap's problems logged, a conflict or an error as a warning and
 an override at info, at most 64 of them and then one line saying how many
-more were not; they run the binary with
-arguments it refuses, which opens no window. Its `golden` target paints
-the shell's and the editor view's scenes, which `cargo xtask golden`
-compares. The second command also runs the window test, under Xvfb
-(ADR-0041): the binary reaches its first frame, then uses no processor
-time over an idle second, read from `/proc`; without `CARGOBAY_IT_X11=1`
-it prints `SKIPPED:`. The third draws and compares the golden scenes,
+more were not; a trusted folder's settings and keymap over the user's,
+an untrusted folder's unused, and the editor's two settings; they run
+the binary with arguments it refuses, which opens no window. Its
+`golden` target paints the shell's, the editor view's and the
+workbench's scenes, which `cargo xtask golden` compares. The second
+command also runs the window tests, under Xvfb (ADR-0041): the binary
+reaches its first frame, then uses no processor time over an idle
+second, read from `/proc`, with no folder and with a folder named, which
+opens untrusted and writes no `trust.toml`; without `CARGOBAY_IT_X11=1`
+each prints `SKIPPED:`. The third draws and compares the golden scenes,
 the shell's and the editor view's among them. The fourth opens the
 window on your display: its line must stay within the budget, a resize
 must repaint at once with the backdrop following, and the window must

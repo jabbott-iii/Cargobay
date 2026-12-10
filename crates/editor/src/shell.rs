@@ -158,7 +158,8 @@ pub const WELCOME_GAP: f32 = 6.0;
 /// How long the pointer rests on a node before its tooltip shows.
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 
-/// What the title strip names while no folder is open (M4.3 opens one).
+/// What the title strip names while no folder is open; with one open, it
+/// names the folder ([`Shell::set_folder`]).
 pub const NO_FOLDER: &str = "No folder";
 
 /// The status bar's reminder of the palette's shortcut.
@@ -196,6 +197,7 @@ pub enum Flow {
 /// The nodes of the shell's parts.
 #[derive(Clone, Copy, Debug)]
 struct Ids {
+    title: NodeId,
     activity: NodeId,
     buttons: [NodeId; 6],
     side_split: NodeId,
@@ -253,7 +255,7 @@ impl Shell {
     pub fn new(tree: &mut Tree, panels: Panels) -> Result<Self, UiError> {
         let root = tree.root();
         tree.set_style(root, Style::column().fill())?;
-        tree.insert(root, title_strip())?;
+        let title = tree.insert(root, title_strip())?;
         let middle = tree.insert(root, Node::new(Style::row().fill()))?;
         let view = View::Explorer;
         let (activity, buttons) = activity_bar(tree, middle, view)?;
@@ -296,9 +298,10 @@ impl Shell {
         let status = status_bar(tree, root)?;
 
         let registry = commands::registry();
-        let keys = Engine::new(Keymap::bundled(&registry, None));
+        let keys = Engine::new(Keymap::bundled(&registry, None, None));
         let mut shell = Self {
             ids: Ids {
+                title,
                 activity,
                 buttons,
                 side_split,
@@ -369,6 +372,29 @@ impl Shell {
             Area::BottomPanel => self.ids.bottom,
             Area::StatusBar => self.ids.status,
         }
+    }
+
+    /// Names the open folder in the title strip by `name`, shown as it is,
+    /// or [`NO_FOLDER`] for `None` (M4.3, ADR-0082). A name's hidden
+    /// characters are the caller's to show, as the workbench shows them,
+    /// as U+FFFD.
+    ///
+    /// # Errors
+    ///
+    /// [`UiError::UnknownNode`] if the title strip is no longer in `tree`,
+    /// which would be a bug.
+    pub fn set_folder(&mut self, tree: &mut Tree, name: Option<&str>) -> Result<(), UiError> {
+        let id = self.ids.title;
+        let strip = tree
+            .widget_mut::<TitleStrip>(id)
+            .ok_or(UiError::UnknownNode { id })?;
+        *strip = name.map_or_else(|| TitleStrip::new(NO_FOLDER), TitleStrip::folder);
+        Ok(())
+    }
+
+    /// The title strip's node.
+    pub const fn title(&self) -> NodeId {
+        self.ids.title
     }
 
     /// The shell's commands, each with its id and title: what its palette

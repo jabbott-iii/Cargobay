@@ -52,19 +52,19 @@ window (M2.2, M2.7) and file metadata (M4.10), `gfx`'s rasterizer (M2.3), `font`
 (M2.5), `gui`'s first frame (M2.6), painter (M3.5) and rendering of `ui`
 frames in its window (M3.8), and `ui`'s tree,
 layout, input routing, draw lists and accessibility tree (M3.1), its
-theme (M3.2), its controls (M3.6), its collections (M3.7) and its overlays (M3.3), `editor`'s shell (M3.4), editor view (M4.1) and workbench (M4.13), and `workspace`'s folders, trust and settings (M4.7) and its buffers, file tree and sessions (M4.11), have code behind their interfaces; the app's main loop opens that window and hands the tree its input (M3.8). Each arrow names the crate in
+theme (M3.2), its controls (M3.6), its collections (M3.7) and its overlays (M3.3), `editor`'s shell (M3.4), editor view (M4.1) and workbench (M4.13), and `workspace`'s folders, trust and settings (M4.7) and its buffers, file tree and sessions (M4.11), have code behind their interfaces; the app's main loop opens that window and hands the tree its input (M3.8), and shows the workbench in it over a folder, with worker threads for what touches the file system (M4.3). Each arrow names the crate in
 its group that will use an interface and the task that adds that use.
 
 ### 1.1 The app, the frontends and the editor
 
 ```mermaid
 flowchart TB
-    c_app["App: cargobay, the binary<br/>the main loop, M3.8<br/>the shell's wiring, M3.4"]
+    c_app["App: cargobay, the binary<br/>the main loop, M3.8<br/>the shell's wiring, M3.4<br/>the workbench's wiring,<br/>workers, M4.3"]
 
-    i_gui(("Gui (M2.6),<br/>render (M3.8)"))
+    i_gui(("Gui (M2.6),<br/>render (M3.8),<br/>metrics, waker,<br/>set_selection (M4.3)"))
     i_front(("Frontend<br/>planned M7.1"))
     i_shell(("Shell, Panels,<br/>Flow, View (M3.4)"))
-    i_editor(("EditorView (M4.1)<br/>command Registry,<br/>keymap Engine (M4.6)<br/>Editor, editing (M4.2)<br/>Workbench, Request,<br/>Reply (M4.13)"))
+    i_editor(("EditorView (M4.1)<br/>command Registry,<br/>keymap Engine (M4.6)<br/>Editor, editing (M4.2)<br/>Workbench, Request,<br/>Reply (M4.13)<br/>EditorSettings, session,<br/>notify, ask_close (M4.3)"))
 
     c_front["Frontends<br/>cargobay-gui (M2.6, M3.5)<br/>cargobay-tui<br/>planned M7.1"]
     c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11)"]
@@ -82,11 +82,11 @@ flowchart TB
     c_lang["Languages<br/>cargobay-syntax<br/>cargobay-markdown<br/>cargobay-rpc<br/>cargobay-lang<br/>planned M6.1, M6.2,<br/>M6.5, M6.7"]
     c_tools["Toolchains<br/>cargobay-toolchain<br/>cargobay-vcs<br/>cargobay-term<br/>cargobay-mobile<br/>planned M5.1, M5.8,<br/>M8.1, M10.2"]
 
-    c_app -->|"app (M2.6, M3.8)"| i_gui
+    c_app -->|"app (M2.6, M3.8, M4.3)"| i_gui
     c_app -->|"app: Tree::handle (M3.8)"| i_draw
     c_app -.->|"app:<br/>planned M7.1"| i_front
     c_app -->|"app (M3.4),<br/>set_keymap (M4.6)"| i_shell
-    c_app -.->|"app: shows the<br/>workbench, planned M4.3"| i_editor
+    c_app -->|"app: shows the<br/>workbench (M4.3)"| i_editor
     i_gui --- c_front
     i_front -.- c_front
     i_shell --- c_editor
@@ -462,7 +462,7 @@ will use and the declarations under it, and 3.2 the rest of `platform`.
 
 ```mermaid
 flowchart TB
-    c_gui["cargobay-gui<br/>the window, M2.6, M3.8"]
+    c_gui["cargobay-gui<br/>the window, M2.6, M3.8<br/>its clipboard and<br/>waker, M4.3"]
     c_tui["cargobay-tui<br/>planned M7.1"]
 
     i_window(("window: Window::open,<br/>WindowConfig, CursorShape<br/>(M2.2)"))
@@ -479,7 +479,7 @@ flowchart TB
     c_gui -->|"M2.6"| i_window
     c_gui -->|"M2.6, Waker M3.8"| i_events
     c_gui -->|"M2.6"| i_surface
-    c_gui -.->|"planned M4.3"| i_clip
+    c_gui -->|"for the app (M4.3)"| i_clip
     c_tui -.->|"planned M7.1"| i_terminal
 
     i_window --- c_platform
@@ -502,16 +502,20 @@ flowchart TB
 ```
 
 - `Waker::wake` may be called from any thread and interrupts
-  `wait_events`; the main loop gets it from the frontend (`Frontend::waker`).
+  `wait_events`. The app's main loop gets it from `Gui::waker` and gives
+  it to its workers, which wake the loop with each result (M4.3); the
+  spec's `Frontend::waker` comes with the `Frontend` trait (M7.1).
 - A paste is asked for with `request_selection` and answered by a later
   `wait_events` as `Event::Pasted`, which also answers other programs for
-  the selections the window set (ADR-0042).
+  the selections the window set (ADR-0042). `Gui::set_selection` and
+  `Gui::request_selection` pass them through for the app, whose editors
+  copy, cut and paste with `CLIPBOARD` (M4.3).
 
 ### 3.2 cargobay-platform: paths, file metadata, watching, processes and the PTY
 
 ```mermaid
 flowchart TB
-    c_app["cargobay, the app<br/>the main loop, M3.8<br/>the settings, M3.4"]
+    c_app["cargobay, the app<br/>the main loop, M3.8<br/>the settings, M3.4<br/>folders, trust and<br/>sessions, M4.3"]
     c_workspace["cargobay-workspace<br/>buffers, M4.11<br/>watch planned M4.5"]
     c_toolchain["cargobay-toolchain<br/>planned M5.1, M5.2"]
     c_term["cargobay-term<br/>planned M5.4"]
@@ -525,7 +529,7 @@ flowchart TB
     c_platform["cargobay-platform<br/>window, events, surface<br/>built M2.2, clipboard<br/>M2.7 (3.1)<br/>paths and dirs built M2.7<br/>file built M4.10<br/>the rest planned<br/>M4.5 to M5.9"]
 
     c_app -->|"settings.toml's<br/>folder (M3.4)"| i_paths
-    c_app -.->|"the user data folder<br/>of trust.toml and<br/>sessions/, planned M4.3"| i_paths
+    c_app -->|"the user data folder<br/>of trust.toml and<br/>sessions/ (M4.3)"| i_paths
     c_workspace -->|"metadata of a save's<br/>target and temp file,<br/>before the rename (M4.11)"| i_file
     c_workspace -.->|"debounced events,<br/>planned M4.5"| i_watch
     c_toolchain -.->|"standard locations,<br/>planned M5.1"| i_paths
@@ -596,7 +600,7 @@ flowchart TB
     c_editor["cargobay-editor<br/>the shell, M3.4<br/>the editor view, M4.1<br/>the workbench, M4.13"]
     c_gui["cargobay-gui<br/>the first frame, M2.6<br/>the painter, M3.5<br/>the window, M3.8"]
     c_guigold["cargobay-gui tests<br/>golden.rs with<br/>controls/mod.rs (M3.6),<br/>components/mod.rs (M3.7),<br/>overlays/mod.rs (M3.3)"]
-    c_app["cargobay, the app<br/>the main loop, M3.8<br/>the shell's wiring and<br/>golden scenes, M3.4"]
+    c_app["cargobay, the app<br/>the main loop, M3.8<br/>the shell's wiring and<br/>golden scenes, M3.4<br/>the workbench's<br/>wiring, M4.3"]
     c_tui["cargobay-tui<br/>planned M7.1"]
     c_bridge["OS accessibility bridges<br/>AT-SPI, NSAccessibility,<br/>UI Automation<br/>planned M14.2"]
 
@@ -616,7 +620,7 @@ flowchart TB
     c_editor -->|"the view lays out<br/>its text (M4.1)"| i_metrics
     c_editor -->|"the shell's tab strip<br/>and splitters (M3.4);<br/>the explorer's list and<br/>tree view, dimmed rows,<br/>the groups' tab strips<br/>and splitters (M4.13)"| i_collections
     c_editor -->|"the shell's section title,<br/>kicker, status dots (M3.4);<br/>the view's scrollbars,<br/>is_hidden, flag_at (M4.1);<br/>the workbench's eyebrows,<br/>buttons (M4.13)"| i_controls
-    c_editor -->|"the shell's palette<br/>and tooltips (M3.4);<br/>the trust prompt and<br/>save question, Modals<br/>(M4.13)"| i_overlays
+    c_editor -->|"the shell's palette<br/>and tooltips (M3.4);<br/>the trust prompt and<br/>save question, Modals<br/>(M4.13); the close<br/>question, toasts (M4.3)"| i_overlays
     c_app -->|"its golden scenes<br/>paint the shell (M3.4),<br/>the view (M4.1) and<br/>the workbench (M4.13)"| i_drawlist
     c_gui -->|"paints (M3.5)"| i_drawlist
     c_gui -->|"implements as<br/>FontMetrics (M3.5)"| i_metrics
@@ -1477,7 +1481,7 @@ Docs:
 - `docs/roadmap.md`: every task ID drawn; `docs/decisions.md`: ADR-0002,
   ADR-0010, ADR-0017, ADR-0027, ADR-0028, ADR-0029, ADR-0035, ADR-0044,
   ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0052, ADR-0053, ADR-0054,
-  ADR-0055, ADR-0056, ADR-0068, ADR-0069, ADR-0077.
+  ADR-0055, ADR-0056, ADR-0068, ADR-0069, ADR-0077, ADR-0082.
 - `AGENTS.md` (workspace map) and each member's `README.md` (`## Status`).
 
 Code:
@@ -1485,6 +1489,7 @@ Code:
 - Manifests: `crates/*/Cargo.toml`, `xtask/Cargo.toml`, `bench/Cargo.toml`.
 - The crate roots: `crates/sys/src/lib.rs`, `crates/platform/src/lib.rs`,
   `crates/app/src/main.rs`.
+- `crates/app/src/`: `app.rs`, `jobs.rs`, `workers.rs`, `settings.rs`.
 - `crates/sys/src/`: `dynlib.rs`, `linux.rs`, `linux/libc.rs`,
   `linux/x11.rs`.
 - `crates/codec/src/`: `lib.rs`, `limits.rs`, `error.rs`, `json.rs`,
@@ -1499,7 +1504,7 @@ Code:
   `overlay.rs`,
   `widgets.rs` and `widgets/`;
   `themes/cargobay-dark.toml`; `crates/gui/src/first_frame.rs`,
-  `paint.rs`, `metrics.rs`, `icon.rs`.
+  `paint.rs`, `metrics.rs`, `icon.rs`, `frontend.rs`.
 - `crates/workspace/src/`: `lib.rs`, `buffers.rs`, `files.rs`,
   `session.rs`; `crates/platform/src/file.rs`.
 - `crates/editor/src/`: `edit.rs`, `workbench.rs` and `workbench/`.

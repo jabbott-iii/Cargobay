@@ -49,7 +49,7 @@
 
 <h2 id="what-works">What works today</h2>
 <ul>
-  <li><strong>On Linux</strong>, under X11 or under Wayland through XWayland: <code>cargo cb</code> opens Cargobay&#39;s window and shows its shell, the frame every view will sit in, with its panels, command palette, and shortcuts. The views are empty, and no folder or file opens yet: opening folders and files in the window is roadmap task M4.3.</li>
+  <li><strong>On Linux</strong>, under X11 or under Wayland through XWayland: <code>cargo cb</code> opens Cargobay&#39;s window and shows its workbench, with its panels, command palette, and shortcuts. Name a folder, and its files open from the explorer, are edited at many cursors, and are saved. Search, language features, and the other views are empty until their tasks.</li>
   <li><strong>The libraries</strong> under the window, each with its tests: the text engine (a rope, positions, selections, an undo tree, encodings, and saving that never leaves a half-written file), JSON, JSONC, and TOML, the rasterizer and fonts, the UI toolkit, the editor view and its editing commands, keymaps, and folders, trust, settings, and buffers. They build on Linux, macOS, and Windows, where continuous integration (CI) runs their tests.</li>
   <li><strong>Not built yet:</strong> the window on macOS (milestone M11) and Windows (M12), the terminal UI with vim mode (M7), managed toolchains and the terminal (M5), language support (M6), Git (M8), AI (M9), and Android and iOS builds (M10, M11). <a href="../features/">The features</a> say how far each has come.</li>
 </ul>
@@ -73,10 +73,15 @@ cargo build --workspace</code></pre>
 <h2 id="run">Run Cargobay</h2>
 <p><code>cargo cb</code> is an alias, in <code>.cargo/config.toml</code>, for <code>cargo run --package cargobay</code>. It builds the <code>cargobay</code> binary and runs it:</p>
 <pre><code class="language-bash">cargo cb</code></pre>
-<p>The window opens and shows the shell over jabbott.dev&#39;s backdrop until you close it. Cargobay draws only when something changes, so while it is idle it uses no processor time. Add <code>--release</code> for an optimized build, as with any <code>cargo run</code>.</p>
-<p>To see how long Cargobay took to start, pass <code>--print-startup-time</code> after a <code>--</code>, which tells Cargo that the rest is the binary&#39;s:</p>
+<p>The window opens and shows the workbench over jabbott.dev&#39;s backdrop until you close it. Cargobay draws only when something changes, so while it is idle it uses no processor time. Add <code>--release</code> for an optimized build, as with any <code>cargo run</code>.</p>
+<p>To open a folder, name it after a <code>--</code>, which tells Cargo that the rest is the binary&#39;s:</p>
+<pre><code class="language-bash">cargo cb -- path/to/folder</code></pre>
+<p>The explorer shows the folder&#39;s files, the ones its <code>.gitignore</code> hides dimmed. Choose a file to open it in a tab, and press <kbd>Ctrl+S</kbd> to save it. A save that would split a hard link, or give the file another owner or group, asks first, and a file over 16 MiB opens read-only. Copy, cut, and paste go through the system clipboard. If you close the window with unsaved changes, Cargobay asks first; then it keeps the folder&#39;s session, its tabs, editor groups, cursors, and scroll, in its own data folder (<code>~/.local/share/cargobay</code>, or <code>$XDG_DATA_HOME/cargobay</code>), and restores it the next time you open the folder.</p>
+<h3 id="trust">Trusting a folder</h3>
+<p>A folder opens untrusted, and the trust prompt asks whether to trust it. Until you choose <strong>Trust</strong>, Cargobay reads none of the folder&#39;s own settings. Trusting a folder trusts every folder inside it, and Cargobay remembers it. Before it asks, it checks the folder and every folder above it, and warns about each one that someone else could change. A folder you trusted before opens trusted at once, unless the check now warns about it: then the prompt asks again, and the folder stays untrusted until you answer. Cargobay never trusts the root folder, your home folder, or a folder that holds it.</p>
+<p>To see how long Cargobay took to start, pass <code>--print-startup-time</code> after the <code>--</code>:</p>
 <pre><code class="language-bash">cargo cb -- --print-startup-time</code></pre>
-<p>It prints the time from the start of <code>main</code> to its first frame on the screen, in milliseconds, as a line such as <code>first frame: 123.4 ms</code>. The binary takes no other argument yet: any other prints its usage and exits with code 2.</p>
+<p>It prints the time from the start of <code>main</code> to its first frame on the screen, in milliseconds, as a line such as <code>first frame: 123.4 ms</code>. The binary takes that option and one folder, and nothing else: a second folder or any other option prints its usage and exits with code 2.</p>
 <p>On macOS and Windows, <code>cargo cb</code> fails until those systems get their windows.</p>
 
 <h2 id="the-shell">The shell and its shortcuts</h2>
@@ -90,14 +95,18 @@ cargo build --workspace</code></pre>
   </tbody>
 </table>
 <p>The command palette lists the shell&#39;s commands, such as <strong>View: Explorer</strong>, <strong>Panel: Terminal</strong>, <strong>View: Toggle Side Panel</strong>, and <strong>Window: Close</strong>. Type to narrow the list: it keeps the commands whose titles hold the letters you typed, in order, and ranks the closest first. Move through the list with the arrow keys, press <kbd>Enter</kbd> to run the one selected, or press <kbd>Escape</kbd> to close the palette. While it is open, the rest of the window takes no input.</p>
-<p>The default keymap also binds the editing commands, with Visual Studio Code&#39;s keys on Linux, such as <kbd>Ctrl+Z</kbd> to undo and <kbd>Shift+Alt+Down</kbd> to add a cursor below, and the editor groups&#39;, such as <kbd>Ctrl+\</kbd> to split the editor. They act once the window shows editors, from task M4.3; <code>keymaps/default.toml</code> lists every binding.</p>
+<p>The default keymap also binds the editing commands, with Visual Studio Code&#39;s keys on Linux, such as <kbd>Ctrl+Z</kbd> to undo and <kbd>Shift+Alt+Down</kbd> to add a cursor below; <kbd>Ctrl+S</kbd> to save; and the editor groups&#39;, <kbd>Ctrl+\</kbd> to split the editor to the right, up to four groups side by side, and <kbd>Ctrl+1</kbd> to <kbd>Ctrl+4</kbd> to focus one. <code>keymaps/default.toml</code> lists every binding.</p>
 
 <h2 id="settings">Settings</h2>
-<p>Cargobay reads your settings from <code>settings.toml</code> in its config folder: on Linux, <code>$XDG_CONFIG_HOME/cargobay/settings.toml</code>, which is <code>~/.config/cargobay/settings.toml</code> when <code>XDG_CONFIG_HOME</code> is not set. It reads the file once, when it starts, so a change takes effect the next time you run it, and it never writes the file yet. Two settings and the keymap&#39;s tables are read today:</p>
+<p>Cargobay reads your settings from <code>settings.toml</code> in its config folder: on Linux, <code>$XDG_CONFIG_HOME/cargobay/settings.toml</code>, which is <code>~/.config/cargobay/settings.toml</code> when <code>XDG_CONFIG_HOME</code> is not set. It reads the file once, when it starts, so a change takes effect the next time you run it, and it never writes the file yet. Four settings and the keymap&#39;s tables are read today:</p>
 <pre><code class="language-toml">[ui]
 side_panel = true    # whether the side panel shows at start
-bottom_panel = true  # whether the bottom panel shows at start</code></pre>
-<p>Without the file, or without a setting, Cargobay uses the default, <code>true</code>. A key it does not know is ignored. A value of the wrong type falls back to its default, and a file that cannot be read, is larger than 1 MiB, is not valid TOML, or has a <code>version</code> other than 1 falls back to every default. Each of these logs a warning to standard error that names the file, and for a value, its key.</p>
+bottom_panel = true  # whether the bottom panel shows at start
+
+[editor]
+soft_wrap = false    # whether long lines wrap
+tab_size = 4         # the spaces Tab and an indent add, from 1 to 16</code></pre>
+<p>Without the file, or without a setting, Cargobay uses the default shown. A tab character in a file still shows four columns wide, whatever <code>tab_size</code> says. A folder you trust may have settings of its own, in <code>.cargobay/settings.toml</code>, which go over yours, its <code>[keymap.insert]</code> table too; an untrusted folder&#39;s are never read. A key it does not know is ignored. A value of the wrong type, or out of its range, falls back to its default, and a file that cannot be read, is larger than 1 MiB, is not valid TOML, or has a <code>version</code> other than 1 falls back to every default. Each of these logs a warning to standard error that names the file, and for a value, its key.</p>
 
 <h2 id="keymaps">Keymaps</h2>
 <p>Your bindings go in the same <code>settings.toml</code>, under <code>[keymap.insert]</code>: <code>insert</code> is the mode the default keymap starts in, and vim mode will add others (task M7.2). Each line binds keys to a command by its ID:</p>

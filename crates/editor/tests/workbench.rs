@@ -32,18 +32,20 @@ use std::time::{Duration, Instant};
 use cargobay_core::geom::{Point, Rect, Size};
 use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
 use cargobay_editor::edit;
-use cargobay_editor::shell::parts::Label;
-use cargobay_editor::shell::{Area, Flow, Panels, View};
+use cargobay_editor::shell::parts::{Label, TitleStrip};
+use cargobay_editor::shell::{Area, Flow, NO_FOLDER, Panels, View};
 use cargobay_editor::view::ScrollPosition;
 use cargobay_editor::workbench::{
-    Command, DIALOG_DELAY, MAX_GROUPS, NO_WARNINGS, REFUSED_TEXT, Request, SAVE_TEXT, SAVE_TITLE,
-    SaveAnswer, TRUST_ACLS, TRUST_LIMITS, TRUST_SERVERS, TRUST_TEXT, TRUST_TITLE, TrustAnswer,
-    WARNINGS, Workbench,
+    CLOSE_TEXT, CLOSE_TITLE, CloseAnswer, Command, DIALOG_DELAY, EditorSettings, MAX_GROUPS,
+    NO_WARNINGS, REFUSED_TEXT, Request, SAVE_TEXT, SAVE_TITLE, SaveAnswer, TRUST_ACLS,
+    TRUST_LIMITS, TRUST_SERVERS, TRUST_TEXT, TRUST_TITLE, TrustAnswer, WARNINGS, Workbench,
 };
 use cargobay_text::{Cursor, Selection};
 use cargobay_ui::a11y::{AccessNode, Role};
 use cargobay_ui::metrics::FixedMetrics;
-use cargobay_ui::widgets::{Collection, Kicker, MAX_TABS, Palette, Row, TabStrip};
+use cargobay_ui::widgets::{
+    Collection, Kicker, MAX_TABS, Palette, Row, TabStrip, Toast, ToastKind,
+};
 use cargobay_ui::{NodeId, Tree};
 use cargobay_workspace::buffers::{BufferId, Buffers, ReadOnly, SaveMode, SaveReport};
 use cargobay_workspace::files::ReadDirJob;
@@ -1481,7 +1483,9 @@ fn the_palette_lists_every_command_and_runs_the_workbench_s() {
     let list = Palette::list(&b.tree, palette).expect("a list");
     let count = b.tree.widget::<Collection>(list).expect("a list").len();
     assert_eq!(count, b.workbench.shell().registry().len());
-    assert_eq!(count, 14 + 40 + 5);
+    // The shell's 14, the editing commands' 40 and the workbench's 6,
+    // its save (M4.3) among them.
+    assert_eq!(count, 14 + 40 + 6);
     for c in "split editor".chars() {
         b.typed(&c.to_string());
     }
@@ -1836,4 +1840,284 @@ fn in_the_save_question_s_delay_keys_and_presses_can_only_cancel() {
         "{answer:?}"
     );
     assert_eq!(fs::read(&path).expect("read"), b"old");
+}
+
+#[test]
+fn ctrl_s_asks_the_owner_to_save_the_focused_editor_s_buffer() {
+    let mut b = bench();
+    assert!(b.ctrl(Key::S).is_empty(), "no editor, nothing to save");
+    let id = b.open("main.rs", "fn main() {}\n");
+    let requests = b.ctrl(Key::S);
+    assert!(
+        matches!(requests.as_slice(), [Request::SaveFile(saved)] if *saved == id),
+        "{requests:?}"
+    );
+    assert_eq!(
+        (
+            Command::Save.id(),
+            Command::Save.title(),
+            Command::Save.group()
+        ),
+        ("file.save", "File: Save", None)
+    );
+    assert_eq!(Command::from_id("file.save"), Some(Command::Save));
+    assert_eq!(Command::ALL.last(), Some(&Command::Save));
+}
+
+#[test]
+fn save_takes_the_active_group_s_editor_when_no_editor_has_focus() {
+    let mut b = bench();
+    let id = b.open("main.rs", "x");
+    b.press(Role::Tab, "Search");
+    assert!(!b.focused(0));
+    let request = b
+        .workbench
+        .run(&mut b.tree, &b.buffers, Command::Save)
+        .expect("runs");
+    assert!(
+        matches!(request, Some(Request::SaveFile(saved)) if saved == id),
+        "{request:?}"
+    );
+}
+
+#[test]
+fn the_title_strip_names_the_open_folder_as_it_is() {
+    let mut b = bench();
+    let strip = |b: &Bench| {
+        b.tree
+            .widget::<TitleStrip>(b.workbench.shell().title())
+            .expect("the title strip")
+            .workspace()
+            .to_string()
+    };
+    assert_eq!(strip(&b), NO_FOLDER.to_uppercase());
+    b.open_folder();
+    assert_eq!(strip(&b), "project");
+    b.workbench
+        .shell_mut()
+        .set_folder(&mut b.tree, Some("Cargo Bay"))
+        .expect("set");
+    assert_eq!(strip(&b), "Cargo Bay", "user content keeps its case");
+    b.workbench
+        .shell_mut()
+        .set_folder(&mut b.tree, None)
+        .expect("set");
+    assert_eq!(strip(&b), NO_FOLDER.to_uppercase());
+}
+
+#[test]
+fn the_session_holds_each_group_s_editors_and_restores_to_itself() {
+    let mut b = bench();
+    assert!(
+        b.workbench
+            .session(&b.tree, &b.buffers)
+            .expect("made")
+            .is_none(),
+        "no folder, no session"
+    );
+    b.open_folder();
+    let a = b.open("a.rs", "one\ntwo\n");
+    let one = b
+        .workbench
+        .session(&b.tree, &b.buffers)
+        .expect("made")
+        .expect("a folder is open");
+    assert_eq!(one.folder, b.scratch.project());
+    assert!(matches!(&one.layout, Layout::Group(group) if group.editors.len() == 1));
+    b.plain(Key::Down);
+    b.ctrl(Key::Backslash);
+    let c = b.open("c.rs", "three\n");
+    let session = b
+        .workbench
+        .session(&b.tree, &b.buffers)
+        .expect("made")
+        .expect("a folder is open");
+    assert_eq!(session.active_group, 1);
+    let Layout::Split(split) = &session.layout else {
+        panic!("{session:?}")
+    };
+    assert_eq!(split.axis, Axis::Row);
+    assert_eq!(split.panes.len(), 2);
+    assert!(split.panes.iter().all(|pane| pane.weight == 1.0));
+    let path = |id: BufferId| b.buffers.get(id).expect("open").path().to_path_buf();
+    let groups = session.groups();
+    let paths: Vec<Vec<PathBuf>> = groups
+        .iter()
+        .map(|group| group.editors.iter().map(|e| e.path.clone()).collect())
+        .collect();
+    assert_eq!(paths, [vec![path(a)], vec![path(a), path(c)]]);
+    assert_eq!((groups[0].active, groups[1].active), (0, 1));
+    assert_eq!(
+        groups[0].editors[0].selection,
+        Selection::new(Cursor::new(4, 4), [])
+    );
+    b.workbench
+        .restore(&mut b.tree, &b.buffers, &session)
+        .expect("restores");
+    b.frame();
+    assert_eq!(
+        b.workbench.session(&b.tree, &b.buffers).expect("made"),
+        Some(session),
+        "a session restores to itself"
+    );
+}
+
+#[test]
+fn a_toast_shows_hidden_characters_as_replacement_characters_and_its_close_closes_it() {
+    let mut b = bench();
+    let toast = b
+        .workbench
+        .notify(
+            &mut b.tree,
+            ToastKind::Error,
+            "`invoice\u{202E}fdp.exe` did not open",
+        )
+        .expect("shown");
+    b.frame();
+    assert_eq!(Toast::toasts(&b.tree), [toast]);
+    let shown = b.access().into_iter().find(|node| node.id == toast);
+    assert_eq!(
+        shown.map(|node| node.name),
+        Some("`invoice\u{FFFD}fdp.exe` did not open".to_string())
+    );
+    let close = Toast::close_button(&b.tree, toast).expect("a close control");
+    let at = center(b.tree.bounds(close).expect("laid out"));
+    b.click(at);
+    assert_eq!(Toast::toasts(&b.tree), [], "the close closes it");
+    assert!(
+        b.workbench
+            .notify(&mut b.tree, ToastKind::Info, "  ")
+            .is_err(),
+        "a toast is named by its text"
+    );
+}
+
+#[test]
+fn editor_settings_reach_every_editor_open_and_opened() {
+    let mut b = bench();
+    assert_eq!(
+        b.workbench.editor_settings(),
+        EditorSettings {
+            soft_wrap: false,
+            tab_size: 4
+        }
+    );
+    assert_eq!(EditorSettings::default(), b.workbench.editor_settings());
+    b.open("a.rs", "x\n");
+    let settings = EditorSettings {
+        soft_wrap: true,
+        tab_size: 2,
+    };
+    b.workbench
+        .set_editor_settings(&mut b.tree, settings)
+        .expect("set");
+    b.frame();
+    let check = |b: &Bench, group: usize| {
+        let editor = b.workbench.shown(group).expect("an editor");
+        assert_eq!(editor.tab_size(), 2, "group {group}");
+        assert!(
+            editor.view().wrap(&b.tree).expect("a view"),
+            "group {group}"
+        );
+    };
+    check(&b, 0);
+    b.open("b.rs", "y\n");
+    check(&b, 0);
+    b.plain(Key::Tab);
+    assert_eq!(b.text(0), "  y\n", "Tab's two spaces");
+    b.ctrl(Key::Backslash);
+    check(&b, 1);
+    for (asked, kept) in [(0, 1), (17, 16), (16, 16), (1, 1)] {
+        b.workbench
+            .set_editor_settings(
+                &mut b.tree,
+                EditorSettings {
+                    soft_wrap: false,
+                    tab_size: asked,
+                },
+            )
+            .expect("set");
+        assert_eq!(b.workbench.editor_settings().tab_size, kept, "{asked}");
+        assert_eq!(b.workbench.shown(0).expect("an editor").tab_size(), kept);
+    }
+}
+
+#[test]
+fn the_close_question_names_the_unsaved_files_and_answers_close_or_cancel() {
+    let mut b = bench();
+    b.open_folder();
+    b.open("src/a.rs", "a\n");
+    b.typed("x");
+    b.open("b.rs", "b\n");
+    let asked = b
+        .workbench
+        .ask_close(&mut b.tree, &b.buffers, b.now)
+        .expect("asks");
+    assert!(asked.is_none(), "no dialog was open");
+    b.frame();
+    assert!(b.workbench.asks_close());
+    let dialog = dialog_node(&b);
+    assert_eq!(dialog.name, CLOSE_TITLE);
+    assert_eq!(dialog.value.as_deref(), Some(CLOSE_TEXT));
+    assert!(dialog.modal && dialog.focused);
+    let src_a = Path::new("src").join("a.rs").to_string_lossy().into_owned();
+    assert_eq!(
+        dialog_labels(&b),
+        [src_a],
+        "the modified file alone, from the folder"
+    );
+    assert!(b.node(Role::Button, "Close anyway").disabled);
+    assert!(b.press(Role::Button, "Close anyway").is_empty(), "not yet");
+    let answer = b.plain(Key::Escape);
+    assert!(
+        matches!(answer.as_slice(), [Request::Close(CloseAnswer::Cancel)]),
+        "{answer:?}"
+    );
+    assert!(!b.workbench.asks_close());
+    assert!(b.workbench.dialog().is_none());
+
+    b.workbench
+        .ask_close(&mut b.tree, &b.buffers, b.now)
+        .expect("asks");
+    b.frame();
+    let answer = b.press(Role::Button, "Cancel");
+    assert!(
+        matches!(answer.as_slice(), [Request::Close(CloseAnswer::Cancel)]),
+        "{answer:?}"
+    );
+
+    b.workbench
+        .ask_close(&mut b.tree, &b.buffers, b.now)
+        .expect("asks");
+    b.frame();
+    b.wait_out_delay();
+    assert!(!b.node(Role::Button, "Close anyway").disabled);
+    let answer = b.press(Role::Button, "Close anyway");
+    assert!(
+        matches!(answer.as_slice(), [Request::Close(CloseAnswer::Close)]),
+        "{answer:?}"
+    );
+    assert!(!b.workbench.asks_close());
+}
+
+#[test]
+fn a_dialog_open_closes_declined_when_the_close_question_opens() {
+    let mut b = bench();
+    b.workbench
+        .ask_trust(
+            &mut b.tree,
+            Path::new("/srv/project"),
+            &Verdict::Allowed(Vec::new()),
+            b.now,
+        )
+        .expect("asks");
+    let closed = b
+        .workbench
+        .ask_close(&mut b.tree, &b.buffers, b.now)
+        .expect("asks");
+    assert!(
+        matches!(closed, Some(Request::Trust(TrustAnswer::Decline))),
+        "{closed:?}"
+    );
+    assert!(b.workbench.asks_close());
 }

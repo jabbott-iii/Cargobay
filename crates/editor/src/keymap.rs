@@ -78,12 +78,18 @@
 //!
 //! # Layers
 //!
-//! A keymap is read in two [`Layer`]s: the default, from the file, and
-//! the user's, a table of modes in the same form, which `settings.toml`
-//! gives as its `[keymap.<mode>]` tables (the binary reads it, M4.6). A
-//! user binding of keys the default binds in a mode replaces it, and an
-//! empty string unbinds those keys in the layer below. The user's layer
-//! may add modes, but not change `start`.
+//! A keymap is read in up to three [`Layer`]s, each over the ones before
+//! it: the default, from the file; the user's, a table of modes in the
+//! same form, which `settings.toml` gives as its `[keymap.<mode>]` tables
+//! (the binary reads it, M4.6); and the workspace layer, a trusted
+//! folder's tables in the same form, from its `.cargobay/settings.toml`,
+//! which the keymap's owner gives only while the folder is trusted (the
+//! binary reads it from M4.3, ADR-0082). A binding of keys that a layer
+//! below binds in a mode replaces that binding, and an empty string
+//! unbinds those keys in the layers below: the user's layer goes over the
+//! default, and the workspace layer over both, by the same rules. The
+//! user's and the workspace layers may add modes, but not change `start`,
+//! and a binding in any layer may enter a mode that any layer has.
 //!
 //! # Problems
 //!
@@ -96,10 +102,11 @@
 //!   (written differently, as `ctrl+b` and `Ctrl+B`, since TOML refuses a
 //!   key twice), where the first in the file wins (one left out for an
 //!   error does not count); and keys that start the keys of another
-//!   binding in one mode, in either layer, where the shorter wins, so the
+//!   binding in one mode, in any layer, where the shorter wins, so the
 //!   longer one could never be reached;
-//! - **overrides**: a user binding of keys a default binds, listed but not
-//!   a conflict;
+//! - **overrides**: a binding of keys that a layer below binds in the same
+//!   mode (a user binding over a default one, or a workspace binding over
+//!   a user or default one), listed but not a conflict;
 //! - **errors**: keys that do not read, a value that is not a string, a
 //!   command the registry does not have, `mode.enter.<mode>` of a mode the
 //!   keymap does not have, a mode whose name or table is not one, and a
@@ -109,15 +116,18 @@
 //!
 //! Reading takes its [`Limits`]: the TOML parser's, and at most 4,096
 //! bindings in a layer, 8 steps in a sequence and 32 modes in a layer, by
-//! default. A layer past one is read up to it, with a problem. Every entry
-//! of a layer counts toward its limits, one left out for an error too, and
-//! is counted before it is looked at, so the problems are bounded by the
-//! limits however large the layer's tables are: a layer gives at most
-//! `max_modes + 1` problems about its modes and `2 × max_bindings + 1`
-//! about its bindings (a user binding can override a default and lose to
-//! shorter keys), so a keymap has at most `2 × (max_modes + 1) + 2 × (2 ×
-//! max_bindings + 1)` problems, 16,452 at the defaults. Reading never
-//! panics, and has a fuzz target, `keymap` (ADR-0027).
+//! default. Each layer keeps to them on its own, as the user's always has,
+//! so a keymap of three layers may have three times a layer's modes and
+//! bindings. A layer past one is read up to it, with a problem. Every
+//! entry of a layer counts toward its limits, one left out for an error
+//! too, and is counted before it is looked at, so the problems are bounded
+//! by the limits however large the layer's tables are: a layer gives at
+//! most `max_modes + 1` problems about its modes and `2 × max_bindings +
+//! 1` about its bindings (a binding of the user's or the workspace layer
+//! can override one below and lose to shorter keys), so a keymap has at
+//! most `3 × (max_modes + 1) + 3 × (2 × max_bindings + 1)` problems, 24,678
+//! at the defaults. Reading never panics, and has a fuzz target, `keymap`
+//! (ADR-0027).
 //!
 //! # The engine
 //!
@@ -159,7 +169,7 @@
 //! [keymap.insert]
 //! escape = "mode.leave"
 //! "#;
-//! let keymap = Keymap::read(text, None, &registry, Limits::DEFAULT)?;
+//! let keymap = Keymap::read(text, None, None, &registry, Limits::DEFAULT)?;
 //! assert!(keymap.problems().is_empty());
 //! let mut engine = Engine::new(keymap);
 //! let key = |key, modifiers| InputEvent::KeyDown { key, modifiers, repeat: false };
@@ -224,11 +234,12 @@ const TOML_LIMITS: cargobay_codec::Limits = cargobay_codec::Limits {
 /// The bounds reading a keymap keeps to, so that a hostile or broken file
 /// cannot take unbounded memory or time.
 ///
-/// They bound the [`Problem`]s too: every entry of a layer counts toward
-/// them before it is looked at, so a layer gives at most `max_modes + 1`
-/// problems about its modes and `2 × max_bindings + 1` about its bindings,
-/// and a keymap at most `2 × (max_modes + 1) + 2 × (2 × max_bindings + 1)`
-/// ([module documentation](self#limits)).
+/// Each [`Layer`] keeps to them on its own. They bound the [`Problem`]s
+/// too: every entry of a layer counts toward them before it is looked at,
+/// so a layer gives at most `max_modes + 1` problems about its modes and
+/// `2 × max_bindings + 1` about its bindings, and a keymap of three layers
+/// at most `3 × (max_modes + 1) + 3 × (2 × max_bindings + 1)` ([module
+/// documentation](self#limits)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// What the TOML parser keeps to, for a keymap file's text
@@ -278,21 +289,27 @@ pub fn is_mode_name(name: &str) -> bool {
     name.len() <= MAX_MODE_BYTES && is_segment(name)
 }
 
-/// Which layer of a keymap a binding is in.
+/// Which layer of a keymap a binding is in, from the bottom up: a layer's
+/// bindings go over those of the layers before it ([module
+/// documentation](self#layers)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Layer {
     /// The default keymap, from its file.
     Default,
     /// The user's bindings over it, from `settings.toml`.
     User,
+    /// A trusted folder's bindings, from its `.cargobay/settings.toml`,
+    /// over the user's.
+    Workspace,
 }
 
-/// `default` or `user`.
+/// `default`, `user` or `workspace`.
 impl fmt::Display for Layer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Default => "default",
             Self::User => "user",
+            Self::Workspace => "workspace",
         })
     }
 }
@@ -367,11 +384,16 @@ pub struct Keymap {
 }
 
 impl Keymap {
-    /// Reads `text`, a keymap file, as the default layer, and `user`, if
-    /// given, as the user's layer over it, a table of modes in the file's
-    /// `keymap` form; checking each binding's command against `registry`,
-    /// within `limits`. What is wrong with a binding is a problem, not an
-    /// error ([`Keymap::problems`]).
+    /// Reads `text`, a keymap file, as the default layer; `user`, if given,
+    /// as the user's layer over it; and `workspace`, if given, as a trusted
+    /// folder's layer over both ([`Layer::Workspace`]); each layer given as
+    /// a table of modes in the file's `keymap` form. Checks each binding's
+    /// command against `registry`, and keeps each layer within `limits` on
+    /// its own. What is wrong with a binding is a problem, not an error
+    /// ([`Keymap::problems`]).
+    ///
+    /// Reading does not know whether a folder is trusted: its owner gives
+    /// `workspace` only while it is (ADR-0082).
     ///
     /// # Errors
     ///
@@ -383,19 +405,22 @@ impl Keymap {
     pub fn read(
         text: &str,
         user: Option<&Table>,
+        workspace: Option<&Table>,
         registry: &Registry,
         limits: Limits,
     ) -> Result<Self, EditorError> {
         let root =
             cargobay_codec::toml::parse(text, limits.toml).map_err(EditorError::KeymapSyntax)?;
-        read::keymap(&root, user, registry, limits).map_err(EditorError::Keymap)
+        read::keymap(&root, user, workspace, registry, limits).map_err(EditorError::Keymap)
     }
 
     /// The default keymap ([`DEFAULT_TOML`]), with `user`, if given, as the
-    /// user's layer over it, read within [`Limits::DEFAULT`]. The bindings
-    /// of commands `registry` does not have are left out, as problems.
-    pub fn bundled(registry: &Registry, user: Option<&Table>) -> Self {
-        Self::read(DEFAULT_TOML, user, registry, Limits::DEFAULT)
+    /// user's layer over it, and `workspace`, if given, as a trusted
+    /// folder's layer over both, read within [`Limits::DEFAULT`]
+    /// ([`Keymap::read`]). The bindings of commands `registry` does not
+    /// have are left out, as problems.
+    pub fn bundled(registry: &Registry, user: Option<&Table>, workspace: Option<&Table>) -> Self {
+        Self::read(DEFAULT_TOML, user, workspace, registry, Limits::DEFAULT)
             .expect("the default keymap is a keymap: `editor`'s tests read it")
     }
 
@@ -405,7 +430,7 @@ impl Keymap {
     }
 
     /// Its modes' names: the default layer's in its order, then the ones
-    /// the user's layer adds.
+    /// the user's layer adds, then the ones the workspace layer adds.
     pub fn modes(&self) -> impl Iterator<Item = &str> {
         self.modes.iter().map(|mode| mode.name.as_str())
     }
@@ -424,7 +449,7 @@ impl Keymap {
     }
 
     /// What reading it found wrong, in the order found: at most
-    /// `2 × (max_modes + 1) + 2 × (2 × max_bindings + 1)` of the [`Limits`]
+    /// `3 × (max_modes + 1) + 3 × (2 × max_bindings + 1)` of the [`Limits`]
     /// it was read with, however large its layers' tables were.
     pub fn problems(&self) -> &[Problem] {
         &self.problems
@@ -500,7 +525,7 @@ impl fmt::Display for Place {
 pub enum ProblemKind {
     /// Two bindings that cannot both work; one of them wins.
     Conflict,
-    /// A user binding in place of a default one, as asked.
+    /// A binding in place of one from a layer below, as asked.
     Override,
     /// A binding, a mode or a part of a layer left out.
     Error,
@@ -534,15 +559,21 @@ pub enum Problem {
         /// The longer one, left out.
         dropped: Place,
     },
-    /// An override: a user binding of keys a default binding binds, which
-    /// it replaces, or unbinds.
+    /// An override: a binding of keys that a binding of a layer below binds
+    /// in the same mode, which it replaces, or unbinds: a user binding over
+    /// a default one, or a workspace binding over a user or default one.
+    ///
+    /// The fields keep the names they had when a keymap had two layers:
+    /// each [`Place`] names its own [`Layer`].
     Override {
-        /// The default binding, replaced.
+        /// The binding replaced, from a layer below: a default one, or,
+        /// under a workspace binding, a user or default one.
         default: Place,
-        /// The user's binding.
+        /// The binding over it, from the user's layer or the workspace
+        /// layer.
         user: Place,
-        /// Whether the user's binding is an empty string, which unbinds the
-        /// keys.
+        /// Whether the binding over it is an empty string, which unbinds
+        /// the keys.
         unbinds: bool,
     },
     /// An error: a value that is not a string. Left out.
@@ -622,6 +653,26 @@ impl Problem {
             | Self::ModeNotATable { .. }
             | Self::TooManyModes { .. }
             | Self::TooManyBindings { .. } => ProblemKind::Error,
+        }
+    }
+
+    /// The layer it is reported in, which its message names first: for a
+    /// conflict, the layer of the binding left out; for an override, the
+    /// layer of the binding over the one it replaces; and for an error, the
+    /// layer of the binding, the mode or the table left out. Each layer's
+    /// problems are bounded by its [`Limits`] in this count.
+    pub const fn layer(&self) -> Layer {
+        match self {
+            Self::Duplicate { dropped, .. } | Self::Prefix { dropped, .. } => dropped.layer,
+            Self::Override { user, .. } => user.layer,
+            Self::NotAString { at }
+            | Self::BadKeys { at, .. }
+            | Self::UnknownCommand { at, .. }
+            | Self::UnknownMode { at, .. } => at.layer,
+            Self::BadModeName { layer, .. }
+            | Self::ModeNotATable { layer, .. }
+            | Self::TooManyModes { layer, .. }
+            | Self::TooManyBindings { layer, .. } => *layer,
         }
     }
 }

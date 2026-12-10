@@ -48,14 +48,15 @@ a file's owner or group, and take an answer only for the file and the
 question it was given for, the file tree, read a folder at a time, each
 folder's session in the user data folder, and the workbench (the explorer,
 tabs, up to four editor groups side by side, the trust prompt and the
-save's question), which the window shows from M4.3, are built;
+save's question), are built;
 and
 `cargo cb` opens a Linux window and runs the event-driven main loop,
 which waits until something happens and draws only what changed: it shows
-the empty shell over jabbott.dev's backdrop, built off the main thread,
+the workbench over jabbott.dev's backdrop, built off the main thread,
 with its activity bar, side and bottom panels, status bar and command
-palette, and opens no folder or file yet, so it does not show the editor
-view until M4.3.
+palette. `cargo cb -- FOLDER` opens a folder in it, untrusted until you
+trust it: its files open from the explorer, are edited and saved with
+Ctrl+S, and its session comes back the next time it opens (M4.3).
 [`docs/roadmap.md`](docs/roadmap.md) ticks each task as it is done, each
 crate's `README.md` says what it has, and [`diagrams/`](diagrams/) draws
 what is built and what is planned.

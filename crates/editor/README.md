@@ -33,9 +33,9 @@ Built, with the roadmap task that built it:
   registry, `palette.open` among them, and its four keys are the default
   keymap's, which the shell's owner can replace (`Shell::set_keymap`).
   From M4.2 the registry also holds the 40 editing commands, and from
-  M4.13 the workbench's 5, which the default keymap binds; the shell's
-  palette lists the commands the shell runs, and the workbench's every
-  one.
+  M4.13 the workbench's 5, and from M4.3 its sixth, `file.save`
+  (Ctrl+S), which the default keymap binds; the shell's palette lists
+  the commands the shell runs, and the workbench's every one.
 - the editor view, `view::EditorView`: a `text` rope's text in a `ui`
   tree, with a gutter of line numbers, the selection's ranges and a
   steady cursor bar at each head while it has focus, the focus outline
@@ -63,8 +63,11 @@ Built, with the roadmap task that built it:
   pending sequence that waits without a timeout, looking keys up in the
   top mode only, entering and leaving modes with `mode.enter.<mode>` and
   `mode.leave`, and saying whether a key was an auto-repeat — M4.6
-  (ADR-0064, ADR-0006). Nothing shows a pending sequence or the problems
-  on screen yet: no task builds the keymap viewer.
+  (ADR-0064, ADR-0006). A third layer, a trusted folder's `[keymap]`
+  tables (`keymap::Layer::Workspace`), goes over the user's by the same
+  rules, within limits of its own, each of its problems naming it; the
+  binary gives it from M4.3 (ADR-0082). Nothing shows a pending sequence
+  or the problems on screen yet: no task builds the keymap viewer.
 - editing, `edit::Editor`: an editor view over an open buffer of
   `cargobay_workspace::buffers`, whose text and `text::History` it edits,
   every other editor of the buffer following its edits (ADR-0077), and a
@@ -84,7 +87,11 @@ Built, with the roadmap task that built it:
   commands as Visual Studio Code does on Linux. The binary shows no
   editor, and does not route the window's clipboard to one, until M4.3 —
   M4.2 (ADR-0065; a keystroke at 10,000 carets of 100 MB takes about
-  19 ms, ADR-0066).
+  19 ms, ADR-0066). From M4.3 the binary shows editors and routes the
+  clipboard to them, and an editor's tab size (`Editor::set_tab_size`,
+  kept from 1 to 16, 4 by default) sets the spaces Tab, Shift+Tab and
+  an indent of lines use; a tab character still shows 4 columns wide
+  (ADR-0082).
 - the workbench, `workbench::Workbench`: the shell with the explorer, in
   which the open editors and a folder's files show, every entry and
   ignored ones dimmed, trusted or not, folders read when opened and a
@@ -99,9 +106,21 @@ Built, with the roadmap task that built it:
   dialog's buttons that act disabled for 500 ms after it opens, then
   until no key is held, so that keys typed ahead can only decline or
   cancel it. What needs the file system goes back to its owner as a
-  `workbench::Request`. The binary shows it from M4.3, which opens a
-  folder and saves the session — M4.13 (ADR-0070, ADR-0077, ADR-0078,
+  `workbench::Request` — M4.13 (ADR-0070, ADR-0077, ADR-0078,
   ADR-0079).
+- what the binary needs of the workbench to show it (ADR-0082): the save
+  command, `file.save` on Ctrl+S, which asks the owner to save the
+  focused or active editor's buffer (`Request::SaveFile`); the title
+  strip naming the open folder as it is, its hidden characters shown as
+  U+FFFD (`Shell::set_folder`); toasts (`Workbench::notify`), their text
+  shown the same way; the session of its groups, editors, selections and
+  scroll (`Workbench::session`), which restores to itself; the editors'
+  settings, soft wrap and tab size, for every editor open and opened
+  (`workbench::EditorSettings`, `Workbench::set_editor_settings`); and
+  the close question (`Workbench::ask_close`), a modal dialog listing
+  the files with unsaved changes, whose **Close anyway** stays disabled
+  as the other dialogs' buttons that act do, and whose **Cancel** and
+  Escape keep the window open — M4.3.
 
 Not yet, with the roadmap task that adds it:
 
@@ -195,7 +214,8 @@ assert_eq!(view.position(&tree)?.line, 3);
 ```
 
 Read a keymap against a registry of commands, with a user's layer over
-it, and resolve keys with the engine; its owner runs the commands it
+it (a trusted folder's layer, the third argument, would go over both),
+and resolve keys with the engine; its owner runs the commands it
 resolves to by their ids:
 
 ```rust
@@ -225,7 +245,8 @@ let settings = toml::parse(
 )
 .expect("TOML");
 let user = settings.get("keymap").and_then(|keymap| keymap.as_table());
-let keymap = Keymap::read(default, user, &registry, Limits::DEFAULT)?;
+// No folder is open, so there is no workspace layer over the user's.
+let keymap = Keymap::read(default, user, None, &registry, Limits::DEFAULT)?;
 // The user's Ctrl+S overrides the default's: listed, not a conflict.
 assert_eq!(keymap.problems().len(), 1);
 assert_eq!(keymap.problems()[0].kind(), ProblemKind::Override);
@@ -337,7 +358,7 @@ The editing tests (`tests/edit.rs`) check every motion, with goal
 columns over short lines and tabs and with clusters of several chars and
 CR LF; typing, deleting a cluster, a word, a CR LF and a selection; new
 lines with the indentation and the text's line break; indenting and
-outdenting; undo steps, typing coalesced a word at a time and split by a
+outdenting, by the tab size, kept from 1 to 16; undo steps, typing coalesced a word at a time and split by a
 pause or a move, and the selection each restores; cursors added at their
 goal column, edits at every cursor, 1,000 carets typing together, and
 back to one cursor; the clipboard's requests, whole lines pasted above,
@@ -349,6 +370,16 @@ random commands, typing, pastes and selections keep the selection in the
 text, the view showing the editor's text, and that undo brings the first
 text back. Unit tests check the bounded motions on long lines, words,
 columns and indentation.
+
+The workbench's tests (`tests/workbench.rs`) build it headless over a
+scratch folder and buffers loaded as its owner loads them. From M4.3
+they also check that Ctrl+S and the save command ask to save the right
+buffer, that the title strip names the folder, that a session holds each
+group's editors and restores to itself, that a toast shows hidden
+characters as U+FFFD and closes with its close, that the editor settings
+reach every editor and keep the tab size from 1 to 16, and the close
+question: the modified files only, **Close anyway** disabled through its
+delay, each answer, and a dialog already open declined when it opens.
 
 The tests build the shell headless: its areas tile the window at
 800 × 600, 1280 × 800 and 1920 × 1080 and stay inside a smaller one;
@@ -378,8 +409,11 @@ Escape, switching between them and looking keys up in the top mode only;
 a sequence waiting for its next key, canceled by a wrong one, and cleared
 by a change of mode; auto-repeats resolving like presses and saying so;
 modifier keys alone changing nothing; the user's layer, its overrides, its
-unbinding and its modes; the same keys twice in a layer, keys that start
-another binding's in either layer, and each error, reported with their
+unbinding and its modes; the workspace layer over the user's and the
+default, its overrides, its unbinding, its conflicts and errors, the modes
+it may enter, and its own limits, and no workspace layer reading as
+before; the same keys twice in a layer, keys that start
+another binding's in any layer, and each error, reported with their
 layer, mode and keys and escaped in messages; the limits at their
 defaults, with 4,096 bindings and 32 modes a layer and 8 steps, and user
 tables of 100,000 entries that are not modes, or are bad bindings in one
@@ -390,10 +424,10 @@ tests check the notation, with a property test that keys in any spelling
 read and show in one form that reads back the same, the command ids, and
 the registry. The fuzz target `keymap` (`tests/fuzz.rs`, seeds in
 `fuzz/corpus/keymap/` and `keymaps/`) reads any text as a keymap file, as
-the user's layer and as keys, and presses keys the input chooses, the
-keymap's own bindings among them; a test checks that its driver can press
-every default binding. `cargo xtask fuzz-smoke --target keymap` mutates
-it.
+the user's layer, split between the user's and the workspace layers, and
+as keys, and presses keys the input chooses, the keymap's own bindings
+among them; a test checks that its driver can press every default
+binding. `cargo xtask fuzz-smoke --target keymap` mutates it.
 
 The editor view's tests build it headless too: the gutter's numbers,
 right-aligned, `text-2` where a cursor's head is, and a gutter that grows

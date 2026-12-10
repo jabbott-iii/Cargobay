@@ -23,23 +23,28 @@
 //! The target reads with small [`Limits`] ([`LIMITS`]), and among its seeds
 //! are files that sit exactly at each limit (`edge-*`), so that one
 //! mutation takes an input over it and into the check. Input that is not
-//! UTF-8 is read as `String::from_utf8_lossy` gives it, three ways: as a
+//! UTF-8 is read as `String::from_utf8_lossy` gives it, four ways: as a
 //! keymap file; its `keymap` table, if it has one, parsed with `codec`'s
 //! default limits as the binary parses `settings.toml`, as the user's
-//! layer over the default keymap; and each of its first lines as keys in
-//! the notation. Beyond "no panic", it checks what `editor::keymap`'s
-//! documentation promises:
+//! layer over the default keymap; that table split in two ([`split`]), as
+//! the user's layer and the workspace layer over it, so that one input
+//! gives bindings of the same keys and keys that start each other in both
+//! layers; and each of its first lines as keys in the notation. Beyond "no
+//! panic", it checks what `editor::keymap`'s documentation promises:
 //!
 //! - a keymap that reads starts in one of its modes; its modes' names are
-//!   mode names, each once, at most the limit's in each layer; each mode's
-//!   bindings are at most the limit's in each layer, sorted, none starting
-//!   another's, each of one to the limit's steps, naming a command the
-//!   registry has or one of the engine's for a mode the keymap has; each
-//!   binding's keys, shown, read back the same; every problem is of its
-//!   kind, and its message holds nothing unescaped that `xtask` escapes;
-//!   each layer gives at most `max_modes + 1` problems about its modes
-//!   and `2 × max_bindings + 1` about its bindings, however many entries
-//!   its tables have; and reading again gives the same keymap;
+//!   mode names, each once, at most the limit's in each layer read; each
+//!   mode's bindings are at most the limit's in each layer read, sorted,
+//!   none starting another's, each of one to the limit's steps, naming a
+//!   command the registry has or one of the engine's for a mode the keymap
+//!   has; each binding's keys, shown, read back the same; every problem is
+//!   of its kind, is reported in the layer it counts against, which its
+//!   message names first, names only layers that were read, has an
+//!   override's binding in a layer above the one it replaces, and holds
+//!   nothing unescaped in its message that `xtask` escapes; each layer
+//!   gives at most `max_modes + 1` problems about its modes and `2 ×
+//!   max_bindings + 1` about its bindings, however many entries its tables
+//!   have; and reading again gives the same keymap;
 //! - an engine over it, given the keys going down that the input's first
 //!   bytes choose ([`presses`]: any key with any modifiers, or the steps
 //!   of the keymap's own bindings, so that chords finish and modes change),
@@ -54,14 +59,14 @@
 //!   character boundary of the keys, and a message with nothing unescaped.
 
 use cargobay_codec::CodecError;
-use cargobay_codec::toml::{self, ErrorKind};
+use cargobay_codec::toml::{self, ErrorKind, Table, ValueKind};
 use cargobay_core::input::{InputEvent, Key, Modifiers};
 use cargobay_core::testing::fuzz::{Outcome, Target};
 use cargobay_editor::EditorError;
 use cargobay_editor::command::Registry;
 use cargobay_editor::keymap::{
-    DEFAULT_TOML, Engine, Keymap, Layer, Limits, MAX_MODE_DEPTH, Problem, ProblemKind, Resolution,
-    Sequence, Step, is_mode_name,
+    DEFAULT_TOML, Engine, Keymap, Layer, Limits, MAX_MODE_DEPTH, Place, Problem, ProblemKind,
+    Resolution, Sequence, Step, is_mode_name,
 };
 use cargobay_editor::shell::commands;
 
@@ -101,6 +106,9 @@ const MAX_PRESSES: usize = 256;
 
 /// The bytes of one press ([`presses`]).
 const PRESS_BYTES: usize = 3;
+
+/// Every layer, from the bottom up.
+const LAYERS: [Layer; 3] = [Layer::Default, Layer::User, Layer::Workspace];
 
 /// The format's keys and values, the notation's names, and the ids of
 /// commands and the engine's.
@@ -171,16 +179,18 @@ fn check_message(message: &str) {
     );
 }
 
-/// `keymap`: the input read three ways, with the checks of the module
+/// `keymap`: the input read four ways, with the checks of the module
 /// documentation.
 fn read_keymap(input: &[u8]) {
     let text = String::from_utf8_lossy(input);
     let registry = commands::registry();
-    match Keymap::read(&text, None, &registry, LIMITS) {
+    match Keymap::read(&text, None, None, &registry, LIMITS) {
         Ok(keymap) => {
-            check_keymap(&keymap, &registry);
+            check_keymap(&keymap, &registry, &[Layer::Default]);
             assert_eq!(
-                Keymap::read(&text, None, &registry, LIMITS).as_ref().ok(),
+                Keymap::read(&text, None, None, &registry, LIMITS)
+                    .as_ref()
+                    .ok(),
                 Some(&keymap),
                 "read again"
             );
@@ -196,9 +206,26 @@ fn read_keymap(input: &[u8]) {
     if let Ok(root) = toml::parse(&text, cargobay_codec::Limits::DEFAULT)
         && let Some(user) = root.get("keymap").and_then(|keymap| keymap.as_table())
     {
-        let keymap = Keymap::read(DEFAULT_TOML, Some(user), &registry, LIMITS)
+        let keymap = Keymap::read(DEFAULT_TOML, Some(user), None, &registry, LIMITS)
             .unwrap_or_else(|error| panic!("the default keymap within the limits: {error}"));
-        check_keymap(&keymap, &registry);
+        check_keymap(&keymap, &registry, &[Layer::Default, Layer::User]);
+        drive(keymap, input, &registry);
+        // The same table split between the user's layer and the workspace
+        // layer over it.
+        let (user, workspace) = split(user);
+        let read = || {
+            Keymap::read(
+                DEFAULT_TOML,
+                Some(&user),
+                Some(&workspace),
+                &registry,
+                LIMITS,
+            )
+        };
+        let keymap =
+            read().unwrap_or_else(|error| panic!("the default keymap within the limits: {error}"));
+        check_keymap(&keymap, &registry, &LAYERS);
+        assert_eq!(read().as_ref().ok(), Some(&keymap), "read again");
         drive(keymap, input, &registry);
     }
     for line in text.lines().take(MAX_LINES) {
@@ -206,8 +233,38 @@ fn read_keymap(input: &[u8]) {
     }
 }
 
-/// The rules a keymap that reads keeps.
-fn check_keymap(keymap: &Keymap, registry: &Registry) {
+/// `table`, a `keymap` table, split into the tables of two layers, the
+/// user's first and then the workspace layer's: the bindings of each of
+/// its modes go to each in turn, the first to the user's, and each mode is
+/// in both; and each of its entries that is not a table goes to the layer
+/// its place in `table` says, even places to the user's. So one table's
+/// bindings of the same keys, written differently, become a workspace
+/// binding over a user one, and its keys that start each other are in
+/// both layers.
+fn split(table: &Table) -> (Table, Table) {
+    let mut layers = [Table::new_inline(), Table::new_inline()];
+    for (at, (key, value)) in table.entries().iter().enumerate() {
+        match value.as_table() {
+            Some(bindings) => {
+                let mut halves = [Table::new_inline(), Table::new_inline()];
+                for (n, (keys, command)) in bindings.entries().iter().enumerate() {
+                    halves[n % 2].insert(keys.name.clone(), command.clone());
+                }
+                for (layer, half) in layers.iter_mut().zip(halves) {
+                    layer.insert(key.name.clone(), ValueKind::Table(half));
+                }
+            }
+            None => {
+                layers[at % 2].insert(key.name.clone(), value.clone());
+            }
+        }
+    }
+    let [user, workspace] = layers;
+    (user, workspace)
+}
+
+/// The rules a keymap read from `layers`, in their order, keeps.
+fn check_keymap(keymap: &Keymap, registry: &Registry, layers: &[Layer]) {
     let modes: Vec<&str> = keymap.modes().collect();
     assert!(
         modes.contains(&keymap.start()),
@@ -215,9 +272,10 @@ fn check_keymap(keymap: &Keymap, registry: &Registry) {
         keymap.start()
     );
     assert!(
-        modes.len() <= 2 * LIMITS.max_modes,
-        "{} modes in two layers",
-        modes.len()
+        modes.len() <= layers.len() * LIMITS.max_modes,
+        "{} modes in {} layers",
+        modes.len(),
+        layers.len()
     );
     let mut total = 0;
     for (n, mode) in modes.iter().enumerate() {
@@ -253,11 +311,12 @@ fn check_keymap(keymap: &Keymap, registry: &Registry) {
         }
     }
     assert!(
-        total <= 2 * LIMITS.max_bindings,
-        "{total} bindings in two layers"
+        total <= layers.len() * LIMITS.max_bindings,
+        "{total} bindings in {} layers",
+        layers.len()
     );
-    // [default, user] × [about modes, about bindings].
-    let mut counts = [[0usize; 2]; 2];
+    // Each layer read × [about modes, about bindings].
+    let mut counts = vec![[0usize; 2]; layers.len()];
     for problem in keymap.problems() {
         let kind = match problem {
             Problem::Duplicate { .. } | Problem::Prefix { .. } => ProblemKind::Conflict,
@@ -266,9 +325,23 @@ fn check_keymap(keymap: &Keymap, registry: &Registry) {
         };
         assert_eq!(problem.kind(), kind, "{problem:?}");
         check_message(&problem.to_string());
+        if let Problem::Override { default, user, .. } = problem {
+            let rank = |layer| LAYERS.iter().position(|&known| known == layer);
+            assert!(
+                rank(default.layer) < rank(user.layer),
+                "an override of a layer that is not below: {problem:?}"
+            );
+        }
         let (layer, about_modes) = layer_of(problem);
-        let layer = usize::from(layer == Layer::User);
-        counts[layer][usize::from(!about_modes)] += 1;
+        assert_eq!(problem.layer(), layer, "{problem:?}");
+        assert!(
+            problem.to_string().starts_with(&format!("{layer} layer")),
+            "{problem}"
+        );
+        let Some(read) = layers.iter().position(|&read| read == layer) else {
+            panic!("a problem of a layer that was not read: {problem:?}");
+        };
+        counts[read][usize::from(!about_modes)] += 1;
     }
     for [modes, bindings] in counts {
         assert!(
@@ -280,7 +353,7 @@ fn check_keymap(keymap: &Keymap, registry: &Registry) {
             "{bindings} problems about a layer's bindings"
         );
     }
-    let bound = 2 * (LIMITS.max_modes + 1) + 2 * (2 * LIMITS.max_bindings + 1);
+    let bound = layers.len() * ((LIMITS.max_modes + 1) + (2 * LIMITS.max_bindings + 1));
     assert!(
         keymap.problems().len() <= bound,
         "past the documented bound"
@@ -289,7 +362,8 @@ fn check_keymap(keymap: &Keymap, registry: &Registry) {
 
 /// The layer a problem counts against, and whether it is about the layer's
 /// modes rather than its bindings: a conflict counts against the binding
-/// left out, and an override against the user's binding.
+/// left out, and an override against the binding over the one it replaces
+/// (its `user` place, the user's or the workspace layer's).
 fn layer_of(problem: &Problem) -> (Layer, bool) {
     match problem {
         Problem::Duplicate { dropped, .. } | Problem::Prefix { dropped, .. } => {
@@ -448,7 +522,7 @@ fn every_keymap_seed_reads_within_the_limits() {
         }
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        let keymap = Keymap::read(&text, None, &registry, LIMITS)
+        let keymap = Keymap::read(&text, None, None, &registry, LIMITS)
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         assert_eq!(keymap.problems(), [], "{}", path.display());
         read += 1;
@@ -466,7 +540,7 @@ fn the_edge_seeds_sit_exactly_at_each_limit() {
         let path = format!("{ROOT}/fuzz/corpus/keymap/{name}");
         std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
     };
-    let read = |text: &str, limits: Limits| Keymap::read(text, None, &registry, limits);
+    let read = |text: &str, limits: Limits| Keymap::read(text, None, None, &registry, limits);
     for name in ["minimal.toml", "problems.toml"] {
         let keymap = read(&seed(name), LIMITS);
         assert!(keymap.is_ok(), "{name}: {keymap:?}");
@@ -535,11 +609,11 @@ fn the_edge_seeds_sit_exactly_at_each_limit() {
 #[test]
 fn the_driver_presses_every_default_binding_and_changes_modes() {
     let registry = commands::registry();
-    let keymap = Keymap::bundled(&registry, None);
+    let keymap = Keymap::bundled(&registry, None, None);
     let bindings = keymap.bindings("insert");
-    // The shell's 4, the workbench's 5 (M4.13), and M4.2's 41 editing
-    // bindings.
-    assert_eq!(bindings.len(), 50);
+    // The shell's 4, the workbench's 5 (M4.13), its save, Ctrl+S (M4.3),
+    // and M4.2's 41 editing bindings.
+    assert_eq!(bindings.len(), 51);
     for (at, binding) in bindings.iter().enumerate() {
         let expected: Vec<InputEvent> = binding
             .keys()
@@ -598,7 +672,7 @@ fn the_driver_presses_every_default_binding_and_changes_modes() {
     // A binding press runs `mode.enter` and `mode.leave`, a step press
     // presses one step of a chord, and the low bit makes a repeat.
     let text = "version = 1\nstart = \"normal\"\n[keymap.normal]\n\"g i\" = \"mode.enter.insert\"\n[keymap.insert]\nescape = \"mode.leave\"\n";
-    let keymap = Keymap::read(text, None, &registry, LIMITS).expect("a keymap");
+    let keymap = Keymap::read(text, None, None, &registry, LIMITS).expect("a keymap");
     let mut engine = Engine::new(keymap.clone());
     // The bindings in order: Normal's `g i`, then Insert's Escape.
     for (input, mode) in [([0b010, 0, 0], "insert"), ([0b010, 0, 1], "normal")] {
@@ -617,4 +691,94 @@ fn the_driver_presses_every_default_binding_and_changes_modes() {
             ..
         }
     ));
+}
+
+/// The split gives each layer every other binding of each mode, the first
+/// to the user's, each mode to both, and every other entry that is not a
+/// table, so that one table's bindings of the same keys, written
+/// differently, read as a workspace binding over a user one.
+#[test]
+fn the_split_gives_each_layer_every_other_binding_of_each_mode() {
+    let root = toml::parse(
+        "[keymap]\nbad = 1\nworse = 2\n[keymap.insert]\n\"ctrl+b\" = \"palette.open\"\n\
+         \"Ctrl+B\" = \"window.close\"\nf2 = \"\"\n[keymap.goto]\n",
+        cargobay_codec::Limits::DEFAULT,
+    )
+    .expect("TOML");
+    let table = root
+        .get("keymap")
+        .and_then(|keymap| keymap.as_table())
+        .expect("a [keymap] table");
+    let (user, workspace) = split(table);
+    let names = |table: &Table| -> Vec<String> {
+        table
+            .entries()
+            .iter()
+            .map(|(key, _)| key.name.clone())
+            .collect()
+    };
+    let mode = |table: &Table, mode: &str| {
+        table
+            .get(mode)
+            .and_then(|mode| mode.as_table())
+            .map(names)
+            .expect("a mode's table")
+    };
+    assert_eq!(names(&user), ["bad", "insert", "goto"]);
+    assert_eq!(names(&workspace), ["worse", "insert", "goto"]);
+    assert_eq!(mode(&user, "insert"), ["ctrl+b", "f2"]);
+    assert_eq!(mode(&workspace, "insert"), ["Ctrl+B"]);
+    assert_eq!(mode(&user, "goto"), [] as [&str; 0]);
+    assert_eq!(mode(&workspace, "goto"), [] as [&str; 0]);
+
+    let registry = commands::registry();
+    let file =
+        "version = 1\nstart = \"insert\"\n[keymap.insert]\n\"ctrl+b\" = \"view.toggleSidePanel\"\n";
+    let keymap =
+        Keymap::read(file, Some(&user), Some(&workspace), &registry, LIMITS).expect("a keymap");
+    let place = |layer, keys: &str| Place {
+        layer,
+        mode: "insert".into(),
+        keys: keys.into(),
+    };
+    assert_eq!(
+        keymap.problems(),
+        [
+            Problem::ModeNotATable {
+                layer: Layer::User,
+                mode: "bad".into()
+            },
+            Problem::ModeNotATable {
+                layer: Layer::Workspace,
+                mode: "worse".into()
+            },
+            Problem::Override {
+                default: place(Layer::Default, "ctrl+b"),
+                user: place(Layer::User, "ctrl+b"),
+                unbinds: false,
+            },
+            Problem::Override {
+                default: place(Layer::User, "ctrl+b"),
+                user: place(Layer::Workspace, "Ctrl+B"),
+                unbinds: false,
+            },
+        ]
+    );
+    let bindings: Vec<(String, &str, Layer)> = keymap
+        .bindings("insert")
+        .iter()
+        .map(|binding| {
+            (
+                binding.keys().to_string(),
+                binding.command(),
+                binding.layer(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        bindings,
+        [("Ctrl+B".to_string(), "window.close", Layer::Workspace)]
+    );
+    assert_eq!(keymap.modes().collect::<Vec<_>>(), ["insert", "goto"]);
+    check_keymap(&keymap, &registry, &LAYERS);
 }

@@ -510,8 +510,8 @@ mod tests {
         let registry = registry();
         assert_eq!(
             registry.len(),
-            14 + 40 + 5,
-            "the shell's, then the editor's, then the workbench's"
+            14 + 40 + 6,
+            "the shell's, then the editor's, then the workbench's, its save among them"
         );
         let (shell, rest) = registry.entries().split_at(Command::ALL.len());
         let (editing, workbench) = rest.split_at(edit::Command::ALL.len());

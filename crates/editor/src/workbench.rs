@@ -157,18 +157,18 @@ use cargobay_core::input::{InputEvent, Key};
 use cargobay_text::ChangeSet;
 use cargobay_ui::input::{Action, ActionKind, Response};
 use cargobay_ui::metrics::TextMetrics;
-use cargobay_ui::widgets::{self, Collection, MAX_TABS, Tab, TabStrip};
+use cargobay_ui::widgets::{self, Collection, MAX_TABS, Tab, TabStrip, Toast, ToastKind};
 use cargobay_ui::{NodeId, Tree, UiError};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{BufferId, Buffers, SaveMode, SaveQuestion};
 use cargobay_workspace::files::{FileTree, ReadDirDone, ReadDirJob};
 use cargobay_workspace::folder::Folder;
-use cargobay_workspace::session::Session;
+use cargobay_workspace::session::{self, EditorState, Layout, Pane, Scroll, Session, Split};
 use cargobay_workspace::trust::Verdict;
 
 use crate::EditorError;
 use crate::command::Registry;
-use crate::edit::{self, Editor, Kept, Outcome};
+use crate::edit::{self, Editor, INDENT_SPACES, Kept, MAX_TAB_SIZE, Outcome};
 use crate::shell::{Area, Flow, Panels, Shell, View};
 use crate::view::ScrollPosition;
 
@@ -235,10 +235,44 @@ pub const MAX_PARAGRAPH_LINES: usize = 6;
 /// The most height the trust prompt's warnings take before they scroll.
 pub const WARNINGS_HEIGHT: f32 = 160.0;
 
-/// How long a dialog's buttons that act, **Trust**, **In place** and
-/// **New file**, stay disabled after it opens; after it, they stay so
-/// until no key is held (ADR-0079).
+/// How long a dialog's buttons that act, **Trust**, **In place**, **New
+/// file** and **Close anyway**, stay disabled after it opens; after it,
+/// they stay so until no key is held (ADR-0079).
 pub const DIALOG_DELAY: Duration = Duration::from_millis(500);
+
+/// The close question's title (ADR-0082).
+pub const CLOSE_TITLE: &str = "Close with unsaved changes?";
+
+/// The close question's text, which the files with unsaved changes
+/// follow.
+pub const CLOSE_TEXT: &str = "These files have changes that are not\n\
+                              saved. Closing Cargobay loses them.";
+
+/// The most height the close question's files take before they scroll.
+pub const UNSAVED_HEIGHT: f32 = 160.0;
+
+/// The editor's settings, which the workbench gives every editor
+/// (ADR-0082): `editor.soft_wrap` and `editor.tab_size` in the settings
+/// files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EditorSettings {
+    /// Whether each editor wraps its lines at its right edge (ADR-0063).
+    pub soft_wrap: bool,
+    /// The spaces Tab inserts, to the next multiple of it, and the spaces
+    /// Shift+Tab and an indent of lines remove and add, from 1 to
+    /// [`MAX_TAB_SIZE`] ([`Editor::set_tab_size`]).
+    pub tab_size: usize,
+}
+
+impl Default for EditorSettings {
+    /// Soft wrap off, and Tab's 4 spaces ([`INDENT_SPACES`]).
+    fn default() -> Self {
+        Self {
+            soft_wrap: false,
+            tab_size: INDENT_SPACES,
+        }
+    }
+}
 
 /// One of the workbench's commands, from a key or the palette.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -255,17 +289,22 @@ pub enum Command {
     FocusThirdGroup,
     /// Focuses the editor the fourth group shows (Ctrl+4).
     FocusFourthGroup,
+    /// Saves the file of the editor whose text has focus, or else of the
+    /// one the active group shows (Ctrl+S): [`Request::SaveFile`]
+    /// (ADR-0082).
+    Save,
 }
 
 impl Command {
     /// Every command, in the order the shell's registry holds them, after
     /// the editing commands.
-    pub const ALL: [Command; 5] = [
+    pub const ALL: [Command; 6] = [
         Command::SplitEditor,
         Command::FocusFirstGroup,
         Command::FocusSecondGroup,
         Command::FocusThirdGroup,
         Command::FocusFourthGroup,
+        Command::Save,
     ];
 
     /// Its id, which keymaps bind keys to (ADR-0064).
@@ -276,6 +315,7 @@ impl Command {
             Self::FocusSecondGroup => "view.focusGroup2",
             Self::FocusThirdGroup => "view.focusGroup3",
             Self::FocusFourthGroup => "view.focusGroup4",
+            Self::Save => "file.save",
         }
     }
 
@@ -287,6 +327,7 @@ impl Command {
             Self::FocusSecondGroup => "View: Focus Second Editor Group",
             Self::FocusThirdGroup => "View: Focus Third Editor Group",
             Self::FocusFourthGroup => "View: Focus Fourth Editor Group",
+            Self::Save => "File: Save",
         }
     }
 
@@ -298,7 +339,7 @@ impl Command {
     /// The group it focuses, from 0, if it focuses one.
     pub const fn group(self) -> Option<usize> {
         match self {
-            Self::SplitEditor => None,
+            Self::SplitEditor | Self::Save => None,
             Self::FocusFirstGroup => Some(0),
             Self::FocusSecondGroup => Some(1),
             Self::FocusThirdGroup => Some(2),
@@ -327,6 +368,15 @@ pub enum TrustAnswer {
     Trust,
     /// Leave it untrusted: **Don't trust**, **Close**, or Escape.
     Decline,
+}
+
+/// The user's answer to the close question (ADR-0082).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CloseAnswer {
+    /// Close, losing the changes that are not saved: **Close anyway**.
+    Close,
+    /// Stay open: **Cancel**, or Escape.
+    Cancel,
 }
 
 /// The user's answer to the save question.
@@ -366,6 +416,13 @@ pub enum Request {
     Trust(TrustAnswer),
     /// The user answered the save question.
     Save(SaveAnswer),
+    /// The user answered the close question.
+    Close(CloseAnswer),
+    /// Save this buffer ([`Command::Save`], ADR-0082): start
+    /// [`Buffers::save`] in [`SaveMode::Check`], run its job on a worker,
+    /// and give what it did to [`Buffers::finish_save`], opening the save
+    /// question with [`Workbench::ask_save`] if it asks.
+    SaveFile(BufferId),
 }
 
 /// What came of an event ([`Workbench::handle`]).
@@ -419,6 +476,8 @@ pub struct Workbench {
     /// The serial number of the editor that asked for the clipboard's
     /// text last.
     paste_to: Option<u64>,
+    /// What every editor is given.
+    settings: EditorSettings,
 }
 
 impl Workbench {
@@ -450,6 +509,7 @@ impl Workbench {
             held: BTreeSet::new(),
             next_serial: 0,
             paste_to: None,
+            settings: EditorSettings::default(),
         };
         workbench.sync(tree)?;
         Ok(workbench)
@@ -550,8 +610,10 @@ impl Workbench {
         Ok(self.shell.update(tree, now)? || enabled)
     }
 
-    /// Opens `folder` in the explorer, in place of the one open, and returns
-    /// the read of its top folder, for a worker to run.
+    /// Opens `folder` in the explorer, in place of the one open, names it
+    /// in the title strip by the last name of its path, its hidden
+    /// characters shown as U+FFFD ([`Shell::set_folder`]), and returns the
+    /// read of its top folder, for a worker to run.
     ///
     /// # Errors
     ///
@@ -561,7 +623,9 @@ impl Workbench {
         tree: &mut Tree,
         folder: Folder,
     ) -> Result<Option<ReadDirJob>, EditorError> {
+        let name = name_of(folder.root());
         let job = self.explorer.open(tree, folder)?;
+        self.shell.set_folder(tree, Some(&name))?;
         self.sync(tree)?;
         Ok(job)
     }
@@ -621,7 +685,8 @@ impl Workbench {
             group.active + 1
         };
         let name = name_of(buffer.path());
-        let editor = Editor::insert(tree, group.body, name.clone(), buffer)?;
+        let mut editor = Editor::insert(tree, group.body, name.clone(), buffer)?;
+        configure(tree, &mut editor, self.settings)?;
         widgets::update(tree, group.tabs, |strip: &mut TabStrip| {
             strip.insert(at, Tab::new(name.clone()).closable())
         })?;
@@ -706,7 +771,9 @@ impl Workbench {
         Ok(true)
     }
 
-    /// Runs `command`.
+    /// Runs `command`, and returns what it asks of the owner: for
+    /// [`Command::Save`], [`Request::SaveFile`] with the buffer to save,
+    /// if an editor is open.
     ///
     /// # Errors
     ///
@@ -718,22 +785,43 @@ impl Workbench {
         tree: &mut Tree,
         buffers: &Buffers,
         command: Command,
-    ) -> Result<(), EditorError> {
-        match command.group() {
-            None => self.split(tree, buffers),
-            Some(group) => {
-                if let Some(slot) = self
-                    .groups
-                    .get(group)
-                    .filter(|g| !g.slots.is_empty())
-                    .map(|g| g.active)
-                {
-                    self.select(tree, At { group, slot }, true)?;
+    ) -> Result<Option<Request>, EditorError> {
+        match command {
+            Command::Save => return Ok(self.to_save(tree).map(Request::SaveFile)),
+            Command::SplitEditor => self.split(tree, buffers)?,
+            Command::FocusFirstGroup
+            | Command::FocusSecondGroup
+            | Command::FocusThirdGroup
+            | Command::FocusFourthGroup => {
+                let slot = command.group().and_then(|group| {
+                    self.groups
+                        .get(group)
+                        .filter(|g| !g.slots.is_empty())
+                        .map(|g| At {
+                            group,
+                            slot: g.active,
+                        })
+                });
+                if let Some(at) = slot {
+                    self.select(tree, at, true)?;
                     self.sync(tree)?;
                 }
-                Ok(())
             }
         }
+        Ok(None)
+    }
+
+    /// The buffer [`Command::Save`] saves: the one of the editor whose
+    /// text has focus, or else of the one the active group shows.
+    fn to_save(&self, tree: &Tree) -> Option<BufferId> {
+        let at = self.focused(tree).or_else(|| {
+            let group = self.groups.get(self.active)?;
+            (group.active < group.slots.len()).then_some(At {
+                group: self.active,
+                slot: group.active,
+            })
+        })?;
+        Some(self.editor(at).editor.buffer())
     }
 
     /// Gives `event` to `tree`, and acts on what came of it, as the
@@ -916,6 +1004,145 @@ impl Workbench {
         Ok(())
     }
 
+    /// The editor's settings every editor is given.
+    pub const fn editor_settings(&self) -> EditorSettings {
+        self.settings
+    }
+
+    /// Gives every editor, and each one opened from now on, `settings`:
+    /// its soft wrap ([`EditorView::set_wrap`](crate::view::EditorView::set_wrap))
+    /// and its tab size ([`Editor::set_tab_size`], kept from 1 to
+    /// [`MAX_TAB_SIZE`]), as the settings files say (ADR-0082).
+    ///
+    /// # Errors
+    ///
+    /// The tree's errors, which would be a bug in the workbench.
+    pub fn set_editor_settings(
+        &mut self,
+        tree: &mut Tree,
+        settings: EditorSettings,
+    ) -> Result<(), EditorError> {
+        self.settings = EditorSettings {
+            tab_size: settings.tab_size.clamp(1, MAX_TAB_SIZE),
+            ..settings
+        };
+        for group in &mut self.groups {
+            for slot in &mut group.slots {
+                configure(tree, &mut slot.editor, self.settings)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Shows `text` in a toast of `kind` at the window's bottom-right
+    /// corner, each line's hidden characters as U+FFFD as a dialog shows
+    /// them, and returns its node (ADR-0082). It stays until its close
+    /// control, or Escape in it, closes it, or a fifth toast takes the
+    /// place of the oldest ([`Toast::show`]); it takes no focus.
+    ///
+    /// # Errors
+    ///
+    /// [`Toast::show`]'s: a text that is blank, or a tree with no room.
+    pub fn notify(
+        &mut self,
+        tree: &mut Tree,
+        kind: ToastKind,
+        text: &str,
+    ) -> Result<NodeId, EditorError> {
+        let shown: Vec<String> = text.split('\n').map(dialogs::shown).collect();
+        Ok(Toast::new(shown.join("\n")).kind(kind).show(tree)?)
+    }
+
+    /// The layout of the editors, to restore when the folder opens again
+    /// ([`restore`](Self::restore), ADR-0082): one group, or the groups
+    /// side by side as a row split of equal weights, each editor with its
+    /// file, its selection and its scroll, and the active group. `None`
+    /// while no folder is open.
+    ///
+    /// # Errors
+    ///
+    /// The tree's errors, which would be a bug in the workbench, and
+    /// [`EditorError::Workspace`] with [`WorkspaceError::NoBuffer`] if an
+    /// editor's buffer was closed while the editor was open.
+    pub fn session(&self, tree: &Tree, buffers: &Buffers) -> Result<Option<Session>, EditorError> {
+        let Some(files) = self.explorer.files() else {
+            return Ok(None);
+        };
+        let mut groups = Vec::with_capacity(self.groups.len());
+        for group in &self.groups {
+            let mut editors = Vec::with_capacity(group.slots.len());
+            for slot in &group.slots {
+                let id = slot.editor.buffer();
+                let buffer = buffers.get(id).ok_or(WorkspaceError::NoBuffer { id })?;
+                let position = slot.editor.view().position(tree)?;
+                editors.push(EditorState {
+                    path: buffer.path().to_path_buf(),
+                    selection: slot.editor.selection(tree)?.clone(),
+                    scroll: Scroll {
+                        line: position.line,
+                        row: position.row,
+                        y: position.y,
+                        x: position.x,
+                    },
+                });
+            }
+            let active = if editors.is_empty() { 0 } else { group.active };
+            groups.push(session::Group { editors, active });
+        }
+        let layout = if groups.len() == 1 {
+            Layout::Group(groups.remove(0))
+        } else {
+            Layout::Split(Split {
+                axis: session::Axis::Row,
+                panes: groups
+                    .into_iter()
+                    .map(|group| Pane {
+                        weight: 1.0,
+                        layout: Layout::Group(group),
+                    })
+                    .collect(),
+            })
+        };
+        Ok(Some(Session {
+            folder: files.folder().root().to_path_buf(),
+            layout,
+            active_group: self.active,
+        }))
+    }
+
+    /// Opens the close question at `now` (ADR-0082): it names each buffer
+    /// of `buffers` that is modified, by its path from the open folder
+    /// when it is inside it, with **Cancel** and **Close anyway**, which is
+    /// disabled until [`DIALOG_DELAY`] has passed and no key is held. A
+    /// dialog the workbench had open closes first, declined or canceled:
+    /// the answer it gives is returned. The answer comes back as
+    /// [`Request::Close`].
+    ///
+    /// # Errors
+    ///
+    /// The tree's errors, as when it has too few nodes left.
+    pub fn ask_close(
+        &mut self,
+        tree: &mut Tree,
+        buffers: &Buffers,
+        now: Instant,
+    ) -> Result<Option<Request>, EditorError> {
+        let closed = self.close_dialog(tree)?;
+        let unsaved: Vec<String> = buffers
+            .iter()
+            .filter(|buffer| buffer.is_modified())
+            .map(|buffer| self.shown_path(buffer.path()))
+            .collect();
+        self.dialog = Some(dialogs::close(tree, &unsaved)?);
+        self.guard = Some(Guard::Until(now + DIALOG_DELAY));
+        Ok(closed)
+    }
+
+    /// Whether the close question is open.
+    pub fn asks_close(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::Close { .. }))
+    }
+
     /// Opens the trust prompt for the folder at `folder` at `now`, with
     /// `verdict`, what [`trust::check`](cargobay_workspace::trust::check)
     /// found (the [module documentation](self#the-dialogs)), **Trust**
@@ -967,6 +1194,17 @@ impl Workbench {
         self.dialog = Some(dialogs::save(tree, &shown, question)?);
         self.guard = Some(Guard::Until(now + DIALOG_DELAY));
         Ok(closed)
+    }
+
+    /// `path` as the close question names it: from the open folder when it
+    /// is inside it, else whole.
+    fn shown_path(&self, path: &Path) -> String {
+        self.explorer
+            .files()
+            .and_then(|files| files.folder().relative(path))
+            .unwrap_or(path)
+            .to_string_lossy()
+            .into_owned()
     }
 
     /// Closes the dialog open, if any, and returns the answer that gives:
@@ -1055,6 +1293,13 @@ impl Workbench {
                 requests.push(answer);
             }
         }
+        for action in actions {
+            if action.kind == ActionKind::Dismiss
+                && let Some(toast) = Toast::of(tree, action.node)
+            {
+                Toast::close(tree, toast)?;
+            }
+        }
         requests.extend(self.explorer.act(tree, actions, pressed)?);
         if let Some(index) = self.explorer.chosen_editor(tree, actions, pressed) {
             let mut seen = 0;
@@ -1115,7 +1360,8 @@ impl Workbench {
         requests: &mut Vec<Request>,
     ) -> Result<(), EditorError> {
         if let Some(command) = Command::from_id(id) {
-            return self.run(tree, buffers, command);
+            requests.extend(self.run(tree, buffers, command)?);
+            return Ok(());
         }
         let (Some(command), Some(at)) = (edit::Command::from_id(id), self.focused(tree)) else {
             return Ok(());
@@ -1248,7 +1494,7 @@ impl Workbench {
                 let buffer = buffers
                     .get(planned.buffer)
                     .ok_or(WorkspaceError::NoBuffer { id: planned.buffer })?;
-                slots.push(planned.place(tree, nodes.body, buffer)?);
+                slots.push(planned.place(tree, nodes.body, buffer, self.settings)?);
             }
             let active = plan.active.min(slots.len().saturating_sub(1));
             widgets::update(tree, nodes.tabs, |strip: &mut TabStrip| {
@@ -1395,6 +1641,17 @@ impl Workbench {
         self.next_serial += 1;
         serial
     }
+}
+
+/// Gives `editor` the editor's `settings`: its tab size and its view's
+/// soft wrap.
+fn configure(
+    tree: &mut Tree,
+    editor: &mut Editor,
+    settings: EditorSettings,
+) -> Result<(), EditorError> {
+    editor.set_tab_size(settings.tab_size);
+    editor.view().set_wrap(tree, settings.soft_wrap)
 }
 
 /// What an editor's command or answer came to, an edit that a read-only

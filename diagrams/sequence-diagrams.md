@@ -5,12 +5,14 @@ what order, and what comes back. Sections 1 to 7 are read from the code:
 `cargo xtask ci` and its `golden` step, `cargo xtask fuzz-smoke` and its
 engine, and loading,
 saving, editing and undoing text in `cargobay-text`, with a buffer's save
-in `cargobay-workspace`, which looks before it renames (6.2), and so are 8.2 and
-8.3, the main loop to the first frame, with the settings of 8.1, and so
-is section 14, a tooltip's delay, which the shell times. Sections 9 to 13
-are the flows the specs plan, from a keystroke to signing an Android
-package; most of their code does not exist yet, and what does is marked
-(built).
+in `cargobay-workspace`, which looks before it renames (6.2), and so are 8.2 to
+8.4, the main loop to the first frame, with the settings of 8.1, and the
+workers that open a folder, and so is section 14, a tooltip's delay,
+which the shell times. Section 9, a keystroke to pixels, is read from the
+code too, but for the work an edit is to send off to the syntax worker,
+a language server and an agent. Sections 10 to 13 are the flows the specs
+plan, from an LSP request to signing an Android package; most of their
+code does not exist yet, and what does is marked (built).
 
 Drawn from the code and docs as of roadmap task M3.4 (2026-11-22, version 0.1), after M2.4, M2.7, M2.8, M2.5, M2.6, M3.1, M3.2, M3.5, M3.6, ADR-0050, M3.7, M3.3 and M3.8. What the code has is drawn solid; what the roadmap plans is dashed and labelled with the task that builds it (ADR-0029).
 
@@ -35,8 +37,8 @@ Drawn from the code and docs as of roadmap task M3.4 (2026-11-22, version 0.1), 
 UML draws an answer as a dashed arrow, and Mermaid cannot dash a
 participant's box, so a sequence diagram marks planned work by its title,
 its note and its participants' labels instead of by dashes. Names in
-messages are the code's (sections 1 to 7, 8.3, and `ui`'s in 14) or the
-specs' (the rest of sections 8 to 14). Paths are relative to the repository root. A planned flow too long
+messages are the code's (sections 1 to 7, 8.2 to 8.4, the built parts
+of 9, and `ui`'s in 14) or the specs' (the rest of sections 8 to 14). Paths are relative to the repository root. A planned flow too long
 for one picture is drawn in numbered parts, read in order.
 
 ## 1. `cargo xtask ci`
@@ -481,26 +483,28 @@ its own temporary file between the two steps, and stops to ask when the
 rename would change the file's links, owner or group, or it cannot tell
 (ADR-0068, ADR-0069). The answer is for the file asked about: before it
 writes, the job compares that file's identity with the one the path
-reaches now (M4.12, ADR-0070). The tests of `cargobay-workspace` own the `Buffers`
-and run each job on a thread of their own; the binary's main loop, its
-workers and the channel back are planned (M4.3). `editor`'s workbench
-asks the question in a modal dialog, and the answer it gives back
-carries the `SaveMode` the question makes (M4.13, ADR-0070); the binary
-shows the workbench from M4.3.
+reaches now (M4.12, ADR-0070). The binary's `App` owns the `Buffers` on
+the main thread, and each job runs on one of the binary's workers, which
+sends the result back on a channel (M4.3, ADR-0082, 8.4); the tests of
+`cargobay-workspace` run each job on a thread of their own. On Ctrl+S
+the workbench asks its owner for the save (`Request::SaveFile`, M4.3).
+It asks the question in a modal dialog, and the answer it gives back
+carries the `SaveMode` the question makes (M4.13, ADR-0070).
 
 ```mermaid
 sequenceDiagram
-    participant Owner as owner of the Buffers,<br/>on the main thread
+    participant Owner as app App, the Buffers'<br/>owner, on the main thread
     participant Bufs as workspace Buffers
     participant WB as editor Workbench<br/>(M4.13)
-    participant Worker as worker thread:<br/>SaveJob run
+    participant Worker as a worker thread<br/>of the binary:<br/>SaveJob run
     participant TFile as text file
     participant PFile as platform file metadata
 
+    WB-->>Owner: in handle's Reply, on Ctrl+S,<br/>Request::SaveFile: the buffer of<br/>the editor whose text has focus,<br/>or the active group's (M4.3)
     Owner->>Bufs: save(id, SaveMode::Check)
     Bufs->>Bufs: refuse a read-only buffer<br/>(ReadOnlyBuffer) or one<br/>being saved (SaveInFlight),<br/>then History::checkpoint
-    Bufs-->>Owner: a SaveJob: the buffer, its<br/>version, a ticket, the<br/>checkpoint's text, the Format
-    Owner-)Worker: the SaveJob
+    Bufs-->>Owner: a SaveJob: the buffer, its<br/>version, a ticket, the<br/>checkpoint's text, the Format;<br/>a refusal is shown as a toast
+    Owner-)Worker: the SaveJob, as a Job::Save<br/>the loop sends on the<br/>job channel (M4.3)
     Worker->>TFile: prepare(path, text, format)
     TFile-->>Worker: a PreparedSave, its temp file<br/>written and synced (6.1),<br/>or a TextError
     Worker->>PFile: metadata(target())
@@ -517,7 +521,7 @@ sequenceDiagram
             Worker->>Worker: drop the PreparedSave,<br/>which removes the temp file
         end
     end
-    Worker-)Owner: a SaveDone: the buffer, the ticket,<br/>the version, and Saved, Asks<br/>or Failed
+    Worker-)Owner: a SaveDone: the buffer, the ticket,<br/>the version, and Saved, Asks<br/>or Failed, on the result channel,<br/>then the window's Waker (M4.3)
     Owner->>Bufs: finish_save(done)
     alt the buffer was closed, or waits for another save
         Bufs-->>Owner: SaveReport::Stale
@@ -563,6 +567,7 @@ sequenceDiagram
     else failed
         Bufs->>Bufs: History::clear_saved after a failure<br/>at WriteInPlace, SetLength,<br/>SyncInPlace or SyncDirectory
         Bufs-->>Owner: SaveReport::Failed with<br/>the WorkspaceError
+        Owner->>WB: notify: an error toast<br/>naming the file (M4.3)
     end
 ```
 
@@ -648,12 +653,14 @@ sequenceDiagram
 
 From `cargo cb` to the first frame. 8.1 draws the settings, read since
 the shell (M3.4, ADR-0060), and the choice of a frontend, which the
-terminal UI brings (M7.1). 8.2 and 8.3 draw what the binary does today,
+terminal UI brings (M7.1). 8.2 to 8.4 draw what the binary does today,
 read from the code: the event-driven main loop (M3.8, ADR-0012,
 ADR-0059), which opens the GUI's window, builds jabbott.dev's backdrop on
-threads of its own, and shows `editor`'s shell (M3.4), a `ui` tree that
-`gui`'s painter paints (M3.5, ADR-0048), in `ui`'s bundled theme (M3.2,
-ADR-0047). `platform`'s window and events
+threads of its own, and shows `editor`'s workbench (M4.13) in the shell
+(M3.4), a `ui` tree that `gui`'s painter paints (M3.5, ADR-0048), in
+`ui`'s bundled theme (M3.2, ADR-0047), over the folder the command line
+names, with worker threads for what touches the file system (M4.3,
+ADR-0082). `platform`'s window and events
 are built (M2.2), and so are `gfx` (the framebuffer and the backdrop,
 M2.3) and `font` (the bundled faces, layout and the atlas, M2.5), which
 the painter calls: drawn as one participant.
@@ -664,15 +671,17 @@ the painter calls: drawn as one participant.
 sequenceDiagram
     actor User
     participant Cli as cargobay main<br/>(built, M3.8)
-    participant Cfg as app settings (built, M3.4),<br/>through workspace settings (built, M4.7)
+    participant Cfg as app settings (built, M3.4, M4.3),<br/>through workspace settings (built, M4.7)
     participant Fe as gui Gui (built, M3.8),<br/>tui Terminal (M7.1)
 
-    Note over User,Fe: The settings are built (M3.4, M4.7), read-only,<br/>and the TUI is planned (M7.1). Built: core's Args<br/>(M0.2), and the loop and Gui::open of 8.2 (M3.8).
-    User->>Cli: cargo cb, or cargobay
+    Note over User,Fe: The settings are built (M3.4, M4.7, M4.3), read-only,<br/>and the TUI is planned (M7.1). Built: core's Args<br/>(M0.2), and the loop and Gui::open of 8.2 (M3.8).
+    User->>Cli: cargo cb, or cargobay [FOLDER]
     Cli->>Cli: Args::from_env,<br/>core cli (built)
-    Cli->>Cfg: settings::load()
-    Cfg->>Cfg: platform user_dirs: the<br/>config folder's settings.toml,<br/>SettingsFile::user, at most<br/>1 MiB, Settings::resolve
-    Cfg-->>Cli: [ui] side_panel and<br/>bottom_panel, and [keymap],<br/>a bad value its default,<br/>with a warning in the log
+    Cli->>Cfg: settings::user_file()
+    Cfg->>Cfg: platform user_dirs: the<br/>config folder's settings.toml,<br/>SettingsFile::user, at most 1 MiB
+    Cli->>Cfg: settings::resolve(the user's<br/>file, no folder's yet)
+    Cfg->>Cfg: Settings::resolve over<br/>the schema's defaults
+    Cfg-->>Cli: [ui] side_panel and<br/>bottom_panel, [editor] soft_wrap<br/>and tab_size (M4.3), and [keymap],<br/>a bad value its default,<br/>with a warning in the log
     alt --tui, or no display
         Cli->>Fe: open a tui Terminal (M7.1),<br/>first frame within 150 ms
     else the GUI, by default
@@ -683,7 +692,8 @@ sequenceDiagram
 ### 8.2 Opening the window and building the backdrop (M3.8)
 
 Read from the code: `crates/app/src/main.rs` and `cargobay-gui`'s
-`frontend.rs` (ADR-0059). The backdrop is built off the main thread, at
+`frontend.rs` (ADR-0059), and the workers and `App` of M4.3 (ADR-0082).
+The backdrop is built off the main thread, at
 most two builds at once; until the one of the window's size arrives the
 base is the flat `bg`, and the first present waits for it, at most 250 ms
 after the window opened.
@@ -699,7 +709,7 @@ sequenceDiagram
     participant Draw as gfx and font
 
     User->>Main: cargo cb -- --print-startup-time
-    Main->>Main: Instant::now, then<br/>Args::from_env, the flag,<br/>finish: any other<br/>argument exits 2
+    Main->>Main: Instant::now, then<br/>Args::from_env, the flag and<br/>at most one FOLDER (M4.3):<br/>any other argument exits 2
     Main->>Gui: Gui::open(WindowConfig::default())
     Gui->>Plat: Window::open: Cargobay,<br/>1280 x 800 logical px
     Plat->>Disp: one Display over unix/:N,<br/>XCreateWindow, mapped
@@ -708,7 +718,8 @@ sequenceDiagram
     Gui->>Build: a build for the window's<br/>size and scale, on a<br/>thread of its own
     Build->>Draw: Backdrop::new,<br/>ensure(size, scale,<br/>jabbott_dev style)
     Gui-->>Main: the Gui, the window<br/>opened at t0
-    Main->>Main: first_frame::tree(): the<br/>seven lines, a ui Tree
+    Main->>Gui: set_icon for each View (M3.4),<br/>then waker() for the workers (M4.3)
+    Main->>Main: Workers::start: 1 to 4 threads;<br/>App::new: the Workbench in a ui<br/>Tree, with the settings; open_folder<br/>queues a job, if FOLDER is named (M4.3)
     Note over Build,Draw: 100 to 250 ms a build in a release build<br/>on the reference machine (ADR-0045)
     Draw-->>Build: the Backdrop
     Build-->>Gui: size, scale and Backdrop<br/>over a channel
@@ -716,41 +727,57 @@ sequenceDiagram
     Note over Main,Draw: A resize asks for another build at once, as COSMIC's 1 ms<br/>after the first expose does: both run at once, and the<br/>stale one's result is dropped when it lands.
 ```
 
-### 8.3 The main loop (M3.8)
+### 8.3 The main loop (M3.8, M4.3)
 
-Read from the code: `crates/app/src/main.rs`, `cargobay-gui`'s
-`frontend.rs` (ADR-0012, ADR-0059) and `cargobay-editor`'s `shell.rs`
-(ADR-0060). There is no worker of the app's yet, and no theme file is read
-from disk: the theme is compiled into `ui`. Before the loop, `main` reads
-the settings (8.1), opens the window (8.2), registers the activity bar's
-six icons with `Gui::set_icon` and builds the shell in a tree with
-`Shell::new`. It turns the loop until the window is asked to close.
+Read from the code: `crates/app/src/main.rs` and `app.rs`,
+`cargobay-gui`'s `frontend.rs` (ADR-0012, ADR-0059), and
+`cargobay-editor`'s `workbench.rs` and `shell.rs` (ADR-0060, ADR-0082).
+No theme file is read from disk: the theme is compiled into `ui`. Before
+the loop, `main` reads the settings (8.1), opens the window, starts the
+workers and builds the workbench in a tree with `App::new` (8.2). `App`
+holds the tree, the workbench, the buffers, the folder's trust and the
+settings, and never blocks: it queues what needs the file system as jobs
+for the workers, and what needs the window, the clipboard, as window
+requests. The loop turns until closing is done: after a close request,
+and the close question if a buffer has changes, the session's save and
+any file saves have finished, or 2 s have passed (`SHUTDOWN_WAIT`); a
+save that writes in place, which is not atomic, is waited for however
+long it takes (ADR-0083).
 
 ```mermaid
 sequenceDiagram
     actor User
     participant Main as cargobay main
-    participant Shell as editor Shell
+    participant App as app App: the<br/>Workbench, Buffers,<br/>trust, settings
     participant Tree as ui Tree
     participant Gui as gui Gui
     participant Draw as gui Painter,<br/>gfx and font
     participant Plat as platform window<br/>and events
     participant Disp as X server,<br/>through XWayland
+    participant Wk as app Workers: two<br/>channels, 1 to 4 threads
 
-    loop until the window is asked to close
+    loop until closing is done
         Main->>Gui: next_deadline(): t0 + 250 ms<br/>until the first present or<br/>the backdrop, then None
-        Main->>Shell: next_deadline(): a<br/>tooltip's, if one is due
-        Main->>Gui: wait_events(the earlier, events)
+        Main->>App: next_deadline(): the workbench's,<br/>a tooltip's or a dialog's delay;<br/>while closing, the wait's end
+        Main->>Gui: wait_events(the earlier, events),<br/>or no wait if results were left
         Gui->>Plat: wait_events: poll on the<br/>X connection and the<br/>Waker's self-pipe
-        Plat-->>Gui: input, exposes, a resize,<br/>a close request, a wake,<br/>or the deadline
+        Plat-->>Gui: input, exposes, a resize,<br/>a close request, a paste,<br/>a wake, or the deadline
         Gui->>Gui: keeps the exposes, and for<br/>a resize asks for a backdrop<br/>and goes back to the flat bg,<br/>then takes finished builds,<br/>dropping stale ones
         Gui-->>Main: every event
-        Main->>Shell: handle(tree, input, now),<br/>for each input event, in order
-        Shell->>Tree: handle(input), then the actions:<br/>a view, a tab, the palette's<br/>query or command, then a key<br/>to the keymap engine (M4.6)<br/>if none handled or blocked it
+        Main->>App: handle(event, now, Gui::metrics()),<br/>for each event, in order;<br/>none once closing started
+        App->>Tree: Workbench::handle: the input to<br/>the tree first, then its actions,<br/>then a key to the keymap engine<br/>(M4.6) if none handled or blocked it
         opt a close request, or the Close Window command
-            Main-->>User: exit status 0, the<br/>events after it unanswered
+            App->>App: the close question first if a<br/>buffer is modified; then closing<br/>starts, the session's save queued
         end
-        Main->>Shell: update(tree, now): follows<br/>tooltip_target, fires the<br/>tooltip's timer
+        Main->>Wk: try_recv, at most 64<br/>results a turn
+        Wk-->>Main: a Done each, from<br/>the result channel
+        Main->>App: finish(done, now): each result,<br/>its stale ones dropped
+        Main-)Wk: send each job App queued,<br/>on the job channel
+        Main->>Gui: set_selection or request_selection<br/>of CLIPBOARD, for each window<br/>request App queued
+        opt closing started, no save writes in place, and its saves are done or 2 s have passed
+            Main-->>User: exit status 0
+        end
+        Main->>App: update(now): the tooltip's<br/>timer, the dialogs' delay
         Main->>Gui: render(tree)
         opt nothing presented yet, no backdrop, and before t0 + 250 ms
             Gui-->>Main: false: nothing presented
@@ -766,36 +793,110 @@ sequenceDiagram
             Plat->>Disp: XPutImage of each rect
         end
         Gui-->>Main: whether it presented
-        Main->>Shell: update(tree, now) again, as the<br/>layout may move a node under<br/>the pointer: render again if it<br/>opened or closed a tooltip
+        Main->>App: update(now) again, as the<br/>layout may move a node under<br/>the pointer: render again if it<br/>opened or closed a tooltip
         opt the first present, with --print-startup-time
             Main-->>User: first frame: 131.5 ms, on stdout
         end
     end
-    Note over Main,Disp: Idle, wait_events sleeps in poll with no deadline, the tree<br/>gives no frame, and the process uses no CPU.
+    Note over Main,Wk: Idle, wait_events sleeps in poll with no deadline, the tree<br/>gives no frame, and the process uses no CPU.
 ```
 
-## 9. A keystroke to pixels, on the main thread (planned)
+- The loop takes the workers' results after the turn's input, so typing
+  never waits behind them, and at most 64 a turn
+  (`MAX_RESULTS_PER_TURN`), so a burst of them does not hold up a frame;
+  while more are left, the next turn does not wait.
+- `App::handle` gives a paste of the clipboard to the editor that asked
+  for it (`Workbench::paste`): the window reports it as `Event::Pasted`
+  on a later wait (ADR-0042).
+
+### 8.4 The workers, and opening a folder (M4.3)
+
+Read from the code: `crates/app/src/workers.rs`, `jobs.rs` and `app.rs`
+(ADR-0082, ADR-0078). What touches the file system is a `Job`, which
+`App` queues and the loop sends to the workers: one fewer than the
+processors, from 1 to 4 plain `std` threads, sharing one job channel.
+Each worker runs its job, sends a `Done` back on the result channel, and
+calls the window's `Waker`, which ends `wait_events` with `Event::Woken`.
+Both channels are unbounded, so the main thread never waits to send;
+each job comes from something the user did. The threads are not joined.
+Opening the folder that `cargobay FOLDER` names is one job, drawn here;
+the others are a file's load and save, a folder's read for the explorer,
+trusting the folder, and saving its session.
+
+```mermaid
+sequenceDiagram
+    participant Main as cargobay main
+    participant App as app App
+    participant WB as editor Workbench
+    participant Wk as a worker thread
+    participant WS as workspace folder,<br/>trust, session, settings
+    participant Plat as platform Waker
+
+    Main->>App: open_folder(FOLDER)
+    App->>App: queue Job::OpenFolder: the path,<br/>the user data folder, and the<br/>home folder if it is absolute
+    Main-)Wk: the job, on the job channel
+    Wk->>WS: Folder::open(path):<br/>its canonical path
+    Wk->>WS: TrustStore::load(data, home),<br/>then trust::check(folder, home)
+    Wk->>WS: Session::load(data, folder)
+    Wk->>WS: SettingsFile::workspace(folder,<br/>store): read only if a grant<br/>covers the folder and the<br/>check found nothing (ADR-0083)
+    Wk-)Main: Done::Folder, on the result channel
+    Wk->>Plat: wake(): wait_events<br/>returns Event::Woken
+    Main->>App: finish(done, now), on the next turn
+    alt the folder did not open
+        App->>WB: notify: an error toast; the<br/>title strip stays NO FOLDER
+    else it opened, untrusted until trusted below
+        App->>WB: open_folder(tree, folder): the<br/>explorer, and the folder's name<br/>in the title strip
+        WB-->>App: the top folder's ReadDirJob,<br/>queued as a job
+        opt the folder has a session
+            App->>App: a Job::Load for each of its files<br/>inside the folder; restore once<br/>every one has come back
+        end
+        alt no user data folder, so no store
+            App->>WB: notify: a warning toast;<br/>untrusted, with no prompt
+        else a grant covers it, and check found nothing
+            App->>WB: trusted: set_editor_settings and<br/>a keymap with the folder's layer,<br/>its settings over the user's
+        else no grant, refused, or a grant but check warns
+            App->>WB: ask_trust(tree, root, verdict, now)
+            WB-->>App: later, in a Reply,<br/>Request::Trust
+            opt TrustAnswer::Trust
+                App-)Wk: Job::Trust, through the loop:<br/>TrustStore::trust saves the grant<br/>in trust.toml, then the folder's<br/>settings are read
+                Wk-)App: Done::Trusted, through the loop;<br/>its settings used as above
+            end
+        end
+    end
+    Note over Main,Plat: A job that panics sends Done::Panicked with its kind, shown<br/>as an error toast, and its worker goes on.
+```
+
+- **Don't trust** writes nothing: a grant that covers the folder, which
+  may be a folder above it, stays in `trust.toml` (ADR-0082). The check
+  runs each time a folder opens, since it looks only when it runs
+  (ADR-0078).
+- A session restores only its files inside the folder, by absolute paths
+  with no `..`; a file that does not load is left out, with a warning in
+  the log. The files the user opens meanwhile show after the restore.
+
+## 9. A keystroke to pixels, on the main thread (built, and planned where an edit's work is sent off)
 
 One key press, from the X server to the pixels on screen, all on the main
 thread, which never waits on I/O, a child, a server or an agent
 (`AGENTS.md` rule 6, `docs/01-architecture.md` → "Data flow"). Work that
 could wait goes to other threads with a rope snapshot and the buffer's
 version, and comes back as a message the loop reads on a later turn. The
-flow is planned in M4.3, which shows `editor`'s workbench in the window
-and gives it the window's input. The workbench, which routes keys to its
-editors and has the other editors of a buffer follow each edit, is built
-(M4.13, ADR-0077); `Transaction` and `History`
-are built (M1.2), and so are the keymap engine, which resolves a key in
-its mode to a named command (M4.6, ADR-0064), the editing commands, which
-run on every cursor and commit through the history (M4.2, ADR-0065), the
-buffers, whose `Buffer::edit` raises a buffer's version before an edit
-(M4.11), the
-editor view, which the binary shows from M4.3 (M4.1, ADR-0063), core's `InputEvent` (M0.2), `platform`'s
-events (M2.2), `ui`'s routing of an event and its frames with their damage
-(M3.1, ADR-0046), `gui`'s painter of those frames (M3.5, ADR-0048), and
-the main loop that waits on the window, hands the tree its input and
-renders (M3.8, ADR-0059, 8.3), whose first frame has nothing that takes
-input yet.
+binary shows `editor`'s workbench in the window and gives it the
+window's input (M4.3, ADR-0082), so the flow is built, but for the work
+an edit is to send to the syntax worker, a language server and an agent
+(M6.2, M6.7, M9.4). Built are the main loop that waits on the window,
+hands the workbench its input and renders (M3.8, ADR-0059, 8.3), and its
+workers, whose results come back on a channel (M4.3, 8.4); the
+workbench, which routes keys to its editors and has the other editors of
+a buffer follow each edit (M4.13, ADR-0077); `Transaction` and `History`
+(M1.2); the keymap engine, which resolves a key in its mode to a named
+command (M4.6, ADR-0064); the editing commands, which run on every
+cursor and commit through the history (M4.2, ADR-0065); the buffers,
+whose `Buffer::edit` raises a buffer's version before an edit (M4.11);
+the editor view (M4.1, ADR-0063); core's `InputEvent` (M0.2);
+`platform`'s events (M2.2); `ui`'s routing of an event and its frames
+with their damage (M3.1, ADR-0046); and `gui`'s painter of those frames
+(M3.5, ADR-0048).
 
 ### 9.1 The key, to the focused editor
 
@@ -805,18 +906,19 @@ sequenceDiagram
     participant Disp as X server
     participant Plat as platform events<br/>(built)
     participant Fe as gui Gui<br/>(built, M3.8)
-    participant ML as app main loop<br/>(built, M3.8)
+    participant ML as app main loop and<br/>App (built, M3.8, M4.3)
     participant WB as editor workbench<br/>(built, M4.13)
     participant Ui as ui Tree: input<br/>and focus (built)
 
-    Note over User,Ui: planned M4.3: the binary shows the workbench<br/>and gives it the window's input. core's InputEvent (M0.2),<br/>platform's events (M2.2), ui's routing (M3.1), the loop<br/>(M3.8), the view (M4.1), editing (M4.2) and the<br/>workbench (M4.13) are built.
+    Note over User,Ui: Built: the binary shows the workbench and gives it<br/>the window's input (M4.3), with core's InputEvent (M0.2),<br/>platform's events (M2.2), ui's routing (M3.1), the loop<br/>(M3.8), the view (M4.1), editing (M4.2) and the<br/>workbench (M4.13).
     ML->>Fe: wait_events(deadline,<br/>events)
     Fe->>Plat: wait_events: poll on<br/>the X connection<br/>and the self-pipe
     User->>Disp: presses a key
     Disp->>Plat: a key event on<br/>the X connection
     Plat-->>Fe: Event::Input: the Key from<br/>the key code, then the text<br/>from Xutf8LookupString
     Fe-->>ML: Event::Input with an<br/>InputEvent, core input (built)
-    ML->>WB: Workbench::handle(tree, buffers,<br/>event, now, metrics)
+    ML->>Fe: metrics(): the painter's<br/>FontMetrics at the window's<br/>scale (M4.3)
+    ML->>WB: App::handle, then Workbench::handle(tree,<br/>buffers, event, now, metrics) (M4.3)
     WB->>Ui: Tree::handle(event)
     Ui->>Ui: to the focused node's Widget::event,<br/>the editor view's (M4.1), which leaves keys<br/>to the keymap (M4.2), then up through<br/>its ancestors until one handles it
     Ui-->>WB: a Response: the actions widgets<br/>emitted, and whether it was handled
@@ -827,14 +929,14 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant ML as app main loop<br/>(built, M3.8)
+    participant ML as app main loop and<br/>App (built, M3.8, M4.3)
     participant WB as editor workbench<br/>(built, M4.13)
     participant Keys as editor keymap<br/>engine (built, M4.6)
     participant Cmd as editor Editor (built, M4.2)<br/>and its Buffer (built, M4.11)
     participant Txt as text Transaction<br/>and History (built)
     participant Bg as syntax worker, lang,<br/>agent (M6.2, M6.7, M9.4)
 
-    Note over ML,Bg: planned M4.3. Transaction and History (M1.2),<br/>the loop (M3.8), the keymap engine (M4.6),<br/>the editing commands (M4.2), the buffers<br/>(M4.11) and the workbench (M4.13) are built.
+    Note over ML,Bg: Built but the last send: Transaction and History (M1.2),<br/>the loop (M3.8), the keymap engine (M4.6), the editing<br/>commands (M4.2), the buffers (M4.11) and the workbench<br/>(M4.13), in the window (M4.3). Planned: M6.2, M6.7, M9.4.
     WB->>Keys: through the shell, a key no<br/>widget handled, in the current<br/>mode: the default keymap<br/>has one, vim mode adds<br/>the rest (M7.2)
     Keys-->>WB: a command id the shell<br/>does not run, such as<br/>editor.deleteLeft
     WB->>Cmd: Editor::run(tree, buffer, command,<br/>now, metrics), on the editor<br/>whose text has focus
@@ -845,7 +947,7 @@ sequenceDiagram
     Txt-->>Cmd: a Step: the change<br/>sets and the selection
     Cmd-->>WB: an Outcome with<br/>the change sets
     WB->>Cmd: follow(tree, buffer, changes) on<br/>each other editor of the buffer<br/>(M4.13, ADR-0077)
-    WB-->>ML: a Reply: the Flow, and the<br/>requests for the owner
+    WB-->>ML: a Reply: the Flow, and the requests<br/>App carries out: a job for the<br/>workers, or the window's clipboard (M4.3)
     Cmd-)Bg: a rope snapshot, a cheap clone,<br/>with the version: highlight,<br/>didChange, agent request
     Note over ML,Bg: The main thread sends, and never waits.<br/>A slow LSP server or agent adds 0 ms.
 ```
@@ -854,14 +956,15 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant ML as app main loop<br/>(built, M3.8)
+    participant ML as app main loop and<br/>App (built, M3.8, M4.3)
     participant View as editor view (built, M4.1)<br/>and ui Tree::frame (built)
     participant Fe as gui Gui: render<br/>(built, M3.8)
     participant Plat as platform events<br/>(built)
     participant Disp as X server
+    participant Wk as app workers<br/>(built, M4.3)
     participant Bg as syntax worker, lang,<br/>agent (M6.2, M6.7, M9.4)
 
-    Note over ML,Bg: planned M4.3: the binary shows the view.<br/>The view (M4.1), ui's Tree::frame (M3.1), platform's present<br/>and Waker (M2.2), gfx (M2.3), font (M2.5),<br/>gui's painter (M3.5) and render (M3.8) are built.
+    Note over ML,Bg: Built but Bg: the binary shows the view (M4.3).<br/>The view (M4.1), ui's Tree::frame (M3.1), platform's present<br/>and Waker (M2.2), gfx (M2.3), font (M2.5), gui's painter<br/>(M3.5) and render (M3.8), and the workers (M4.3).
     ML->>Fe: render(tree)
     Fe->>View: Tree::frame(logical size,<br/>FontMetrics at the scale)
     View-->>Fe: a Frame: the draw<br/>list in logical units,<br/>and its damage, or None<br/>when nothing is damaged
@@ -869,8 +972,10 @@ sequenceDiagram
     Fe->>Plat: present(the framebuffer's<br/>Pixels view, damage rects)
     Plat->>Disp: XPutImage
     Note over ML,Disp: Keystroke to pixels: p99 within 16 ms<br/>at 1920x1080 on the reference machine
-    Bg-)ML: a Msg with the version it was made for, through mpsc (M4.3),<br/>and the Waker ends wait_events
-    ML->>ML: handle_message on a<br/>later turn (M4.3): a result<br/>for an older version is dropped,<br/>as Buffers::is_current tells (M4.11)
+    Wk-)ML: a Done, such as a save's with the version<br/>it was made for, on an mpsc channel, and<br/>the window's Waker, from Gui::waker,<br/>ends wait_events (M4.3)
+    ML->>ML: App::finish on a later turn, after the<br/>input, at most 64 a turn (M4.3): a stale<br/>one is dropped, such as a save of a closed<br/>buffer, SaveReport::Stale (M4.11)
+    Bg-)ML: a Msg with the version it was made<br/>for, and the Waker ends wait_events<br/>(M6.2, M6.7, M9.4)
+    ML->>ML: handle_message on a later turn<br/>(M6.2, M6.7, M9.4): a result for an<br/>older version is dropped, as<br/>Buffers::is_current tells (M4.11)
 ```
 
 ## 10. An LSP request and a stale result (planned)
@@ -878,8 +983,10 @@ sequenceDiagram
 A completion request to rust-analyzer while the user goes on typing. Every
 request carries the buffer version it was made for, and the loop drops a
 result for an older version (`docs/01-architecture.md` → "The main loop",
-`docs/subsystems/languages.md`). The flow is planned in M4.3, M5.2, M6.1,
-M6.3 and M6.7, on the loop of M3.8. Earlier, the session started rust-analyzer as a child of
+`docs/subsystems/languages.md`). The flow is planned in M5.2, M6.1, M6.3
+and M6.7, on the loop of M3.8, which since M4.3 takes the results its
+workers send on a channel, woken by the window's `Waker`, after the
+turn's input (8.3, 8.4). Earlier, the session started rust-analyzer as a child of
 `toolchain`'s sessions (M5.2) and sent `initialize` with
 `positionEncoding`, `utf-8` preferred and `utf-16` by default.
 
@@ -917,11 +1024,11 @@ sequenceDiagram
 sequenceDiagram
     actor User
     participant Ed as editor and completion<br/>popup (M6.3)
-    participant ML as app main loop<br/>(built, M3.8), its<br/>messages (M4.3)
+    participant ML as app main loop<br/>(built, M3.8, M4.3)
     participant Rd as reader of the server's<br/>stdout (M6.1)
     participant Ra as rust-analyzer, a child of<br/>toolchain sessions (M5.2)
 
-    Note over User,Ra: planned M4.3, M5.2, M6.1, M6.3.<br/>codec json (M1.4) and the loop (M3.8) are built.
+    Note over User,Ra: planned M5.2, M6.1, M6.3. codec json (M1.4),<br/>the loop (M3.8), and its workers' channel of<br/>results and the Waker (M4.3) are built.
     Ra-->>Rd: the answer to A, or<br/>its cancellation error
     Rd->>Rd: framing, and parsing<br/>with codec json and<br/>its limits (built)
     Rd-)ML: a Msg: the result<br/>of A, for version 8
@@ -1209,11 +1316,16 @@ sequenceDiagram
     end
 ```
 
-- A toast's timeout is to run the same way, once the shell shows toasts,
-  which no task names yet: its owner asks `Toast::held` after each turn,
-  holds off its timer while that is true, and closes the toast with
-  `Toast::close` when the timer fires
-  ([`data-flow-and-state.md`](data-flow-and-state.md), section 14).
+- The workbench shows toasts since M4.3 (`Workbench::notify`,
+  ADR-0082), but gives them no timeout, which no task names yet: each
+  stays until the user closes it, or a newer one closes it when four
+  show. A timeout would run the same way: its
+  owner asks `Toast::held` after each turn, holds off its timer while
+  that is true, and closes the toast with `Toast::close` when the timer
+  fires ([`data-flow-and-state.md`](data-flow-and-state.md), section 14).
+- The shell inside the workbench keeps this timer: `Workbench::update`
+  and `Workbench::next_deadline` call the shell's, which the main loop
+  reaches through `App` since M4.3.
 
 ## Sources
 
@@ -1231,7 +1343,8 @@ sequenceDiagram
   `crates/platform/src/file.rs`
 - `crates/editor/src/edit.rs`, `workbench.rs`, `workbench/dialogs.rs`
 - `crates/core/src/cli.rs`, `input.rs`, `hash.rs`
-- `crates/app/src/main.rs`, `crates/app/README.md`
+- `crates/app/src/main.rs`, `app.rs`, `jobs.rs`, `workers.rs`,
+  `settings.rs`, `crates/app/README.md`
 - `crates/gui/src/frontend.rs`, `first_frame.rs`, `paint.rs`
 - `crates/ui/src/input.rs`, `draw.rs`, `tree.rs`, `theme.rs`,
   `overlay.rs`, `widgets/tooltip.rs`, `widgets/toast.rs`;
@@ -1248,5 +1361,5 @@ sequenceDiagram
 - `docs/decisions.md`: ADR-0002, ADR-0007, ADR-0009, ADR-0012, ADR-0014,
   ADR-0016, ADR-0017, ADR-0020, ADR-0025, ADR-0027, ADR-0029, ADR-0044,
   ADR-0045, ADR-0046, ADR-0047, ADR-0048, ADR-0052, ADR-0068, ADR-0069,
-  ADR-0070, ADR-0077
+  ADR-0070, ADR-0077, ADR-0078, ADR-0082
 - `docs/roadmap.md`: the tasks named in each section

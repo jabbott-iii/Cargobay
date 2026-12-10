@@ -28,6 +28,9 @@ f1 = "palette.open"
 "ctrl+3" = "view.focusGroup3"
 "ctrl+4" = "view.focusGroup4"
 
+# Files (M4.3, ADR-0082): save the file of the editor with focus.
+"ctrl+s" = "file.save"
+
 # Motions; with Shift, each selects as it moves.
 left = "editor.cursorLeft"
 "shift+left" = "editor.cursorLeftSelect"
