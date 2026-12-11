@@ -304,7 +304,7 @@ mod tests {
     use cargobay_workspace::trust::{FILE_NAME, Refusal};
 
     use super::*;
-    use crate::testing::Scratch;
+    use crate::testing::{Scratch, absolute_path};
 
     #[test]
     fn opening_a_folder_reads_its_store_check_and_session_but_not_its_untrusted_settings() {
@@ -327,7 +327,7 @@ mod tests {
         };
         assert_eq!(done.path, project);
         let opened = done.result.expect("the folder opens");
-        assert_eq!(opened.folder.root(), fs::canonicalize(&project).unwrap());
+        assert_eq!(opened.folder.root(), path::canonicalize(&project).unwrap());
         let store = opened.store.expect("the data folder is known");
         assert!(store.grants().is_empty());
         assert_eq!(store.file(), scratch.data().join(FILE_NAME));
@@ -543,7 +543,7 @@ mod tests {
         };
         assert_eq!(opening, Opening::User);
         assert_eq!(done.requested(), file);
-        let root = fs::canonicalize(scratch.project()).unwrap();
+        let root = path::canonicalize(scratch.project()).unwrap();
         let Done::Load(done, opening) = Job::Restore(buffers.open(&file), root).run() else {
             panic!("not a load")
         };
@@ -551,7 +551,7 @@ mod tests {
         assert_eq!(done.requested(), file);
         assert_eq!(
             done.canonical(),
-            Some(fs::canonicalize(&file).unwrap().as_path())
+            Some(path::canonicalize(&file).unwrap().as_path())
         );
     }
 
@@ -560,7 +560,7 @@ mod tests {
         let scratch = Scratch::new("jobs-restore");
         let file = scratch.project().join("notes.md");
         fs::write(&file, "x").unwrap();
-        let root = fs::canonicalize(scratch.project()).unwrap();
+        let root = path::canonicalize(scratch.project()).unwrap();
         let buffers = Buffers::new();
         let inside = Job::Restore(buffers.open(root.join("notes.md")), root.clone()).run();
         assert!(
@@ -618,8 +618,8 @@ mod tests {
     #[test]
     fn only_an_absolute_home_folder_is_kept() {
         assert_eq!(
-            absolute(Some(PathBuf::from("/home/me"))),
-            Some(PathBuf::from("/home/me"))
+            absolute(Some(absolute_path("/home/me"))),
+            Some(absolute_path("/home/me"))
         );
         assert_eq!(absolute(Some(PathBuf::from("me"))), None);
         assert_eq!(absolute(None), None);

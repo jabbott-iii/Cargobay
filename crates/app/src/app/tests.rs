@@ -32,7 +32,7 @@ use cargobay_workspace::settings::{self as layered, Scope};
 use cargobay_workspace::trust::{self as trust_mod, Concern, Warning};
 
 use super::*;
-use crate::testing::Scratch;
+use crate::testing::{Scratch, absolute_path};
 
 const METRICS: FixedMetrics = FixedMetrics::DEFAULT;
 const SIZE: Size = Size::new(1280.0, 800.0);
@@ -177,7 +177,7 @@ impl Bench {
 
     /// The path of `name` in the project.
     fn file(&self, name: &str) -> PathBuf {
-        fs::canonicalize(self.scratch.project())
+        path::canonicalize(self.scratch.project())
             .expect("the project")
             .join(name)
     }
@@ -939,10 +939,10 @@ fn read_only_reasons_read_as_sentences() {
 
 #[test]
 fn only_absolute_paths_with_no_parent_steps_are_restored() {
-    assert!(is_plain(Path::new("/p/a.md")));
+    assert!(is_plain(&absolute_path("/p/a.md")));
     assert!(!is_plain(Path::new("p/a.md")));
     assert!(!is_plain(Path::new("./a.md")));
-    assert!(!is_plain(Path::new("/p/../a.md")));
+    assert!(!is_plain(&absolute_path("/p/../a.md")));
     // `Path::components` drops a `.` past the start: the same file.
-    assert!(is_plain(Path::new("/p/./a.md")));
+    assert!(is_plain(&absolute_path("/p/./a.md")));
 }
