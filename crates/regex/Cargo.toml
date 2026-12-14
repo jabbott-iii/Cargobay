@@ -2,13 +2,21 @@
 name = "cargobay-regex"
 edition.workspace = true
 version.workspace = true
-license.workspace = true
+# It compiles in tables generated from Unicode data, and its package holds
+# that data, under the Unicode License v3 (ADR-0084).
+license = "Apache-2.0 AND Unicode-3.0"
 description = "Linear-time regular expressions for the Cargobay IDE."
 readme = "README.md"
 repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+
+# The library has no dependencies. Its tests use `cargobay-core`'s property
+# harness, cost check and fuzz harness; the dependency matrix allows
+# `regex` → `core`.
+[dev-dependencies]
+cargobay-core.workspace = true
 
 [lints]
 workspace = true

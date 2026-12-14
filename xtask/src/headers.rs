@@ -72,10 +72,16 @@ const HEADER: [&str; 13] = [
 /// The source files the check skips, each with the reason, relative to the
 /// root with `/` between components (ADR-0021): the generated tables keep
 /// the Unicode data's notice instead.
-const EXEMPT: [(&str, &str); 1] = [(
-    ucd::OUTPUT,
-    "generated from the Unicode data, and keeps its notice (ADR-0018)",
-)];
+const EXEMPT: [(&str, &str); 2] = [
+    (
+        ucd::OUTPUT,
+        "generated from the Unicode data, and keeps its notice (ADR-0018)",
+    ),
+    (
+        ucd::REGEX_OUTPUT,
+        "generated from the Unicode data, and keeps its notice (ADR-0084)",
+    ),
+];
 
 /// The largest file read, in bytes, as for `unsafe-audit`.
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -619,6 +625,7 @@ mod tests {
         tree.write("target/debug/build/out.rs", "fn f() {}\n");
         // Exempt by path: it keeps its own notice.
         tree.write(ucd::OUTPUT, "// Generated from the Unicode data.\n");
+        tree.write(ucd::REGEX_OUTPUT, "// Generated from the Unicode data.\n");
         // No longer exempt: roadmap M0.8 rewrote GitHub's CodeQL template.
         tree.write(".github/workflows/codeql.yml", "name: CodeQL\n");
 
@@ -651,7 +658,9 @@ mod tests {
                 "source files checked: 14".to_string(),
                 format!(
                     "exempt by path: {}, generated from the Unicode data, and keeps its notice \
+                     (ADR-0084); {}, generated from the Unicode data, and keeps its notice \
                      (ADR-0018)",
+                    ucd::REGEX_OUTPUT,
                     ucd::OUTPUT
                 ),
             ]

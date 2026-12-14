@@ -162,7 +162,7 @@ Windows, and the same commands CI runs:
 | `cargo xtask workflows` | Fails if a CI workflow uses an action its row does not allow, pins one by anything but its commit SHA, grants a `write` its row does not allow or default permissions beyond `contents: read`, or is written in a form the check cannot read (`docs/04-quality.md` → "`workflows`") |
 | `cargo xtask theme` | Prints each theme's contrast table, and fails if a pair of colors that `themes/*.toml` uses for text falls below WCAG AA: 4.5:1, or 3:1 for large text (ADR-0047) |
 | `cargo xtask golden [--bless <scene>...]` | Draws the golden scenes and compares each with its reference in `tests/golden/`, pixel for pixel, within its crate's tolerance; a failing scene gets `actual` and `diff` images in `target/golden/`. `--bless` writes the references of the scenes named. A step of `ci`, without `--bless` (ADR-0044) |
-| `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the Unicode data, or checks them |
+| `cargo xtask ucd [--check]` | Regenerates the grapheme tables and the regex engine's Unicode tables from the Unicode data, or checks them |
 | `cargo xtask fuzz-smoke [--secs N] [--target T]` | Fuzzes each parser's target (or `T`) for `N` seconds, 60 by default, and fails on a panic, a hang, over-allocation or a process that died. Not part of `ci`; CI runs it on Linux for 30 s per target |
 | `cargo xtask bench [FILTER] [--save --machine NAME]` | Runs the benchmark suites whose names contain `FILTER` in a release build, and reports each median and p95 against `bench/baseline.json` when that was recorded on a machine like yours. Not part of `ci`; only `--save` writes the baseline (ADR-0035) |
 | `cargo xtask site [--out DIR]` | Builds the demo site into `target/site`: runs the gate and the two library examples, draws every diagram of `diagrams/`, and fills the pages in `site/`. Not part of `ci`; the Pages workflow runs it after CI passes on `main` and publishes https://jabbott.dev/Cargobay/ |
@@ -346,8 +346,8 @@ automatically, but their rules apply to everyone who writes docs here.
 - Keep a pull request to one issue or task. Split unrelated work into
   issues of its own.
 - Do not commit build output (`target/`) or generated files the docs do not
-  ask for. The grapheme tables are generated and committed on purpose
-  (`cargo xtask ucd`).
+  ask for. The Unicode tables of `cargobay-text` and `cargobay-regex` are
+  generated and committed on purpose (`cargo xtask ucd`).
 
 ## Coding agents
 

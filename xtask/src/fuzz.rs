@@ -117,6 +117,10 @@ pub(crate) const TARGETS: &[Target] = &[
         name: "session",
         package: "cargobay-workspace",
     },
+    Target {
+        name: "regex",
+        package: "cargobay-regex",
+    },
 ];
 
 /// How long each target is fuzzed when `--secs` is not given.

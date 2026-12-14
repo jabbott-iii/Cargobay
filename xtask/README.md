@@ -37,7 +37,9 @@ Built, with the roadmap task that built it:
   macro, and no `include_str` of a crate's own, with the documentation
   reader kept as a second layer (ADR-0038); and a lexer that skips a
   shebang line and reads white space and words as rustc does — M0.15.
-- `ucd [--check]`, which generates `cargobay-text`'s grapheme tables — M1.1.
+- `ucd [--check]`, which generates `cargobay-text`'s grapheme tables — M1.1;
+  and `cargobay-regex`'s property and case folding tables — M4.8
+  (ADR-0084).
 - `headers`, which checks the license header of the source files — M0.7;
   of HTML, CSS and JavaScript files too — M0.14.
 - Paths shown with their control characters escaped, and symbolic links
@@ -128,7 +130,7 @@ cargo xtask headers         # every source file starts with the license header
 cargo xtask workflows       # the CI workflows' actions, pins and token permissions
 cargo xtask theme           # each theme's contrast table, and WCAG AA for the pairs it uses for text
 cargo xtask golden [--bless <scene>...]    # draw the golden scenes and compare them with tests/golden/
-cargo xtask ucd [--check]   # write the grapheme tables, or with --check compare them
+cargo xtask ucd [--check]   # write the Unicode tables of text and regex, or with --check compare them
 cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]    # fuzz each target, 60 s by default
 cargo xtask site [--out DIR]    # build the demo page into target/site, running the gate first
 cargo xtask bench [FILTER] [--save --machine NAME]    # the benchmarks, in release (cargobay-bench)
@@ -145,7 +147,8 @@ A command exits 0 when its checks pass, 1 when one fails or cannot run, and
 
 - Design: [`docs/04-quality.md`](../docs/04-quality.md) ("`xtask` checks")
 - Decisions in [`docs/decisions.md`](../docs/decisions.md): ADR-0017 (it
-  runs `cargo` itself); ADR-0018 (the Unicode data); ADR-0021 (license
+  runs `cargo` itself); ADR-0018 (the Unicode data) and ADR-0084 (the
+  regex engine's Unicode data and license); ADR-0021 (license
   headers); ADR-0022 (the CI workflows' supply chain, and the table of
   what each workflow may use, `WORKFLOWS` in `src/workflows.rs`); ADR-0023
   (the members' manifests and READMEs, which `crates` checks) and ADR-0028

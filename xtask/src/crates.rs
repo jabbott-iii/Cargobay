@@ -227,10 +227,12 @@ const UNPUBLISHED: [&str; 3] = ["cargobay-bench", "cargobay-testkit", "xtask"];
 
 /// The members whose `license` is their own, not the workspace's, with
 /// that license (ADR-0076): `cargobay-font`'s package holds the bundled
-/// fonts, under the SIL Open Font License 1.1, and `cargobay-text` compiles
-/// in tables generated from Unicode data, under the Unicode License v3.
-const OWN_LICENSES: [(&str, &str); 2] = [
+/// fonts, under the SIL Open Font License 1.1, and `cargobay-text` and
+/// `cargobay-regex` compile in tables generated from Unicode data, under
+/// the Unicode License v3 (ADR-0084).
+const OWN_LICENSES: [(&str, &str); 3] = [
     ("cargobay-font", "Apache-2.0 AND OFL-1.1"),
+    ("cargobay-regex", "Apache-2.0 AND Unicode-3.0"),
     ("cargobay-text", "Apache-2.0 AND Unicode-3.0"),
 ];
 

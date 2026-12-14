@@ -265,7 +265,7 @@ flowchart TB
 ### 1.5 What the development tools read and write
 
 `xtask` reads the repository's files and changes only three things: the
-generated grapheme tables, the golden references of the scenes that
+generated Unicode tables of `text` and `regex`, the golden references of the scenes that
 `golden --bless` names, and, after a replay that died, the name of the
 input the replay died on. `site` also writes the demo site's pages and
 files into `target/site`, or the directory `--out` names, and `golden` what the
@@ -290,8 +290,8 @@ flowchart LR
         c_xtask["xtask"]
         c_bench["cargobay-bench"]
         s_repo[("Manifests, lockfiles,<br/>.cargo/config.toml,<br/>source, READMEs,<br/>LICENSE and NOTICE<br/>copies, docs, workflows")]
-        s_ucd[("crates/text/ucd/18.0.0<br/>the Unicode data files")]
-        s_tables[("crates/text/src/pos/<br/>grapheme/tables.rs<br/>the generated tables")]
+        s_ucd[("crates/text/ucd/18.0.0,<br/>crates/regex/ucd/18.0.0<br/>the Unicode data files")]
+        s_tables[("crates/text/src/pos/<br/>grapheme/tables.rs,<br/>crates/regex/src/<br/>unicode/tables.rs<br/>the generated tables")]
         s_fuzz[("fuzz/corpus/TARGET<br/>the seeds<br/>fuzz/crashes/TARGET<br/>the saved crashes")]
         s_site[("site/ the layout and pages,<br/>docs/features.jsonc")]
         s_out[("target/site<br/>the demo site")]
@@ -359,7 +359,8 @@ before it is trusted reads (M4.14). Those two
 allow `unsafe_code`. `gfx` has its CPU rasterizer and the backdrop (M2.3),
 and its golden scenes (M2.4). `font` has its TrueType parser and glyph
 rasterizer (M2.8), and the bundled faces, fallback, layout, the glyph
-atlas and its golden scenes (M2.5). The other two crates are empty.
+atlas and its golden scenes (M2.5). `regex` has its parser, compiler,
+Pike VM, Unicode classes and case folding (M4.8). `markdown` is empty.
 
 ```mermaid
 flowchart LR
@@ -367,7 +368,7 @@ flowchart LR
         k_platform["cargobay-platform<br/>built: the crate root, which<br/>allows unsafe_code (M0.1)<br/>window, events with the<br/>Waker, surface, on X11<br/>over a Unix socket (M2.2)<br/>clipboard, paths,<br/>dirs (M2.7)<br/>file metadata (M4.10)<br/>process owner, ACLs (M4.14)<br/>planned: watch M4.5,<br/>process M5.7, pty M5.9,<br/>terminal M7.1, macOS<br/>M11.7, M11.8, M11.1,<br/>Windows M12.1, M12.2"]
         k_codec["cargobay-codec<br/>json: JSON and JSONC,<br/>compact and pretty<br/>writers (M1.4)<br/>toml: the TOML 1.1<br/>parser with spans (M1.7)<br/>and Document, which<br/>edits it (M1.5)<br/>Limits, CodecError<br/>qoi: QOI images, decoded<br/>and encoded (M2.4)<br/>planned M10.7,<br/>M10.2, M11.3"]
         k_text["cargobay-text<br/>rope, pos with grapheme<br/>tables (M1.1)<br/>selection, transaction,<br/>history (M1.2)<br/>encoding, file with<br/>the atomic save (M1.3)<br/>the save's two steps,<br/>write_in_place (M4.11)"]
-        k_regex["cargobay-regex<br/>planned M4.8: parser,<br/>NFA, Pike VM,<br/>Unicode classes"]
+        k_regex["cargobay-regex<br/>Regex, parse, compile,<br/>vm, input over chunks,<br/>Unicode classes and<br/>case folding, Limits,<br/>RegexError (M4.8)"]
         k_gfx["cargobay-gfx<br/>framebuffer, raster,<br/>blend, clip, image,<br/>glyph, damage,<br/>backdrop (M2.3)<br/>golden scenes in<br/>tests/golden.rs (M2.4)"]
         k_font["cargobay-font<br/>ttf, outline, Limits,<br/>FontError (M2.8)<br/>bundled, fallback,<br/>layout, atlas, golden<br/>scenes (M2.5)"]
         k_markdown["cargobay-markdown<br/>planned M6.5:<br/>CommonMark and<br/>GFM parser"]
@@ -381,21 +382,22 @@ flowchart LR
     k_platform -->|"Xlib, libc, evdev"| k_sys
     k_codec -->|"dev-dependency: tests"| k_core
     k_text -->|"dev-dependency: tests"| k_core
-    k_regex -.->|"planned M4.8"| k_core
+    k_regex -->|"dev-dependency: tests"| k_core
     k_gfx -->|"geom, color;<br/>tests: testing, rng"| k_core
     k_font -->|"dev-dependency: tests"| k_core
     k_markdown -.->|"planned M6.5"| k_core
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class k_platform,k_codec,k_text,k_gfx,k_font,k_core,k_sys built
-    class k_regex,k_markdown planned
+    class k_platform,k_codec,k_text,k_regex,k_gfx,k_font,k_core,k_sys built
+    class k_markdown planned
 ```
 
-- The libraries of `codec`, `text` and `font` use nothing from `core`;
-  the tests of `codec` and `text` use `core::testing` (property tests and
-  the fuzz engine) and `core::rng`, and `font`'s use the fuzz engine and
-  `core::hash`'s FNV-1a hash.
+- The libraries of `codec`, `text`, `regex` and `font` use nothing from
+  `core`; the tests of `codec` and `text` use `core::testing` (property
+  tests and the fuzz engine) and `core::rng`, `regex`'s use property
+  tests, the cost check and the fuzz engine, and `font`'s use the fuzz
+  engine and `core::hash`'s FNV-1a hash.
 
 ### 2.2 Layer 2: services
 
@@ -435,7 +437,7 @@ flowchart LR
         k_platform["cargobay-platform"]
         k_codec["cargobay-codec"]
         k_text["cargobay-text"]
-        k_regex["cargobay-regex<br/>planned M4.8"]
+        k_regex["cargobay-regex"]
         k_core["cargobay-core"]
     end
 
@@ -461,8 +463,8 @@ flowchart LR
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class k_platform,k_codec,k_text,k_core,k_ui,k_workspace built
-    class k_rpc,k_toolchain,k_syntax,k_term,k_regex planned
+    class k_platform,k_codec,k_text,k_regex,k_core,k_ui,k_workspace built
+    class k_rpc,k_toolchain,k_syntax,k_term planned
 ```
 
 - `toolchain` first needs `platform` in M5.1, whose `detect` searches the
@@ -557,7 +559,7 @@ flowchart LR
     subgraph L01["Layers 0 and 1"]
         k_codec["cargobay-codec"]
         k_text["cargobay-text"]
-        k_regex["cargobay-regex<br/>planned M4.8"]
+        k_regex["cargobay-regex"]
         k_markdown["cargobay-markdown<br/>planned M6.5"]
         k_core["cargobay-core"]
     end
@@ -578,8 +580,8 @@ flowchart LR
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class k_editor,k_codec,k_text,k_core,k_ui,k_workspace built
-    class k_lang,k_vcs,k_agent,k_mobile,k_syntax,k_term,k_regex,k_markdown planned
+    class k_editor,k_codec,k_text,k_regex,k_core,k_ui,k_workspace built
+    class k_lang,k_vcs,k_agent,k_mobile,k_syntax,k_term,k_markdown planned
 ```
 
 ### 2.5 Layers 4 and 5: the frontends and the binary
@@ -685,7 +687,7 @@ flowchart LR
         m_unsafe["unsafe_audit<br/>unsafe only in sys and<br/>platform, documented"]
         m_headers["headers<br/>the Apache-2.0 header<br/>on every source file"]
         m_workflows["workflows<br/>allowed actions, SHA pins,<br/>token permissions"]
-        m_ucd["ucd<br/>the grapheme tables<br/>from the Unicode data"]
+        m_ucd["ucd<br/>the grapheme and regex<br/>tables from the<br/>Unicode data"]
         m_golden["golden<br/>the golden scenes against<br/>tests/golden/*.qoi;<br/>--bless writes references"]
         m_theme["theme<br/>each themes/*.toml meets<br/>WCAG AA for the pairs<br/>it uses for text"]
     end
@@ -860,8 +862,8 @@ flowchart LR
     s_git[(".git: HEAD, its loose ref<br/>or packed-refs")]
     s_out[("target/site, or --out DIR,<br/>marked .cargobay-site")]
     s_wf[(".github/workflows YAML files")]
-    s_ucd[("crates/text/ucd/18.0.0")]
-    s_tables[("crates/text/src/pos/grapheme/tables.rs")]
+    s_ucd[("crates/text/ucd/18.0.0, crates/regex/ucd/18.0.0")]
+    s_tables[("crates/text/src/pos/grapheme/tables.rs, crates/regex/src/unicode/tables.rs")]
     s_fuzz[("fuzz/, fuzz/corpus/, fuzz/crashes/")]
     s_golden[("tests/golden/SCENE.qoi<br/>the references")]
     s_goldout[("target/golden: rendered/PACKAGE/SCENE.pam,<br/>SCENE.actual.qoi, SCENE.diff.qoi")]
@@ -890,7 +892,7 @@ flowchart LR
     m_unsafe -->|"cargo metadata --offline --no-deps, the crate roots"| e_cargo
     m_headers -->|"checks the header at the top of each"| s_source
     m_workflows -->|"reads line by line"| s_wf
-    m_ucd -->|"checks five SHA-256 pins, parses three files"| s_ucd
+    m_ucd -->|"checks eleven SHA-256 pins, parses eight files"| s_ucd
     m_ucd -->|"writes it, or with --check compares"| s_tables
     m_fuzz -->|"checks the table against them, keeps died-HASH"| s_fuzz
     m_fuzz -->|"cargo test --profile fuzz, a target at a time"| e_cargo
@@ -952,6 +954,7 @@ flowchart TB
         t_ignore["test ignore<br/>folder::IgnoreFile::parse with small IgnoreLimits, Ignore::is_ignored, the globs against a port of Git's wildmatch (M4.7)"]
         t_settings["test settings<br/>settings::SettingsFile and Settings::resolve as a user's and a trusted workspace's file, values written back, trust::parse (M4.7)"]
         t_session["test session<br/>session::parse within the session's limits, each session written back with to_text and read again (M4.11)"]
+        t_regex["test regex<br/>Regex::with_options of the input's pattern within small Limits, its searches of the input's text, whole and in chunks (M4.8)"]
     end
     subgraph b_fuzz["cargobay-core: testing::fuzz"]
         f_api["fuzz.rs<br/>Target: new, seeds_in, dictionary, memory_cap, run<br/>Outcome, Summary, Finding, FuzzError, keep_died"]
@@ -960,7 +963,7 @@ flowchart TB
         f_memory["memory<br/>VmHWM against memory_cap, VmPeak against reserved_cap"]
         f_paths["paths<br/>each directory looked at without following a link, made one level at a time"]
     end
-    s_corpus[("fuzz/corpus/json, toml, qoi, encoding, ttf, theme, keymap, ignore, settings, session<br/>the seeds")]
+    s_corpus[("fuzz/corpus/json, toml, qoi, encoding, ttf, theme, keymap, ignore, settings, session, regex<br/>the seeds")]
     s_inplace[("crates/codec/tests/json, crates/codec/tests/toml-test, themes/ and keymaps/<br/>more seeds, read in place")]
     s_crashes[("fuzz/crashes/TARGET<br/>KIND-HASH findings, .last-input, died-HASH")]
     e_proc["Linux: /proc/self/status"]
@@ -976,6 +979,7 @@ flowchart TB
     e_cargo -->|"runs"| t_ignore
     e_cargo -->|"runs"| t_settings
     e_cargo -->|"runs"| t_session
+    e_cargo -->|"runs"| t_regex
     t_json -->|"Target"| f_api
     t_toml -->|"Target"| f_api
     t_qoi -->|"Target"| f_api
@@ -986,6 +990,7 @@ flowchart TB
     t_ignore -->|"Target"| f_api
     t_settings -->|"Target"| f_api
     t_session -->|"Target"| f_api
+    t_regex -->|"Target"| f_api
     f_api -->|"run_with: the saved crashes first, then the seeds"| f_paths
     f_api --> f_engine
     f_engine --> f_mutate
@@ -1001,13 +1006,12 @@ flowchart TB
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
     classDef store fill:#1168bd,stroke:#0b4884,color:#ffffff
-    class c_smoke,t_json,t_toml,t_qoi,t_enc,t_ttf,t_theme,t_keymap,t_ignore,t_settings,t_session,f_api,f_engine,f_mutate,f_memory,f_paths built
+    class c_smoke,t_json,t_toml,t_qoi,t_enc,t_ttf,t_theme,t_keymap,t_ignore,t_settings,t_session,t_regex,f_api,f_engine,f_mutate,f_memory,f_paths built
     class s_corpus,s_inplace,s_crashes store
     class e_cargo,e_proc external
 ```
 
-- Each later parser adds a target with its task: `regex` (M4.8), `vt`
-  (M5.8), framing in `rpc` (M6.1), the Markdown parser (M6.5), git's
+- Each later parser adds a target with its task: `vt` (M5.8), framing in `rpc` (M6.1), the Markdown parser (M6.5), git's
   parsers (M8.1), `inflate` and `png` (M10.7), and `zip` and `xml`
   (M10.2).
 
@@ -1190,7 +1194,7 @@ that forbids `unsafe` in them (M0.15); the table leaves those out.
 | `cargobay-platform` | `crates/platform` | 1, OS behavior, formats, engines | allowed | the crate root (M0.1); `window`, `events` with the `Waker`, `surface` and the error, on Linux through X11 (M2.2); `clipboard`, `paths` and `dirs` on Linux (M2.7); `file` on Linux (M4.10); the identity in `file::Metadata`, `file::FileId`, and `file::metadata_of` (M4.12); `file::process_owner`, `file::Acl` and `file::acl` (M4.14) | M4.5, M5.7, M5.9, M7.1, M11.7, M11.8, M11.1, M12.1, M12.2 | `core`, `sys` |
 | `cargobay-codec` | `crates/codec` | 1, OS behavior, formats, engines | deny | `json` (M1.4), `toml` (M1.7) and its `Document` (M1.5), fuzz targets `json` and `toml` (M1.6); `qoi` and its fuzz target (M2.4) | M10.7, M10.2, M11.3 | `core`, dev only |
 | `cargobay-text` | `crates/text` | 1, OS behavior, formats, engines | deny | `rope`, `pos` (M1.1); `selection`, `transaction`, `history` (M1.2); `encoding`, `file` (M1.3); fuzz target `encoding` (M1.6); `file::prepare`, `PreparedSave` and `file::write_in_place` (M4.11, ADR-0069); `file::write_in_place_if` and `InPlace` (M4.12) | none: every planned module exists | `core`, dev only |
-| `cargobay-regex` | `crates/regex` | 1, OS behavior, formats, engines | deny | nothing | M4.8 | none |
+| `cargobay-regex` | `crates/regex` | 1, OS behavior, formats, engines | deny | `Regex`, `Options`, `Limits`, `Match`, `Captures`, `FindIter`, the error, and the private `parse`, `hir`, `compile`, `vm`, `input`, `class` and `unicode` with its generated tables; fuzz target `regex` (M4.8) | none: every planned module exists | `core`, dev only |
 | `cargobay-gfx` | `crates/gfx` | 1, OS behavior, formats, engines | deny | `framebuffer`, `clip`, `blend`, `raster`, `image`, `glyph`, `damage`, `backdrop` and the error (M2.3); the golden scenes in `tests/golden.rs` (M2.4) | none: every planned module exists | `core` |
 | `cargobay-font` | `crates/font` | 1, OS behavior, formats, engines | deny | `ttf`, `outline`, `Limits` and the error, and fuzz target `ttf` (M2.8); `bundled`, `fallback`, `layout`, `atlas`, and the golden scenes in `tests/golden.rs` (M2.5) | none: every planned module exists | `core`, dev only |
 | `cargobay-markdown` | `crates/markdown` | 1, OS behavior, formats, engines | deny | nothing | M6.5 | none |

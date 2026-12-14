@@ -94,10 +94,10 @@ its original:
 | `cargobay-ui` | `themes/cargobay-dark.toml` | `themes/cargobay-dark.toml` |
 | `cargobay-editor` | `keymaps/default.toml` | `keymaps/default.toml` |
 
-Every crate is `Apache-2.0` but two: `cargobay-font` is
-`Apache-2.0 AND OFL-1.1`, for its fonts, and `cargobay-text` is
-`Apache-2.0 AND Unicode-3.0`, for the Unicode data and the grapheme tables
-generated from it. `cargobay-codec` leaves the test data that is not the
+Every crate is `Apache-2.0` but three: `cargobay-font` is
+`Apache-2.0 AND OFL-1.1`, for its fonts, and `cargobay-text` and
+`cargobay-regex` are `Apache-2.0 AND Unicode-3.0`, for the Unicode data
+and the tables generated from it (ADR-0084). `cargobay-codec` leaves the test data that is not the
 project's out of its package (toml-test's cases and two RFC 8259
 examples), so its tests run only from the repository.
 

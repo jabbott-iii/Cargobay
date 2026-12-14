@@ -178,12 +178,12 @@ flowchart LR
     i_os_term(("terminal:<br/>raw mode guard<br/>planned M7.1"))
     i_text(("Rope, Transaction,<br/>History, file,<br/>pos::grapheme"))
     i_codec(("json: parse, write<br/>toml: parse, Document<br/>qoi: decode, encode"))
-    i_regex(("regex matching<br/>planned M4.8"))
+    i_regex(("Regex: find,<br/>find_iter, captures,<br/>over chunks (M4.8)"))
     i_os_file(("file: metadata<br/>(M4.10)"))
     i_os_watch(("watch<br/>planned M4.5"))
     i_os_proc(("process, PTY<br/>planned M5.7, M5.9"))
 
-    c_fmt["Formats and text<br/>cargobay-codec: json,<br/>toml, qoi<br/>cargobay-text: rope to<br/>atomic save<br/>cargobay-regex:<br/>planned M4.8"]
+    c_fmt["Formats and text<br/>cargobay-codec: json,<br/>toml, qoi<br/>cargobay-text: rope to<br/>atomic save<br/>cargobay-regex: Pike<br/>VM, Unicode classes<br/>(M4.8)"]
     c_os["OS layer<br/>cargobay-sys: dynlib, libc,<br/>x11, evdev, M2.1, M2.2<br/>cargobay-platform: the<br/>X11 window, events and<br/>present, M2.2, file<br/>metadata, M4.10"]
     e_os["OS libraries<br/>libc and libX11,<br/>AppKit and Win32 later"]
     e_cargo["cargo"]
@@ -211,7 +211,7 @@ flowchart LR
     i_os_term -.- c_os
     i_text --- c_fmt
     i_codec --- c_fmt
-    i_regex -.- c_fmt
+    i_regex --- c_fmt
     i_os_file --- c_os
     i_os_watch -.- c_os
     i_os_proc -.- c_os
@@ -220,17 +220,17 @@ flowchart LR
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class c_xtask,c_front,c_render,c_editor,c_fmt,c_os,i_text,i_codec,i_os_win,i_os_file built
+    class c_xtask,c_front,c_render,c_editor,c_fmt,c_os,i_text,i_codec,i_regex,i_os_win,i_os_file built
     class c_agents,c_lang,c_tools planned
-    class i_os_term,i_regex,i_os_watch,i_os_proc planned
+    class i_os_term,i_os_watch,i_os_proc planned
     class e_os,e_cargo external
 ```
 
 ## 2. Text and formats
 
-`cargobay-codec` and `cargobay-text` are built, and neither has a library
-dependency: `cargobay-core` is a dev-dependency of each, for their tests
-(6.5). `cargobay-regex` is an empty library until M4.8.
+`cargobay-codec`, `cargobay-text` and `cargobay-regex` (M4.8) are built,
+and none has a library dependency: `cargobay-core` is a dev-dependency of
+each, for their tests (6.5).
 
 ### 2.1 cargobay-codec
 
@@ -343,7 +343,9 @@ since M4.13, its other editors following each edit (ADR-0077), and
 `workspace`'s buffers, which hold a rope and its `History` and save in
 `file`'s two steps or write in place (M4.11, ADR-0069), and
 who will, and 2.3 how its modules use one another. Each module box names
-the task that built it.
+the task that built it. `cargobay-regex` is built (M4.8, ADR-0084), and
+nothing uses it yet: find and replace and project search will from M4.4,
+and the language packs' lexers from M13.2.
 
 ```mermaid
 flowchart LR
@@ -360,14 +362,14 @@ flowchart LR
     i_tx(("ChangeSet: apply,<br/>invert, compose, map<br/>Transaction::change_each"))
     i_hist(("History: commit,<br/>undo, redo, jump_to,<br/>checkpoint, mark_saved"))
     i_file(("file::load, save,<br/>prepare and commit,<br/>write_in_place"))
-    i_regex(("linear-time<br/>matching<br/>planned M4.8"))
+    i_regex(("Regex: is_match, find,<br/>find_iter, captures,<br/>over &str chunks"))
 
     c_rope["text::rope<br/>M1.1"]
     c_pos["text::pos<br/>M1.1"]
     c_tx["text::transaction<br/>M1.2"]
     c_hist["text::history<br/>M1.2"]
     c_file["text::file<br/>M1.3, M4.11"]
-    c_regex["cargobay-regex<br/>an empty library<br/>planned M4.8"]
+    c_regex["cargobay-regex<br/>parse, compile, vm,<br/>input, unicode<br/>M4.8"]
 
     c_editor -->|"the view: text<br/>from the rope (M4.1)"| i_rope
     c_agent -.->|"prefix and suffix,<br/>planned M9.3"| i_rope
@@ -392,13 +394,13 @@ flowchart LR
     i_tx --- c_tx
     i_hist --- c_hist
     i_file --- c_file
-    i_regex -.- c_regex
+    i_regex --- c_regex
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class c_rope,c_pos,c_tx,c_hist,c_file,c_ui,c_editor,c_workspace built
-    class i_rope,i_pos,i_graph,i_tx,i_hist,i_file built
-    class c_syntax,c_lang,c_agent,c_regex,i_regex planned
+    class c_rope,c_pos,c_tx,c_hist,c_file,c_regex,c_ui,c_editor,c_workspace built
+    class i_rope,i_pos,i_graph,i_tx,i_hist,i_file,i_regex built
+    class c_syntax,c_lang,c_agent planned
 ```
 
 - `pos` adds its conversions and grapheme queries to `Rope` itself, so its
@@ -910,13 +912,13 @@ flowchart TB
     i_textapi(("text: ChangeSet,<br/>pos conversions"))
     i_json(("codec: json::parse,<br/>to_string_compact"))
     i_tparse(("codec:<br/>toml::parse"))
-    i_regex(("regex<br/>planned M4.8"))
+    i_regex(("regex: Regex<br/>(M4.8)"))
 
     c_markdown["cargobay-markdown<br/>planned M6.5"]
     c_workspace["cargobay-workspace<br/>folder, trust (M4.7)"]
     c_text["cargobay-text"]
     c_codec["cargobay-codec"]
-    c_regex["cargobay-regex<br/>planned M4.8"]
+    c_regex["cargobay-regex"]
 
     c_lang -.->|"registry,<br/>planned M6.7"| i_pack
     c_lang -.->|"outline, links,<br/>planned M6.6"| i_mdtree
@@ -933,13 +935,13 @@ flowchart TB
     i_textapi --- c_text
     i_json --- c_codec
     i_tparse --- c_codec
-    i_regex -.- c_regex
+    i_regex --- c_regex
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class c_text,c_codec,c_workspace,i_textapi,i_json,i_tparse,i_ws built
-    class c_lang,c_syntax,c_markdown,c_regex planned
-    class i_pack,i_mdtree,i_regex planned
+    class c_text,c_codec,c_workspace,c_regex,i_textapi,i_json,i_tparse,i_ws,i_regex built
+    class c_lang,c_syntax,c_markdown planned
+    class i_pack,i_mdtree planned
 ```
 
 - LSP positions default to UTF-16, and every conversion goes through
@@ -1288,7 +1290,8 @@ flowchart TB
     c_ufz["ui tests/fuzz.rs<br/>target theme, M3.2"]
     c_efz["editor tests/fuzz.rs<br/>target keymap, M4.6"]
     c_wfz["workspace tests/fuzz.rs<br/>targets ignore, settings,<br/>M4.7, session, M4.11"]
-    c_more["fuzz targets to come:<br/>regex, vt,<br/>rpc framing,<br/>Markdown,<br/>git's parsers,<br/>inflate, png,<br/>zip, xml<br/>planned M4.8,<br/>M5.8, M6.1, M6.5,<br/>M8.1, M10.7,<br/>M10.2"]
+    c_rfz["regex tests/fuzz.rs<br/>target regex, M4.8"]
+    c_more["fuzz targets to come:<br/>vt, rpc framing,<br/>Markdown,<br/>git's parsers,<br/>inflate, png,<br/>zip, xml<br/>planned M5.8, M6.1,<br/>M6.5, M8.1, M10.7,<br/>M10.2"]
 
     i_target(("testing::fuzz:<br/>Target, Outcome,<br/>assert_clean"))
     i_summary(("Summary::parse,<br/>keep_died"))
@@ -1298,6 +1301,7 @@ flowchart TB
     i_uparse(("Theme::parse"))
     i_kparse(("Keymap::read,<br/>Sequence::parse,<br/>Engine"))
     i_wparse(("IgnoreFile::parse,<br/>Settings::resolve,<br/>trust::parse,<br/>session::parse,<br/>Session::to_text"))
+    i_rparse(("Regex::with_options,<br/>its searches,<br/>whole and in chunks"))
 
     subgraph sg_core["cargobay-core"]
         c_engine["testing::fuzz<br/>the fuzz engine,<br/>ADR-0027, M1.6"]
@@ -1310,6 +1314,7 @@ flowchart TB
     c_ui["cargobay-ui library"]
     c_editorlib["cargobay-editor library"]
     c_wslib["cargobay-workspace library"]
+    c_rlib["cargobay-regex library"]
     f_corpus[("fuzz/corpus seeds,<br/>fuzz/crashes findings")]
 
     c_main -->|"fuzz-smoke"| i_fuzzrun
@@ -1321,6 +1326,7 @@ flowchart TB
     e_cargo -->|"runs"| c_ufz
     e_cargo -->|"runs"| c_efz
     e_cargo -->|"runs"| c_wfz
+    e_cargo -->|"runs"| c_rfz
     c_fuzz -->|"reads the<br/>fuzz-result line"| i_summary
     c_fuzz -->|"checks rows<br/>and seeds"| f_corpus
 
@@ -1330,13 +1336,15 @@ flowchart TB
     c_ufz -->|"theme"| i_target
     c_efz -->|"keymap"| i_target
     c_wfz -->|"ignore, settings,<br/>session"| i_target
-    c_more -.->|"planned M4.8,<br/>M5.8, M6.1, M6.5,<br/>M8.1, M10.7,<br/>M10.2"| i_target
+    c_rfz -->|"regex"| i_target
+    c_more -.->|"planned M5.8, M6.1,<br/>M6.5, M8.1, M10.7,<br/>M10.2"| i_target
     c_cfz -->|"fuzzes"| i_cparse
     c_tfz -->|"fuzzes"| i_tdec
     c_ffz -->|"fuzzes"| i_fparse
     c_ufz -->|"fuzzes"| i_uparse
     c_efz -->|"fuzzes"| i_kparse
     c_wfz -->|"fuzzes"| i_wparse
+    c_rfz -->|"fuzzes"| i_rparse
 
     i_target --- c_engine
     i_summary --- c_engine
@@ -1349,13 +1357,14 @@ flowchart TB
     i_uparse --- c_ui
     i_kparse --- c_editorlib
     i_wparse --- c_wslib
+    i_rparse --- c_rlib
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
     classDef store fill:#1168bd,stroke:#0b4884,color:#ffffff
-    class c_main,c_fuzz,c_cfz,c_tfz,c_ffz,c_ufz,c_efz,c_wfz,c_engine,c_rng,c_codec,c_text,c_font,c_ui,c_editorlib,c_wslib built
-    class i_fuzzrun,i_target,i_summary,i_pcg,i_cparse,i_tdec,i_fparse,i_uparse,i_kparse,i_wparse built
+    class c_main,c_fuzz,c_cfz,c_tfz,c_ffz,c_ufz,c_efz,c_wfz,c_rfz,c_engine,c_rng,c_codec,c_text,c_font,c_ui,c_editorlib,c_wslib,c_rlib built
+    class i_fuzzrun,i_target,i_summary,i_pcg,i_cparse,i_tdec,i_fparse,i_uparse,i_kparse,i_wparse,i_rparse built
     class c_more planned
     class e_cargo external
     class f_corpus store

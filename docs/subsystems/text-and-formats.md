@@ -964,6 +964,212 @@ Tests: the hand-made vectors and the property tests are in
   packs; case-insensitive matching with simple case folding.
 - Literal prefix acceleration for search.
 
+Built in M4.8 as described here, with the syntax, input and Unicode data of
+ADR-0084 (patterns in the syntax of Rust's `regex` crate, leftmost-first;
+a search over a `&str` or chunks of one; Unicode 18.0.0's files in
+`crates/regex/ucd/`). The API reference (`cargo doc -p cargobay-regex`) is
+authoritative for each item; this section says why the engine is built
+this way and what it guarantees.
+
+### Why a Pike VM
+
+A backtracking engine, as in Perl, PCRE, Python or JavaScript, tries one
+path through the pattern at a time and backs up on failure, so `(a*)*b` on
+a line of `a`s takes time exponential in the line. Search runs patterns the
+user types over files they did not write, and a lexer runs its patterns on
+every keystroke, so one bad pair must not stop the main thread. A Pike VM
+follows every path at once instead: it keeps at most one thread for each
+instruction, so a search takes at most a constant times the text's length
+times the program's size. The price is the features only backtracking can
+run: backreferences and lookaround are refused, with an error that says
+so.
+
+```rust
+pub struct Regex { /* the pattern, its program and its group names */ }
+
+impl Regex {
+    pub fn new(pattern: &str) -> Result<Regex, RegexError>;
+    pub fn with_options(pattern: &str, options: Options, limits: Limits)
+        -> Result<Regex, RegexError>;
+    pub fn is_match(&self, text: &str) -> bool;
+    pub fn find(&self, text: &str) -> Option<Match>;
+    pub fn find_at(&self, text: &str, start: usize) -> Result<Option<Match>, RegexError>;
+    pub fn find_iter<'r, 'h>(&'r self, text: &'h str) -> FindIter<'r, 'h, _>;
+    pub fn captures(&self, text: &str) -> Option<Captures>;
+    pub fn find_in_chunks<'h>(&self, chunks: impl IntoIterator<Item = &'h str>, start: usize)
+        -> Result<Option<Match>, RegexError>;
+    // and captures_at, captures_in_chunks, find_iter_in_chunks, capture_index, ...
+}
+```
+
+### The stages
+
+1. **Parse** (`parse`): the pattern becomes a tree (`hir`) of literals,
+   classes, assertions, repetitions, groups, concatenations and
+   alternations. Flags are applied here: `i` folds each literal and class
+   into a class of its case orbit (the characters simple case folding
+   joins, as `k`, `K` and `K` (U+212A)); `s` decides what `.` is; `m`
+   decides `^` and `$`; `U` swaps greedy and lazy; `x` skips whitespace
+   and `#` comments. The parser keeps an explicit stack of open groups
+   and classes, so nesting never recurses. It makes each distinct class
+   once and shares it between every place that uses it: a class an
+   escape names (`\d`, `\s`, `\w`, `\p{..}`, `[:alpha:]`) is made once
+   for each set of flags it is read with, however it is spelled
+   (`\p{Greek}` and `\p{scx=Grek}` are one), and a bracket class equal
+   to one already made is that one. Parts that can match only the empty
+   string and compile to nothing (`a{0}`, `(?:)`) are left out of a
+   concatenation, a repetition of nothing is nothing, and `x{1}` is `x`,
+   so every part left compiles to at least one instruction.
+2. **Compile** (`compile`): the tree becomes a program of `Char`, `Class`,
+   `Look`, `Save`, `Split`, `Jmp` and `Match` instructions, with `Save(0)`
+   and `Save(1)` around the body for the whole match. `Split`'s first
+   branch is the one the pattern prefers, which is how the VM gives
+   leftmost-first matches. `x{n,m}` is `n` copies and `m − n` nested
+   optional ones; `x*` where `x` can match the empty string compiles as
+   `(x+)?`, so that an empty pass through `x` never loops. Each class is
+   stored once, found by the address of the copy the parser shares, so a
+   copy of a repetition finds its class in constant time whatever its
+   size.
+3. **Search** (`vm`): the VM steps through the text one character at a
+   time, with two lists of threads, each a sparse set (a dense array of
+   members and a sparse array of places, so adding, testing and clearing
+   take constant time), and each thread's capture slots. A thread is
+   added by following `Split`, `Jmp`, `Save` and `Look` with an explicit
+   stack, undoing a `Save` when its branch is done. A new thread is seeded
+   at each position until a match is found; once one is, threads that the
+   pattern likes less are dropped. `is_match` stops at the first match.
+
+### Input
+
+`Haystack` (`input`) reads `&str` chunks from any iterator, skipping empty
+ones, and gives the VM the character before the position, at it and after
+it, so that `\b`, `^` and `$` work across chunk ends. Offsets count from the
+start of the whole text. A start offset past the end, or inside a
+character, is an error (`RegexError::StartPastEnd`,
+`RegexError::StartInsideChar`). `find_iter_in_chunks` keeps the chunks from
+the end of the last match on, because the next search starts there; it
+drops the rest as it goes.
+
+A pattern's literal prefix is the literals it starts with, read through
+groups and zero-width assertions up to the first class, repetition or
+alternation, and at most 64 bytes of them, cut at a character boundary:
+`abc\d+` and `(ab)c` have `abc`, while `(?i)abc` (whose letters are
+classes), `a+` and `a|b` have none. Every match starts with it. When the
+VM has no threads, the search jumps with `str::find` to the next place
+the prefix starts in the chunk, or else to the last `len − 1` bytes of the
+chunk, where the prefix may start and run into the next one; there it
+steps a character at a time, not calling `find` where the rest of the
+chunk is shorter than the prefix. The cap keeps those last bytes few: a
+prefix of thousands of bytes made each chunk cost time quadratic in its
+length. A pattern anchored with `\A` tries only its start.
+
+### Semantics
+
+As Rust's `regex`, with these choices, each in the crate documentation:
+
+- `.` without `s` matches neither LF nor CR. With `m`, `^` matches at the
+  start and after LF, after a CR not followed by LF, and `$` before LF not
+  after CR, before CR, and at the end: LF, CR LF and a lone CR end lines,
+  as in ADR-0019. Without `m`, `^` and `$` are `\A` and `\z`.
+- `\d`, `\s`, `\w` and `\b` follow Unicode: `\w` is alphabetic, a mark,
+  a decimal number, a connector punctuation or a join control. `\p{..}`
+  takes a general category (`L`, `Letter`, `gc=Lu`), a script by
+  Script_Extensions (`Greek`, `scx=Greek`) or by Script (`sc=Greek`), and
+  `Any`, `ASCII` and `Assigned`, with names matched loosely (case,
+  spaces, `_` and `-` ignored, and an `Is` prefix).
+- In a case-insensitive class, each operand is folded before the class is
+  negated or combined, so `(?i)[^k]` matches none of `k`, `K` and `K`.
+- `find_iter` skips an empty match that ends where the last match ended,
+  as Rust's `regex` 1.9 does. Each of its searches is linear, but a
+  search may read past its match to rule out a longer one the pattern
+  prefers, and the next search reads that text again: for some patterns
+  all of a text's matches take time quadratic in its length (`.*b|a` over
+  `a`s). Rust's `regex` has the same worst case.
+- Refused: backreferences (`\1` to `\9`, `\k<name>`, `(?P=name)`;
+  `BackreferenceUnsupported`), lookaround (`(?=`, `(?!`, `(?<=`, `(?<!`;
+  `LookaroundUnsupported`), `\b{start}` and the other `\b{..}` and
+  `\B{..}` forms, `\<` and `\>` (`AssertionUnsupported`), the flags `u`
+  and `R` (`FlagUnrecognized`), and `\0` (`EscapeUnrecognized`).
+
+### Limits
+
+| Field | Default | Bounds | Error |
+| :- | -: | :- | :- |
+| `max_pattern_bytes` | 64 KiB | the pattern, before it is parsed | `PatternTooLong` |
+| `max_depth` | 128 | groups, classes and repetitions nested (`(a)` and `a*` are 1, `((a)*)` is 3) | `NestingTooDeep` |
+| `max_repeat` | 1,000 | `n` and `m` in `{n}`, `{n,}` and `{n,m}` | `RepetitionCountTooLarge` |
+| `max_size` | 16 MiB | the program and what a search keeps for it; apart from that, the work of making the pattern's classes | `TooLarge` |
+
+`max_size` counts, for each instruction, its own 12 bytes, a 16-byte entry
+of the VM's stack and, in each of the two thread lists, 8 bytes of place
+and 8 bytes for each capture slot: 76 bytes without groups, about 220,000
+instructions in 16 MiB on a 64-bit target, and 3,276 bytes with 100
+groups, about 5,000. Each range of a class counts 8 bytes. This is what
+refuses `a{1000}{1000}` and `\w{1000}{1000}`; `((?:){1000}){1000}` and
+`(?:a{0}a){1000}{20}` stay cheap, since a part that compiles to nothing
+is left out before any copy is made.
+
+Making the pattern's classes counts against `max_size` too, apart from
+the program, at 8 bytes a unit: a unit for each range an operation on
+classes reads or writes (negating, a union, `&&`, `--` or `~~`) and for
+each row of the Unicode tables read to make a class from a property, and
+five for each entry of the table of case orbits that folding a class
+reads (the entry, and the at most four characters of its orbit, as
+`Θ`, `θ`, `ϑ` and `ϴ`). A range such as `[A-\u{FFFF}]` folds back to a
+few ranges but reads some 2,400 entries, so it is the entries that are
+counted. Folding and reading the tables are counted before they run;
+every other operation takes time that grows with the ranges it reads,
+counted before it, and counts its result as it writes it. So the bound
+holds the parser's time on classes as well as its memory. A class an escape names is made once, so `(?i)\w` written
+20,000 times costs what it costs once; but about 640 bracket classes that
+hold `\w` and another item, such as `[\wx]`, each made anew from `\w`'s
+817 ranges, reach the default, though the program would hold their class
+once. Under the fuzz target's 129,200 bytes, folding the largest classes,
+`(?i)\w` or `(?i)\pL`, does not fit, so the conformance table covers
+them.
+
+Compiling and dropping recurse a few frames for each level of nesting.
+Patterns nested 256 deep, twice the default `max_depth`, compile, search
+and drop within a 2 MiB worker thread's stack in an unoptimized build; at
+500 they overflowed it. A caller that raises `max_depth` past 256 tests
+it on the stack it compiles on.
+
+### Unicode data
+
+`cargo xtask ucd` reads `DerivedGeneralCategory.txt`, `Scripts.txt`,
+`ScriptExtensions.txt`, `CaseFolding.txt` and `PropertyValueAliases.txt`
+from `crates/regex/ucd/18.0.0/`, checks their SHA-256 pins (ADR-0084), and
+writes `crates/regex/src/unicode/tables.rs`: sorted ranges of general
+categories, scripts and script extensions, each script's names, and the
+case orbits from the `C` and `S` lines of `CaseFolding.txt`. `--check`, a
+step of `ci`, fails when the file is not what the data generates, and a
+test fails when the data's version is not `char::UNICODE_VERSION`.
+
+### Invariants
+
+- Every search takes time linear in the text, for every pattern that
+  compiles: ten times the text takes less than 30 times as long
+  (ADR-0081).
+- No pattern or text panics, and a pattern past a limit is refused with
+  that limit's error, at a byte offset at a character boundary of the
+  pattern.
+- Compiling takes time and memory that grow only with the pattern's
+  length and `max_size`: a class written many times, or parts that
+  compile to nothing, cost less than ten times what a plain pattern of
+  the same length costs; a pattern whose classes take more than
+  `max_size` to make, folding included, is refused within ten times that
+  time; and ten times as many named groups take less than 30 times as
+  long. A search for a pattern with a literal prefix takes less than five
+  times what it takes without one.
+- Matches are in the text, on character boundaries, in order and not
+  overlapping; `find` is the first of `find_iter`; `is_match` is
+  `find(..).is_some()`; group 0 of `captures` is `find`; every group is
+  inside its match.
+- A search over chunks gives what the same search over the joined text
+  gives, wherever the chunks are cut.
+- The VM gives what a backtracking reading of the same tree gives, for
+  every pattern without an empty loop.
+
 ## Tests
 
 - `text`:
@@ -1004,4 +1210,29 @@ Tests: the hand-made vectors and the property tests are in
   blocks, back-references at the window edge); every module is a fuzz
   target with a seed corpus.
 - `regex`: conformance table; pathological patterns (`(a*)*b` on long
-  inputs) finish in linear time.
+  inputs) finish in linear time. Built in M4.8:
+  - the conformance tables in `crates/regex/tests/conformance.rs`: about 80
+    patterns with every match they give in a text, 14 with their groups,
+    and about 80 refused patterns with their offset and `ErrorKind`;
+  - the VM against a backtracking reading of the parsed tree, on 5,000
+    random patterns and texts (`src/regex/tests.rs`);
+  - searches over random chunks against searches of the joined text, from
+    every start offset (`tests/chunks.rs`);
+  - every limit at and one past its edge, and linear time by cost growth
+    (ADR-0081) for `(a*)*b`, `(a|a)*b`, `(a|aa)+c`, `(x+x+)+y`,
+    `(?:a?){20}a{20}b`, `(\w+\s?)*!` and a chunked search
+    (`tests/limits.rs`), with patterns nested 256 deep compiled on a 2 MiB
+    stack;
+  - the compile-time cost tests of the security review's findings, each
+    of which failed before its fix: `(?i)\w`, `\p{L}` and other escapes
+    written 60,000 bytes' worth, `\w{1000}{20}`, thousands of `a{0}` and
+    `(?:)` inside a repetition, a 1,000-byte literal over 3,000-byte
+    chunks, 6,000 named groups, and `(?i)[\wx]`, `[\w--\d--…]` and
+    7,500 distinct `(?i)[A-…]` ranges, apart and as operands of `&&`,
+    refused by `max_size` as soon as they reach it (`tests/limits.rs`);
+    with conformance rows for `(?i)\P{Lu}`, `(?i)\W`, `(?i)[\pL--\p{Ll}]`
+    and `(?i)[[:^lower:]a]`;
+    and the seeds `fold-properties` and `fold-word`, which held the fuzz
+    target past its 16 MiB memory cap;
+  - the fuzz target `regex` (`tests/fuzz.rs`), seeded from
+    `fuzz/corpus/regex/`, which checks the invariants above.

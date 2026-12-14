@@ -3277,7 +3277,69 @@ jabbott.dev, reads as the same design (human review).
     grant; `editor.tab_size` sets Tab's spaces only; and closing with
     unsaved changes asks first.
 
-- [ ] **M4.8 — regex: the engine and Unicode classes**
+- [x] **M4.8 — regex: the engine and Unicode classes**
+  - Note (2026-12-14): ADR-0084 records the user's answers that day, each
+    the recommended option: five Unicode 18.0.0 files
+    (`DerivedGeneralCategory.txt`, from the release's `extracted/` folder,
+    `Scripts.txt`, `ScriptExtensions.txt`, `CaseFolding.txt`,
+    `PropertyValueAliases.txt`)
+    and `license.txt`, downloaded that day into `crates/regex/ucd/18.0.0/`
+    and pinned by SHA-256 in `xtask/src/ucd/regex.rs`, with `\p{Greek}`
+    following Script_Extensions and the crate's license
+    `Apache-2.0 AND Unicode-3.0`; a search over a `&str` or chunks of one;
+    and the syntax of Rust's `regex` crate, leftmost-first.
+  - Note (2026-12-14): `Limits::DEFAULT` is 64 KiB of pattern, 128
+    levels of nesting, counts up to 1,000 and 16 MiB of `max_size`, which
+    counts 76 bytes an instruction without groups (about 220,000) and
+    3,276 with 100 groups (about 5,000) on a 64-bit target. Patterns
+    nested 256 deep, twice the default, compile, search and drop on a
+    2 MiB stack, unoptimized; 500 overflowed it. Linear time is checked by
+    cost growth (ADR-0081: ten times the text under 30 times the time) for
+    seven pathological patterns, among them `(a*)*b`, `(a|aa)+c` and
+    `(x+x+)+y`. After both reviews' fixes, the fuzz smoke ran 436,289
+    inputs in 60 s with no finding (seed `0x62c43661a049662a`), its
+    slowest input 10.89 ms.
+  - Note (2026-12-14): the `security-reviewer` found compiling, not
+    searching, could take time and memory a limit did not bound, and each
+    finding was fixed with a test that failed first (`tests/limits.rs`),
+    measured in release on this session's machine:
+    - Each `\w` or `\p{..}` was made and folded anew: 8,000 `(?i)\w` took
+      1.9 s, 1,737 times as long as 8,000 `(?i)x`. Escapes' classes are now
+      made once per set of flags and shared (`Hir::Class` holds an `Rc`),
+      and `max_size` bounds the work of making classes too, so thousands of
+      `[\wx]` are refused with `TooLarge`.
+    - The compiler hashed a class for every copy: `\w{1000}{20}` took 286
+      times as long as `[a]{1000}{20}`. It now finds a class by the address
+      of the shared copy.
+    - Parts that compile to nothing were walked for every copy: 2,000
+      `a{0}` inside `(?:…a){1000}{20}` took 2,227 times as long. The parser
+      leaves them out (`Hir::concat`, `Hir::repeat`).
+    - The literal prefix was searched for in full at each place near a
+      chunk's end: a 1,000-byte literal over 3,000-byte chunks took 27.8
+      times as long as the same search without a prefix. The prefix is now at most 64 bytes,
+      and `find` is not called where the rest of a chunk is shorter.
+    - The fuzz seeds `fold-properties` and `fold-word` held the target at
+      45.1 MiB against its 16 MiB cap, and now at 4.0 MB.
+    - In checking the crate's claim that compiling is bounded, 6,000 named
+      groups took 79.5 times as long as 600: each name was compared with
+      every other. A set of names fixes it.
+  - Note (2026-12-14): a second review by the `security-reviewer` found
+    the first four fixes holding and the folding semantics exact, but one
+    more gap, fixed the same way: folding a range such as `[A-\u{FFFF}]`
+    under `i` reads some 2,400 entries of the table of case orbits yet
+    folds back to a few ranges, which were all the budget counted; 7,500
+    such classes took 1.1 s, 232 times as long as `(?i)[yxwvu]`. Folding
+    now counts five units for each entry it will read, and making a class
+    from a property counts the table rows it reads, both before the work;
+    `\d` is `\p{Nd}`, sharing its class. Folding skips characters already
+    in the class, which keeps its sort small. Under the fuzz target's
+    129,200-byte `max_size`, folding the largest classes (`(?i)\w`,
+    `(?i)\pL`) no longer fits, so conformance rows cover them at the
+    default limits.
+  - Note (2026-12-14): `find_iter` can take time quadratic in the text for
+    some patterns (`.*b|a` over `a`s), as Rust's `regex` does: each
+    search is linear, but may read past its match. Each search makes its
+    thread lists anew, sized to the program.
   - Depends: M0.2, M1.6
   - Decide first: Unicode general categories and scripts for the classes
     extend ADR-0018 (more of the official UCD files, and generated tables),
@@ -3291,6 +3353,14 @@ jabbott.dev, reads as the same design (human review).
     `cargo xtask fuzz-smoke --target regex --secs 60`
 
 - [ ] **M4.4 — search: find and replace, project search, file finder**
+  - Note (from M4.8): `cargobay-regex` searches a rope's chunks in place
+    (`Regex::find_iter_in_chunks`, `captures_in_chunks`), with offsets
+    into the whole text, and a `Regex` is plain data that a worker thread
+    can share. A search allocates its thread lists each time; if a
+    project search measures that cost, a reusable cache is the change to
+    make. `find_iter` can be quadratic for some patterns (`.*b|a`), so a
+    search of a large file belongs on a worker, never the main thread
+    (`AGENTS.md` rule 6).
   - Depends: M4.8, M4.3
   - Do: find/replace in a file; `search` and the project search panel on
     workers, with streaming results; the fuzzy file finder and its index in

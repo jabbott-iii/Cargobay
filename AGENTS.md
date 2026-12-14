@@ -234,8 +234,24 @@ language features and the other views come with their tasks.
   close question before closing with unsaved changes; the session saved
   on close and restored when the folder opens, only its files inside the
   folder; with golden scenes of the close question, and window tests
-  under Xvfb (M4.3, ADR-0082).
-- **Not built:** everything else. 12 of the 26 workspace members are empty
+  under Xvfb (M4.3, ADR-0082); and in `cargobay-regex` a regular
+  expression engine that takes time linear in the text for every
+  pattern, a parser, a compiler to a Thompson NFA and a Pike VM, in the
+  syntax of Rust's `regex` crate with its leftmost-first matches:
+  `Regex`, compiled within `Limits` (64 KiB of pattern, 128 levels,
+  counts to 1,000, and 16 MiB of program and as much again of work
+  making its classes, each made once and shared), searching a `&str` or
+  `&str` chunks such as a rope's with no copy, with captures by index or
+  name, the flags `i`, `m`, `s`, `U` and `x`, and a literal prefix of up
+  to 64 bytes found with `str::find`; `.` matching neither LF nor CR without `s`, and `^` and
+  `$` with `m` taking LF, CR LF and a lone CR as line ends;
+  backreferences and lookaround refused; Unicode's general categories,
+  scripts and script extensions and simple case folding, from tables
+  that `cargo xtask ucd` generates from five Unicode 18.0.0 files in
+  `crates/regex/ucd/18.0.0/`; with a conformance table, a differential
+  test against a backtracker, cost-growth tests of pathological patterns
+  and the fuzz target `regex` (M4.8, ADR-0084).
+- **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.
 - **Releases:** a pushed `v<version>` tag, which the owner's `make release
@@ -469,7 +485,7 @@ These exist now:
 | `cargo xtask ci` | The gate, in order: `deps`, `cargo fmt --check`, clippy (`-D warnings`), `cargo test`, `golden`, `layers`, `crates`, `features`, `unsafe-audit`, `headers`, `workflows`, `ucd --check`, `theme`. It ends with a summary; `tools` shows as "not yet implemented" |
 | `cargo xtask deps` / `layers` / `crates` / `features` / `unsafe-audit` / `headers` / `workflows` / `theme` | One check each (`docs/04-quality.md` → "`xtask` checks"); `crates` checks the members' manifests, READMEs and copies of `LICENSE` and `NOTICE` (ADR-0023, ADR-0028), and that the 23 crates for crates.io can be published as they are, with byte-identical copies of the files they compile in (ADR-0076); `features` checks that every ticked roadmap task belongs to a feature in `docs/features.jsonc`, and that each feature's `ticked` is what the roadmap ticks (ADR-0030); `theme` prints each theme's contrast table and checks that every pair `themes/*.toml` uses for text meets WCAG AA (ADR-0047) |
 | `cargo xtask golden [--bless <scene>...]` | Draws the golden scenes (`cargo test` of each drawing crate's `tests/golden.rs`) and compares each with `tests/golden/<scene>.qoi`, writing `actual` and `diff` images of a failing one to `target/golden/`; `--bless` writes the references of the scenes named, after their images were looked at. A step of `ci`, without `--bless` (ADR-0044, `docs/04-quality.md` → "Golden frames") |
-| `cargo xtask ucd [--check]` | Regenerates the grapheme tables from the pinned Unicode data, or with `--check` verifies them (ADR-0018) |
+| `cargo xtask ucd [--check]` | Regenerates `cargobay-text`'s grapheme tables and `cargobay-regex`'s property and case folding tables from the pinned Unicode data, or with `--check` verifies them (ADR-0018, ADR-0084) |
 | `cargo xtask fuzz-smoke [--secs N] [--target T] [--seed S] [--replay]` | Runs each fuzz target (or `T`) with mutated inputs for `N` seconds, 60 by default; fails on a panic, a hang, over-allocation or a process that died, and prints the replay command for a death (ADR-0027, `docs/04-quality.md` → "Fuzz smoke") |
 | `cargo xtask bench [FILTER] [--save --machine NAME]` | Builds `cargobay-bench` in the release profile and runs the suites whose names contain `FILTER`, reporting each median and p95 against `bench/baseline.json` where that was recorded on a machine like this one; a median more than 10% slower is marked, and never fails the run. `--save` writes the measured suites into the baseline, naming the machine. Not a step of `ci` (ADR-0035) |
 | `cargo xtask site [--out DIR]` | Builds the demo site into `target/site`, or a new, empty or earlier `DIR`: nine pages in Nadir's shape (a home page, Features, Demos and Plans, Instructions, and five Architecture pages that draw every diagram of `diagrams/` as SVG), with a sitemap and `llms.txt`. It runs the gate and the `cargobay-codec` and `cargobay-text` examples, and fills `site/layout.html` with each body in `site/pages/`, starting only `cargo` and with no network. `pages.yml` publishes it at https://jabbott.dev/Cargobay/ after CI passes on `main` (ADR-0030, ADR-0080) |
@@ -518,8 +534,8 @@ publishes, with `cargo publish` in CI (ADR-0076).
   and the demo page's HTML, CSS and JavaScript) starts with the Apache-2.0 notice from `LICENSE`'s appendix, in its
   comment syntax, then a blank line; after a `#!` line in a script, and
   after the doctype in an HTML file (ADR-0021, ADR-0030). `cargo xtask headers` checks it, and lists the file it
-  exempts by path: the generated grapheme tables, which keep the Unicode
-  data's notice instead. The root `NOTICE` holds the project's name and
+  exempts by path: the generated Unicode tables of `text` and `regex`,
+  which keep the Unicode data's notice instead. The root `NOTICE` holds the project's name and
   copyright line.
 - **Crate READMEs:** every member has a `README.md` in Nadir's shape
   (ADR-0023, ADR-0028): `# <package name>`, what it is, how it fits and

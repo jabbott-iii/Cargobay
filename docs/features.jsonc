@@ -158,8 +158,9 @@
     {
       "name": "Search",
       "area": "Editor",
-      "summary": "A regex engine of our own will run in time linear in the text, whatever the pattern, with Unicode classes, behind find and replace, project search streamed from worker threads, and a fuzzy file finder.",
-      "tasks": ["M4.8", "M4.4"]
+      "summary": "Cargobay has a regular expression engine of its own that takes time linear in the text for every pattern, so no search can stall on a pattern like (a*)*b: it reads the syntax of Rust's regex crate, with Unicode's letters, digits, scripts and case-insensitive matching, refuses backreferences and lookaround, and searches a file as the editor holds it, in pieces, without copying it. Its limits bound the time and memory even a hostile pattern takes to compile. Find and replace, project search streamed from worker threads, and a fuzzy file finder will use it.",
+      "tasks": ["M4.8", "M4.4"],
+      "ticked": ["M4.8"]
     },
     {
       "name": "Managed toolchains",

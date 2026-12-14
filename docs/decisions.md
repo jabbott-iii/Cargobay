@@ -7196,3 +7196,105 @@ to its new name.
   a save in place; folder names that are not UTF-8 are asked for; or
   `workspace` gains a way to clear a lost save.
 
+## ADR-0084 — M4.8's regex: Unicode 18.0.0's general categories, scripts, script extensions and simple case folding kept in `crates/regex/ucd/`; patterns in the syntax of Rust's `regex` crate, leftmost-first; a search runs over a `&str` or chunks of one
+
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Context:**
+  - M4.8 builds `cargobay-regex`: a parser, a Thompson NFA (a graph of
+    states joined by character steps and empty steps) and a Pike VM (an
+    NFA simulation that keeps every possible state at once, so it runs in
+    time linear in the input for every pattern), with Unicode classes and
+    case-insensitive matching (`docs/subsystems/text-and-formats.md`).
+  - `std` answers only a few Unicode properties (`char::is_alphabetic`,
+    `is_whitespace`, `is_lowercase`, `is_uppercase`, `is_numeric`). It has
+    no general category, script or case folding. `char::to_lowercase`
+    is not case folding: it leaves `ς` (final sigma) and `ſ` (long s)
+    alone, which fold to `σ` and `s`.
+  - ADR-0018 keeps official Unicode Character Database (UCD) files in the
+    repository and generates tables from them with `cargo xtask ucd`; its
+    "Revisit when" names this task. `cargobay-regex` may depend only on
+    `cargobay-core` (`docs/01-architecture.md`), so it cannot use
+    `cargobay-text`'s tables or its `Rope`.
+  - ADR-0076 publishes every library on crates.io; a crate that compiles
+    in tables generated from Unicode data ships that data and carries the
+    Unicode License v3, as `cargobay-text` does.
+  - On 2026-12-14 the user approved the download of five files and chose
+    the input and the syntax below, each the recommended option of those
+    offered.
+- **Decision** (the user chose these three on 2026-12-14):
+  - **Unicode data.** Five files of Unicode 18.0.0, the version of Rust
+    1.100.0's `std`, are kept unchanged in `crates/regex/ucd/18.0.0/`,
+    downloaded on 2026-12-14 from
+    `https://www.unicode.org/Public/18.0.0/ucd/`, with a copy of
+    `license.txt` that is byte-identical to `cargobay-text`'s:
+
+    | File | Bytes | SHA-256 |
+    | :- | -: | :- |
+    | `extracted/DerivedGeneralCategory.txt` | 282,143 | `d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94` |
+    | `Scripts.txt` | 196,089 | `0071fd81b6aeae25f6e8bce8efec3066a6476a91b49bdb2f52dc76e817862a6a` |
+    | `ScriptExtensions.txt` | 21,145 | `5c9d34a922f687726f2a8bcf57d49f905987e51f1b21b58c95a00fbe255cec23` |
+    | `CaseFolding.txt` | 88,776 | `a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d` |
+    | `PropertyValueAliases.txt` | 83,536 | `06c4c8eaf7b0bf34abe73b113da1215bd784ac254d4c223600b90267caa4bbbd` |
+    | `license.txt` | 1,995 | `e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96` |
+
+    The paths are those under the download URL; the copies are kept side
+    by side, so `DerivedGeneralCategory.txt` is in
+    `crates/regex/ucd/18.0.0/` itself, not in an `extracted/` folder.
+    `cargo xtask ucd` pins them as it pins ADR-0018's and also writes
+    `crates/regex/src/unicode/tables.rs`; `--check`, the `ci` step, covers
+    both crates' tables. A test fails when the tables' Unicode version is
+    not `char::UNICODE_VERSION`. `\p{Greek}` follows Script_Extensions, as
+    Unicode Technical Standard #18 advises; `\p{sc=Greek}` follows Script.
+    Case-insensitive matching uses simple case folding (the `C` and `S`
+    lines of `CaseFolding.txt`). `cargobay-regex`'s license becomes
+    `Apache-2.0 AND Unicode-3.0`, its package ships `ucd/`, and
+    `cargo xtask crates` checks that license as it checks `text`'s.
+  - **Input.** A search runs over a `&str`, or over any iterator of
+    `&str` chunks, such as a rope's `Chunks`, with no copy. Offsets are
+    byte offsets into the whole text (ADR-0019). A start that is past the
+    end or inside a character is an error, never a panic.
+  - **Syntax and semantics.** Patterns follow the syntax of Rust's `regex`
+    crate (the Perl family) and its leftmost-first rule: the leftmost
+    match wins, and among matches starting there, the one the pattern
+    prefers (the first alternative, the greedy or lazy choice). Capture
+    groups are reported. `\d`, `\w`, `\s` and `\b` follow Unicode. The
+    differences, each documented in the crate:
+    - `.` without the `s` flag matches neither LF nor CR, and with `m`,
+      `^` and `$` treat LF, CR LF and a lone CR as line ends, as ADR-0019's
+      lines do. Rust's `regex` does that only with its `R` flag.
+    - Backreferences and lookaround are refused, as the spec says; so are
+      the flags `u` and `R`, and `\b{start}`, `\<` and `\>`.
+    - `Limits` bounds the pattern's length, its nesting, a counted
+      repetition and the memory the compiled pattern and one search may
+      take; a pattern past one is refused with an error.
+- **Consequences:**
+  - Good: the classes and folding agree with `std`'s Unicode version and
+    are generated from pinned files, as the grapheme tables are. Patterns
+    work as users of Rust, Perl, JavaScript and Visual Studio Code's
+    search expect, with the documented differences. Searching a buffer
+    copies nothing.
+  - Bad: about 657 KB more Unicode text in the repository, and the
+    generated tables in the binary. A search over chunks keeps the chunks
+    it has read past a match until the next search, at worst the rest of
+    the text.
+  - Follow-up: M4.4 uses the engine for find and replace and project
+    search; vim mode (M7.4) documents the differences from Vim's syntax;
+    `syntax`'s declarative lexers (M13.2) use it.
+- **Alternatives considered:**
+  - Four files, without `ScriptExtensions.txt`: characters shared by
+    scripts, such as U+3001, would match only `\p{Common}`. Not chosen.
+  - No download, only `std`'s properties and `char::to_lowercase`: wrong
+    folds (`ς`, `ſ`), and no general categories or scripts. Not chosen.
+  - Keeping the new files in `crates/text/ucd/18.0.0/`, as ADR-0018 says:
+    `cargobay-regex`'s package would not ship the data its tables come
+    from.
+  - Only `&str` input: a search of a buffer would copy it first. Not
+    chosen.
+  - POSIX extended syntax with leftmost-longest matches, as `grep -E`: no
+    lazy quantifiers, shorthands or named groups. Not chosen.
+- **Revisit when:** Rust's `char::UNICODE_VERSION` changes (the files move,
+  as ADR-0018 says); a language pack needs a property the files do not
+  give (such as `XID_Start` or `Emoji`); a user's pattern hits a limit in
+  normal use; or vim mode needs syntax the engine refuses.
+

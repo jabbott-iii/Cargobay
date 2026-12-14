@@ -133,15 +133,22 @@ const LICENSE: &str = include_str!("../../LICENSE");
 const NOTICE: &str = include_str!("../../NOTICE");
 
 /// The files `ci`'s `ucd` step checks: the pinned Unicode data and the
-/// tables generated from it, copied from the real repository by
-/// [`Fixture::with_ucd`].
-const UCD_FILES: [&str; 6] = [
+/// tables generated from it, of `cargobay-text` and `cargobay-regex`,
+/// copied from the real repository by [`Fixture::with_ucd`].
+const UCD_FILES: [&str; 13] = [
     "crates/text/ucd/18.0.0/GraphemeBreakProperty.txt",
     "crates/text/ucd/18.0.0/emoji-data.txt",
     "crates/text/ucd/18.0.0/DerivedCoreProperties.txt",
     "crates/text/ucd/18.0.0/GraphemeBreakTest.txt",
     "crates/text/ucd/18.0.0/license.txt",
     "crates/text/src/pos/grapheme/tables.rs",
+    "crates/regex/ucd/18.0.0/DerivedGeneralCategory.txt",
+    "crates/regex/ucd/18.0.0/Scripts.txt",
+    "crates/regex/ucd/18.0.0/ScriptExtensions.txt",
+    "crates/regex/ucd/18.0.0/CaseFolding.txt",
+    "crates/regex/ucd/18.0.0/PropertyValueAliases.txt",
+    "crates/regex/ucd/18.0.0/license.txt",
+    "crates/regex/src/unicode/tables.rs",
 ];
 
 /// The manifest of every case directory, outside the repository: a
@@ -457,7 +464,8 @@ impl Fixture {
 
     /// The fixture with the real repository's [`UCD_FILES`] as well, so
     /// that `ucd` passes too. The tables are not part of the fixture's
-    /// `cargobay-text`, so nothing compiles or formats them.
+    /// `cargobay-text`, and the fixture has no `cargobay-regex`, so nothing
+    /// compiles or formats them.
     fn with_ucd(self) -> Self {
         let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         for path in UCD_FILES {

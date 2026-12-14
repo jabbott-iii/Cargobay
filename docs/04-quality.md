@@ -174,8 +174,8 @@ The design is ADR-0027's; the engine's rustdoc
   `fuzz/corpus/<target>/` is missing or holds no regular file that is not
   hidden. `fuzz/NOTICE.md` says where a saved input may come from.
 - **Targets now** (M1.6, `qoi` from M2.4, `ttf` from M2.8, `theme`
-  from M3.2, `keymap` from M4.6, `ignore` and `settings` from M4.7, and
-  `session` from M4.11). The
+  from M3.2, `keymap` from M4.6, `ignore` and `settings` from M4.7,
+  `session` from M4.11, and `regex` from M4.8). The
   parsers run with small `Limits` (4 KiB of input, depth 32, strings of
   1 KiB, numbers of 64 bytes, 256 entries, images of 64 px a side and
   4 KiB of pixels; for `ttf`, 4 KiB of file, 256 points a glyph, 4 levels
@@ -189,7 +189,9 @@ The design is ADR-0027's; the engine's rustdoc
   never reach; `session` reads with the session file's own, 1 MiB, depth
   64, strings of 4,096 bytes, numbers of 64 bytes and 1,024 entries, and
   its structural limits, splits 8 deep, 16 panes a split, 64 groups,
-  1,024 editors and 1,024 cursors an editor), and
+  1,024 editors and 1,024 cursors an editor; `regex` compiles with
+  patterns of 4 KiB, depth 32, counts up to 64 and 1,700 instructions
+  without groups, and searches at most 128 bytes of text), and
   their corpora hold `edge-*` seeds that sit exactly at each limit, so
   that one mutation crosses it; the decoder of `text::encoding` takes no
   `Limits`. Each has a 16 MiB written-memory cap.
@@ -206,9 +208,9 @@ The design is ADR-0027's; the engine's rustdoc
   | `ignore` | `workspace` | `folder::IgnoreFile::parse` of the input; for a file that parses, `folder::Ignore::is_ignored` of each of the input's first 32 lines as a path, as a file and as a folder, with the file as the root's `.gitignore` and as a `.cargobayignore`; and the input's first line as a pattern against its other lines, with a port of Git's `wildmatch` | a file that parses has at most the limit's patterns, and a refusal is one of the three limits', naming a line the input has; `is_ignored` is exactly "a name is `.git`, or a folder above the path or the path itself is matched to be ignored", the same twice and the same for both kinds of file; the matcher agrees with `wildmatch` wherever the pattern and the path are small enough for backtracking (40 and 64 bytes, at most 6 `*`); no message shows unescaped what `xtask` escapes | — |
   | `settings` | `workspace` | `settings::SettingsFile::from_bytes` of the input as a user's file, `settings::Settings::resolve` of it alone, under the same bytes as a trusted folder's (one in the system's temporary folder, trusted once a run), and as a workspace's file no trusted folder gave, `SettingsFile::set` of each of five scalars to a value a hash of the input picks, and `trust::parse` of the input | every setting holds a value of its kind, in its range and among its choices, from the default or a layer given, the same when resolved again; the untrusted workspace's file gives only the defaults and one warning; the warnings are at most one for the file and two a setting; an edit either fails as `Edit` and leaves the file as it was, or gives settings holding the value from the user's layer, with every other setting as it was; a trust file gives at most 4,096 grants, sorted, each once, absolute and spelled as its names join; no message shows unescaped what `xtask` escapes | — |
   | `session` | `workspace` | `session::parse` of the input; for a session that parses, `Session::to_text`, `session::parse` of that text, and `Session::to_text` again | a session that parses keeps every limit (splits at most 8 deep of 2 to 16 panes with finite weights above 0; at most 64 groups and 1,024 editors; each group's `active` one of its editors, or 0 for none, and `active_group` a group; each editor's path absolute, with 1 to 1,024 cursors and finite scroll offsets from 0); it writes to a text that reads as the same session, and writes that again to the same text; a refusal is `TooLarge`, `Toml`, `Version` or `BadSessionFile`, and no message shows unescaped what `xtask` escapes | — |
+  | `regex` | `regex` | the input up to its first NUL byte, as a pattern, compiled with `Regex::with_options`, and the rest, cut to 128 bytes, as a text (the whole input is both without a NUL; each read as its lossy decoding); for a pattern that compiles, `find_iter`, `find`, `is_match` and `captures` of the text, the same searches over the text cut in up to four chunks where a hash of the input says, and `find_at` and `find_in_chunks` from each of the first 16 character boundaries | a refusal is a pattern error whose offset is in the pattern, at a character boundary, 0 for `PatternTooLong` and `TooLarge`, and `PatternTooLong` exactly when the pattern is over 4 KiB; matches are in the text, on character boundaries, in order, not overlapping, with no empty match where the last ended; `find`, `is_match` and group 0 of `captures` agree with the first match, and every group is inside it; the chunked searches give the same results; a search from an offset finds nothing before it | — |
 
-  Later: XML, plist, YAML, CSV, INI, DEFLATE, ZIP, PNG, Markdown, regex
-  compile, VT parser, JSON-RPC framing, LSP messages, CAP messages, git
+  Later: XML, plist, YAML, CSV, INI, DEFLATE, ZIP, PNG, Markdown, VT parser, JSON-RPC framing, LSP messages, CAP messages, git
   porcelain v2, cargo JSON diagnostics, tool version strings, each with
   its parser's task.
 - **Every `cargo test` replays.** A target's test runs, unchanged, every
@@ -472,7 +474,7 @@ The design is ADR-0027's; the engine's rustdoc
 | `cargo xtask layers` | A crate declares a workspace crate its matrix row doesn't allow (normal, dev or build dependency) or a path crate that isn't a member, members and matrix rows don't match, or `docs/01-architecture.md` breaks the rules below for how the matrix is written |
 | `cargo xtask unsafe-audit` | `unsafe` outside `sys`/`platform`, a block or `unsafe impl` without `// SAFETY:`, the `unsafe_code` lint relaxed in source outside their crate roots, a `pub unsafe fn` without `# Safety`, an `extern` block outside `sys`, an exported macro in `sys`/`platform` that takes its caller's tokens and holds `unsafe` in any form, a library crate root other than theirs without `#![doc(test(attr(forbid(unsafe_code))))]`, exactly so, at crate level (ADR-0036), a proc-macro crate, `unsafe` in a code block of the documentation outside `sys`/`platform`, or a `doc =` value or included file it cannot read (ADR-0037), an exported macro outside `sys`/`platform` that lets a `tt` or `ident` fragment reach braces or an item it writes, a macro that defines a macro, or `include_str` as a name of its own outside `sys`/`platform` (ADR-0038), or one of the listed ways of bringing in code it did not read |
 | `cargo xtask headers` | A source file (Rust, shell script, workflow, HTML, CSS, JavaScript) does not start with the Apache-2.0 header of `LICENSE`'s appendix in its comment syntax, then a blank line (after a script's `#!` line or an HTML file's doctype), unless it is exempt by path; a source file is over 8 MiB or not UTF-8; or anything under the root is a symbolic link (ADR-0021, ADR-0030) |
-| `cargo xtask ucd [--check]` | A file in `crates/text/ucd/18.0.0/` is missing, a symbolic link, not a regular file, over 4 MiB, not UTF-8 or not matching its SHA-256 pin; a property file does not parse (a wrong first line, `@missing` default or `# Total code points:` count, an unknown value, a code point assigned twice); a code point is both ZWJ and Extended_Pictographic; or, with `--check` (the `ci` step), `crates/text/src/pos/grapheme/tables.rs` is missing, a link or not what the files generate. Without `--check` it writes that file when it changed |
+| `cargo xtask ucd [--check]` | A file in `crates/text/ucd/18.0.0/` or `crates/regex/ucd/18.0.0/` is missing, a symbolic link, not a regular file, over 4 MiB, not UTF-8 or not matching its SHA-256 pin; a property file does not parse (a wrong first line, `@missing` default or `# Total code points:` count, an unknown value, a code point assigned twice); a code point is both ZWJ and Extended_Pictographic; a property name means two things, or a folded value folds again; or, with `--check` (the `ci` step), `crates/text/src/pos/grapheme/tables.rs` or `crates/regex/src/unicode/tables.rs` is missing, a link or not what its files generate. Without `--check` it writes each that changed |
 | `cargo xtask tools` | Not yet implemented (M5.1). Planned: a `toolchains/*.toml` descriptor lacks a pinned version, HTTPS official source, SHA-256 (for downloads) or license |
 | `cargo xtask theme` | A pair of colors that a theme in `themes/` lists in its `[[contrast.use]]` falls below its minimum, unrounded: 4.5:1 for `normal` text, 3:1 for `large` text and UI glyphs, by WCAG 2.x's formula; a translucent surface is composited over a translucent color; a `solid` value is translucent, given for an opaque value, or more than one level a channel from its value over `bg` as `core` composites it; `colors.bg` is missing or translucent; `[colors]` or `[contrast]` is missing or not a table, a color is not a table, or has no `value` or one that is not a string or does not parse (which is its one violation: what names it adds none), `[contrast]` has a key but `text`, `on` and `use`, its `text`, `on` or `use` is missing, empty or names no color of the file, an entry of `use` is not a table, lacks `text`, `on` or `size`, names in `text` or `over` no color of the file, has a `size` but `normal` and `large` or a key it does not have; a theme does not parse within its limits (1 MiB, 8 levels); `themes/` is missing, a symbolic link or not a directory, holds no `.toml` file, or holds a link, or something named like a theme that is not a regular file or whose name is not UTF-8. It prints each theme's contrast table in the Markdown of `docs/subsystems/ui-and-theme.md` → Contrast, which a test compares with it byte for byte, and how many pairs it checked (ADR-0047). A step of `ci` |
 | `cargo xtask golden [--bless <scene>...]` | A scene's command fails; a scene differs from its reference by more than its crate's tolerance, or has no reference, or a reference of another size or that does not decode; a reference no scene drew, or anything else in `tests/golden/`; a scene file that is not a PAM it reads, or a scene name two crates draw; a member with a `golden` test and no row in `SCENES`, or a row whose member has no such test; drawing crates drew nothing and there are no references; `cargo metadata` fails; or `target/golden/`, `tests/golden/` or a directory on the way to either is a symbolic link, or cannot be read or written. With `--bless`, also a name that no scene drew; then nothing is written ("Golden frames", ADR-0044). A step of `ci`, without `--bless`. TUI snapshots join with M7 |
@@ -937,10 +939,11 @@ network through its tool.
     be a table whose only key is `workspace`, set to `true`, which is what
     `edition.workspace = true` and `edition = { workspace = true }` both
     are. A literal value, a missing key, `workspace = false` or another key
-    beside it fails. The exceptions are `cargobay-font`'s and
-    `cargobay-text`'s `license`, which must be exactly the strings
-    `Apache-2.0 AND OFL-1.1` and `Apache-2.0 AND Unicode-3.0`
-    (`OWN_LICENSES`).
+    beside it fails. The exceptions are the `license` of
+    `cargobay-font`, which must be exactly the string
+    `Apache-2.0 AND OFL-1.1`, and of `cargobay-text` and `cargobay-regex`,
+    which must be exactly `Apache-2.0 AND Unicode-3.0` (`OWN_LICENSES`,
+    ADR-0084).
   - For `xtask`, `cargobay-testkit` and `cargobay-bench`,
     `package.publish` must be `false`. Missing, `true`, a list of
     registries (`[]` included) and `publish.workspace = true` fail.
@@ -1400,8 +1403,9 @@ network through its tool.
   is every symbolic link (above). A file it cannot read stops the check: `headers: FAILED:
   <reason>`.
 - Exempt by path (`EXEMPT` in `xtask/src/headers.rs`, ADR-0021):
-  `crates/text/src/pos/grapheme/tables.rs`, which `ucd` generates and
-  which keeps the Unicode data's notice instead (ADR-0018).
+  `crates/text/src/pos/grapheme/tables.rs` and
+  `crates/regex/src/unicode/tables.rs`, which `ucd` generates and which
+  keep the Unicode data's notice instead (ADR-0018, ADR-0084).
 - Notes give the number of files whose header was checked (not those too
   large or not UTF-8) and the exempt files found, each with its reason.
 - A unit test compares its header with `LICENSE`'s appendix, so a change
@@ -1562,8 +1566,26 @@ network through its tool.
   - Without `--check`, the output's directories are checked again just
     before writing. A missing one is made one level at a time, and each is
     checked again once made.
-- It opens no sockets and starts no process. Its parser is not a fuzz
-  target, because its inputs are pinned (ADR-0018).
+- A second set, `cargobay-regex`'s (ADR-0084, `xtask/src/ucd/regex.rs`),
+  is checked and written the same way, after the first, and a violation of
+  one does not stop the other:
+  - Inputs: `DerivedGeneralCategory.txt`, `Scripts.txt`,
+    `ScriptExtensions.txt`, `CaseFolding.txt`, `PropertyValueAliases.txt`
+    and `license.txt` in `crates/regex/ucd/18.0.0/`, each pinned.
+  - Each file's first line and `@missing` default must be the expected
+    ones, every data line must parse and name known values, no code point
+    may get one property twice, and each `# Total code points:` line must
+    count. A name, matched loosely, may not name both a category and a
+    script, and a value a code point folds to may not fold again.
+  - Output: `crates/regex/src/unicode/tables.rs`: the names of the
+    general categories and their groups, and of the scripts; sorted ranges
+    of each code point's general category, its script, and its script
+    extensions where they differ from its script; and the case orbits of
+    the `C` and `S` lines of `CaseFolding.txt`. Its directories, `crates/regex`,
+    `crates/regex/ucd`, `crates/regex/ucd/18.0.0`, `crates/regex/src` and
+    `crates/regex/src/unicode`, are checked as the first set's are.
+- It opens no sockets and starts no process. Its parsers are not fuzz
+  targets, because their inputs are pinned (ADR-0018).
 - Not covered:
   - Races. std has no `openat`, so a directory swapped for a link between
     the check and the open is followed. A link committed to the repository

@@ -394,8 +394,8 @@ mod tests {
             "{text}"
         );
         assert!(text.contains(
-            "  ucd           crates/text/src/pos/grapheme/tables.rs is what crates/text/ucd/18.0.0 \
-             generates (without --check: write it)\n"
+            "  ucd           the Unicode tables of text and regex are what the files in their \
+             ucd/18.0.0 generate (without --check: write them)\n"
         ));
         assert!(
             text.contains(
@@ -617,7 +617,7 @@ mod tests {
         );
         assert_eq!(
             usage_error(&["fuzz-smoke", "--target", "yaml"]),
-            "unknown fuzz target `yaml`; the targets are: json, toml, qoi, encoding, ttf, theme, keymap, ignore, settings, session"
+            "unknown fuzz target `yaml`; the targets are: json, toml, qoi, encoding, ttf, theme, keymap, ignore, settings, session, regex"
         );
         assert_eq!(
             usage_error(&["fuzz-smoke", "--secs", "soon"]),
@@ -769,27 +769,36 @@ mod tests {
 
     #[test]
     fn ucd_checks_with_check_and_writes_without() {
+        // Both sets: `text`'s grapheme tables, then `regex`'s (ADR-0084).
         let tree = ucd::testing::tree_with_inputs("main-ucd");
-        let output = tree.path().join(ucd::OUTPUT);
+        let outputs = [ucd::OUTPUT, ucd::REGEX_OUTPUT].map(|output| tree.path().join(output));
 
         let (passed, text) = run_on(&["ucd", "--check"], tree.path());
         assert!(!passed, "{text}");
         assert!(
             text.ends_with(&format!(
-                "violation: {} is missing; run cargo xtask ucd\nucd: FAILED (1 violation)\n",
-                ucd::OUTPUT
+                "violation: {} is missing; run cargo xtask ucd\n\
+                 violation: {} is missing; run cargo xtask ucd\n\
+                 ucd: FAILED (2 violations)\n",
+                ucd::OUTPUT,
+                ucd::REGEX_OUTPUT
             )),
             "{text}"
         );
-        assert!(!output.exists(), "--check wrote the tables");
+        for output in &outputs {
+            assert!(!output.exists(), "--check wrote {}", output.display());
+        }
 
         let (passed, text) = run_on(&["ucd"], tree.path());
         assert!(passed, "{text}");
+        assert!(text.contains(&format!("wrote {}\n", ucd::OUTPUT)), "{text}");
         assert!(
-            text.ends_with(&format!("wrote {}\nucd: ok\n", ucd::OUTPUT)),
+            text.ends_with(&format!("wrote {}\nucd: ok\n", ucd::REGEX_OUTPUT)),
             "{text}"
         );
-        assert!(output.is_file());
+        for output in &outputs {
+            assert!(output.is_file(), "{}", output.display());
+        }
 
         // The option may come after `--root` too.
         let mut out = Vec::new();
@@ -805,14 +814,18 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.ends_with("ranges (Unicode 18.0.0)\nucd: ok\n"),
+            text.ends_with("case orbit entries (Unicode 18.0.0)\nucd: ok\n"),
             "{text}"
         );
 
         let (passed, text) = run_on(&["ucd"], tree.path());
         assert!(passed, "{text}");
         assert!(
-            text.ends_with(&format!("{} is up to date\nucd: ok\n", ucd::OUTPUT)),
+            text.contains(&format!("{} is up to date\n", ucd::OUTPUT)),
+            "{text}"
+        );
+        assert!(
+            text.ends_with(&format!("{} is up to date\nucd: ok\n", ucd::REGEX_OUTPUT)),
             "{text}"
         );
     }

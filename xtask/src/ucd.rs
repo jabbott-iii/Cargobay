@@ -12,10 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! `cargo xtask ucd [--check]`: the grapheme tables of `cargobay-text` are
-//! what the Unicode data kept in the repository generates (ADR-0018).
+//! `cargo xtask ucd [--check]`: the grapheme tables of `cargobay-text` and
+//! the property tables of `cargobay-regex` are what the Unicode data kept in
+//! the repository generates (ADR-0018, ADR-0084).
 //!
 //! New in Cargobay; nothing here is ported from Nadir.
+//!
+//! Each of the two [`SETS`] has its own directory of inputs, its pins and
+//! its output, and is checked or written on its own, the grapheme set
+//! first; a violation of one does not stop the other. What follows is the
+//! grapheme set; the `regex` submodule describes the other, whose inputs
+//! and output are walked, pinned and written the same way.
 //!
 //! The inputs are the official Unicode 18.0.0 files in [`DIR`], each pinned
 //! by its SHA-256 in [`PINS`]. Before any of them is read, each directory
@@ -57,6 +64,41 @@ use cargobay_core::hash::{sha256, to_hex};
 use crate::check::Report;
 use crate::error::Error;
 use crate::walk;
+
+mod regex;
+
+pub(crate) use regex::OUTPUT as REGEX_OUTPUT;
+
+/// What a set's builder makes of its inputs: the generated file and the
+/// note that sums it up.
+type Built = Result<(String, String), Error>;
+
+/// One set of inputs and the file they generate.
+pub(crate) struct Set {
+    /// The directory of the inputs, relative to the repository root.
+    pub(crate) dir: &'static str,
+    /// The generated file, relative to the repository root.
+    pub(crate) output: &'static str,
+    /// The directory of [`output`](Self::output).
+    output_dir: &'static str,
+    /// Each input in [`dir`](Self::dir) and its SHA-256.
+    pub(crate) pins: &'static [(&'static str, &'static str)],
+    /// The generated file and the note that sums it up, from the texts of
+    /// the inputs, in the order of [`pins`](Self::pins).
+    build: fn(&[String]) -> Built,
+}
+
+/// `cargobay-text`'s grapheme tables (ADR-0018).
+pub(crate) const GRAPHEMES: Set = Set {
+    dir: DIR,
+    output: OUTPUT,
+    output_dir: OUTPUT_DIR,
+    pins: &PINS,
+    build: build_graphemes,
+};
+
+/// Every set, in the order `check` and `write` take them.
+pub(crate) const SETS: [&Set; 2] = [&GRAPHEMES, &regex::SET];
 
 /// The directory of the Unicode data, relative to the repository root.
 pub(crate) const DIR: &str = "crates/text/ucd/18.0.0";
@@ -180,7 +222,44 @@ const EMOJI_PROPERTIES: [&str; 6] = [
 /// The comment that ends a section of a property file with its count.
 const TOTAL: &str = "# Total code points:";
 
-/// `cargo xtask ucd --check`: [`OUTPUT`] is what the files in [`DIR`]
+/// `cargo xtask ucd --check`: [`check_set`] for each of the [`SETS`], in
+/// turn, into one report. A violation that both name (a directory on the
+/// way to both) is listed once.
+///
+/// # Errors
+///
+/// As for [`check_set`]: the first error stops the run.
+pub(crate) fn check(root: &Path) -> Result<Report, Error> {
+    every_set(|set| check_set(root, set))
+}
+
+/// `cargo xtask ucd`: [`write_set`] for each of the [`SETS`], as [`check`]
+/// does.
+///
+/// # Errors
+///
+/// As for [`write_set`]: the first error stops the run.
+pub(crate) fn write(root: &Path) -> Result<Report, Error> {
+    every_set(|set| write_set(root, set))
+}
+
+/// The reports of `run` for each of the [`SETS`], joined, each violation
+/// once.
+fn every_set(mut run: impl FnMut(&Set) -> Result<Report, Error>) -> Result<Report, Error> {
+    let mut report = Report::default();
+    for set in SETS {
+        let one = run(set)?;
+        report.notes.extend(one.notes);
+        for violation in one.violations {
+            if !report.violations.contains(&violation) {
+                report.violations.push(violation);
+            }
+        }
+    }
+    Ok(report)
+}
+
+/// The `--check` of one set: its output is what the files in its directory
 /// generate. A missing input or output, a linked one, one past a directory
 /// that is linked or is not a directory, or an input that fails its pin is
 /// a violation.
@@ -189,18 +268,19 @@ const TOTAL: &str = "# Total code points:";
 ///
 /// [`Error::Read`] if a file cannot be read (or is too large or not UTF-8),
 /// and [`Error::Doc`] if a property file does not parse.
-pub(crate) fn check(root: &Path) -> Result<Report, Error> {
+pub(crate) fn check_set(root: &Path, set: &Set) -> Result<Report, Error> {
     let mut report = Report::default();
-    let Some((tables, output_dir)) = generate(root, &mut report)? else {
+    let Some((tables, output_dir)) = generate(root, set, &mut report)? else {
         return Ok(report);
     };
-    let path = root.join(OUTPUT);
+    let (output, dir) = (set.output, set.dir);
+    let path = root.join(output);
     match output_entry(&path, &output_dir)? {
         Entry::File => {
             let current = read_output(&path)?;
             if current != tables.as_bytes() {
                 report.violations.push(format!(
-                    "{OUTPUT} is not what {DIR} generates (first difference at line {}); run \
+                    "{output} is not what {dir} generates (first difference at line {}); run \
                      cargo xtask ucd",
                     first_difference(tables.as_bytes(), &current)
                 ));
@@ -208,44 +288,45 @@ pub(crate) fn check(root: &Path) -> Result<Report, Error> {
         }
         Entry::Missing => report
             .violations
-            .push(format!("{OUTPUT} is missing; run cargo xtask ucd")),
-        unusable => report.violations.push(unusable_output(&unusable)),
+            .push(format!("{output} is missing; run cargo xtask ucd")),
+        unusable => report.violations.push(unusable_output(output, &unusable)),
     }
     Ok(report)
 }
 
-/// `cargo xtask ucd`: writes [`OUTPUT`] if it is not what the files in
-/// [`DIR`] generate. Nothing is written when there is a violation: an input
-/// is missing, linked or fails its pin, a directory on the way to an input
-/// or the output is a link or not a directory, or the output is a link or
-/// not a regular file.
+/// The writing of one set: writes its output if it is not what the files
+/// in its directory generate. Nothing is written when there is a
+/// violation: an input is missing, linked or fails its pin, a directory on
+/// the way to an input or the output is a link or not a directory, or the
+/// output is a link or not a regular file.
 ///
 /// # Errors
 ///
-/// As for [`check`], and [`Error::Write`] if the file or a directory on the
-/// way to it cannot be made or written.
-pub(crate) fn write(root: &Path) -> Result<Report, Error> {
+/// As for [`check_set`], and [`Error::Write`] if the file or a directory
+/// on the way to it cannot be made or written.
+pub(crate) fn write_set(root: &Path, set: &Set) -> Result<Report, Error> {
     let mut report = Report::default();
-    let Some((tables, output_dir)) = generate(root, &mut report)? else {
+    let Some((tables, output_dir)) = generate(root, set, &mut report)? else {
         return Ok(report);
     };
-    let path = root.join(OUTPUT);
+    let output = set.output;
+    let path = root.join(output);
     match output_entry(&path, &output_dir)? {
         Entry::File if read_output(&path)? == tables.as_bytes() => {
-            report.notes.push(format!("{OUTPUT} is up to date"));
+            report.notes.push(format!("{output} is up to date"));
         }
         Entry::File | Entry::Missing => {
             // Walked again just before writing, making what is missing one
             // level at a time: a link that appeared since the first walk is
             // refused too.
-            if let Err(violation) = directories(root, OUTPUT_DIR, true)? {
+            if let Err(violation) = directories(root, set.output_dir, true)? {
                 report.violations.push(violation);
                 return Ok(report);
             }
             replace(&path, &tables)?;
-            report.notes.push(format!("wrote {OUTPUT}"));
+            report.notes.push(format!("wrote {output}"));
         }
-        unusable => report.violations.push(unusable_output(&unusable)),
+        unusable => report.violations.push(unusable_output(output, &unusable)),
     }
     Ok(report)
 }
@@ -348,8 +429,8 @@ fn directories(root: &Path, dir: &str, create: bool) -> Result<Result<Walk, Stri
     Ok(Ok(Walk::Present))
 }
 
-/// What is at [`OUTPUT`], whose directory the walk `dir` found: nothing if
-/// that is missing, without looking any further.
+/// What is at a set's output, whose directory the walk `dir` found:
+/// nothing if that is missing, without looking any further.
 fn output_entry(path: &Path, dir: &Walk) -> Result<Entry, Error> {
     match dir {
         Walk::Present => entry(path),
@@ -357,29 +438,30 @@ fn output_entry(path: &Path, dir: &Walk) -> Result<Entry, Error> {
     }
 }
 
-/// The violation for an [`OUTPUT`] that is neither missing nor a regular
+/// The violation for an `output` that is neither missing nor a regular
 /// file.
-fn unusable_output(entry: &Entry) -> String {
+fn unusable_output(output: &str, entry: &Entry) -> String {
     match entry {
         Entry::Link => format!(
-            "{OUTPUT} is a symbolic link, which ucd does not follow or replace; remove it, then \
+            "{output} is a symbolic link, which ucd does not follow or replace; remove it, then \
              run cargo xtask ucd"
         ),
-        _ => format!("{OUTPUT} is not a regular file; remove it, then run cargo xtask ucd"),
+        _ => format!("{output} is not a regular file; remove it, then run cargo xtask ucd"),
     }
 }
 
-/// Checks the directories on the way to [`DIR`] and [`OUTPUT`] in `root`,
-/// then the pinned files and, if they all pass, generates the tables,
-/// adding the notes to `report`. Returns the tables and what the walk of
-/// the output's directory found, or `None`, with nothing parsed, if there
-/// was a violation, which is then in `report`. A directory that is a
-/// violation stops everything: no input is read.
-fn generate(root: &Path, report: &mut Report) -> Result<Option<(String, Walk)>, Error> {
-    let inputs = directories(root, DIR, false)?;
-    let output = directories(root, OUTPUT_DIR, false)?;
+/// Checks the directories on the way to `set`'s inputs and output in
+/// `root`, then the pinned files and, if they all pass, generates the
+/// tables, adding the notes to `report`. Returns the tables and what the
+/// walk of the output's directory found, or `None`, with nothing parsed,
+/// if there was a violation, which is then in `report`. A directory that is
+/// a violation stops everything: no input is read.
+fn generate(root: &Path, set: &Set, report: &mut Report) -> Result<Option<(String, Walk)>, Error> {
+    let inputs = directories(root, set.dir, false)?;
+    let output = directories(root, set.output_dir, false)?;
     for walk in [&inputs, &output] {
-        // `crates` and `crates/text` are on both ways: each is named once.
+        // `crates` and the crate's own directory are on both ways: each is
+        // named once.
         if let Err(violation) = walk
             && !report.violations.contains(violation)
         {
@@ -389,31 +471,30 @@ fn generate(root: &Path, report: &mut Report) -> Result<Option<(String, Walk)>, 
     let (Ok(inputs), Ok(output)) = (inputs, output) else {
         return Ok(None);
     };
-    let mut texts = Vec::with_capacity(PINS.len());
-    for (file, pin) in PINS {
+    let mut texts = Vec::with_capacity(set.pins.len());
+    for &(file, pin) in set.pins {
         let found = match inputs {
-            Walk::Present => pinned(root, file, pin)?,
-            Walk::Missing => Err(format!("{DIR}/{file} is missing")),
+            Walk::Present => pinned(root, set.dir, file, pin)?,
+            Walk::Missing => Err(format!("{}/{file} is missing", set.dir)),
         };
         match found {
             Ok(text) => texts.push(text),
             Err(violation) => report.violations.push(violation),
         }
     }
-    // Only when every file passed are all five there.
-    let [gcb, emoji, derived, _, _] = texts.as_slice() else {
+    // Only when every file passed are they all there.
+    if texts.len() != set.pins.len() {
         return Ok(None);
-    };
+    }
     report.notes.push(format!(
-        "checked {} files in {DIR} against their SHA-256 pins",
-        PINS.len()
+        "checked {} files in {} against their SHA-256 pins",
+        set.pins.len(),
+        set.dir
     ));
-    let props = properties(gcb, emoji, derived)?;
-    let ranges = ranges(&props);
-    let tables = render(&ranges, &PINS[..3]);
+    let (tables, note) = (set.build)(&texts)?;
     if tables.len() as u64 > MAX_OUTPUT_BYTES {
         return Err(Error::Doc {
-            path: OUTPUT.to_string(),
+            path: set.output.to_string(),
             line: 0,
             detail: format!(
                 "the tables would be {} bytes, over the {MAX_OUTPUT_BYTES}-byte limit",
@@ -421,23 +502,37 @@ fn generate(root: &Path, report: &mut Report) -> Result<Option<(String, Walk)>, 
             ),
         });
     }
-    report.notes.push(format!(
-        "{OUTPUT}: {} ranges (Unicode {VERSION})",
-        ranges.len()
-    ));
+    report.notes.push(format!("{}: {note}", set.output));
     Ok(Some((tables, output)))
 }
 
-/// The text of `file` in [`DIR`], whose directories the walk found
-/// present, or the violation that keeps it from being used: it is missing,
-/// a link, not a regular file, or not the file `pin` names.
+/// [`GRAPHEMES`]' tables from its five inputs, in [`PINS`]' order, and
+/// their note.
+///
+/// # Errors
+///
+/// As for [`properties`].
+fn build_graphemes(texts: &[String]) -> Result<(String, String), Error> {
+    let [gcb, emoji, derived, _, _] = texts else {
+        unreachable!("`generate` passes one text for each of the five pins");
+    };
+    let props = properties(gcb, emoji, derived)?;
+    let ranges = ranges(&props);
+    let tables = render(&ranges, &PINS[..3]);
+    let note = format!("{} ranges (Unicode {VERSION})", ranges.len());
+    Ok((tables, note))
+}
+
+/// The text of `file` in `dir`, whose directories the walk found present,
+/// or the violation that keeps it from being used: it is missing, a link,
+/// not a regular file, or not the file `pin` names.
 ///
 /// # Errors
 ///
 /// [`Error::Read`] if it cannot be read, is over [`MAX_INPUT_BYTES`] or is
 /// not UTF-8.
-fn pinned(root: &Path, file: &str, pin: &str) -> Result<Result<String, String>, Error> {
-    let shown = format!("{DIR}/{file}");
+fn pinned(root: &Path, dir: &str, file: &str, pin: &str) -> Result<Result<String, String>, Error> {
+    let shown = format!("{dir}/{file}");
     let path = root.join(&shown);
     match entry(&path)? {
         Entry::File => {}
@@ -544,19 +639,27 @@ fn replace(path: &Path, contents: &str) -> Result<(), Error> {
 /// U+000D that is not exactly `LF` or `CR`.
 fn properties(gcb: &str, emoji: &str, derived: &str) -> Result<Vec<u8>, Error> {
     first_line(
+        DIR,
         GCB_FILE,
         gcb,
         &format!("# GraphemeBreakProperty-{VERSION}.txt"),
     )?;
-    has_line(GCB_FILE, gcb, "# @missing: 0000..10FFFF; Other")?;
-    first_line(EMOJI_FILE, emoji, "# emoji-data.txt")?;
-    has_line(EMOJI_FILE, emoji, &format!("# Version: {EMOJI_VERSION}"))?;
+    has_line(DIR, GCB_FILE, gcb, "# @missing: 0000..10FFFF; Other")?;
+    first_line(DIR, EMOJI_FILE, emoji, "# emoji-data.txt")?;
+    has_line(
+        DIR,
+        EMOJI_FILE,
+        emoji,
+        &format!("# Version: {EMOJI_VERSION}"),
+    )?;
     first_line(
+        DIR,
         DERIVED_FILE,
         derived,
         &format!("# DerivedCoreProperties-{VERSION}.txt"),
     )?;
     has_line(
+        DIR,
         DERIVED_FILE,
         derived,
         "# @missing: 0000..10FFFF; InCB; None",
@@ -592,25 +695,27 @@ fn properties(gcb: &str, emoji: &str, derived: &str) -> Result<Vec<u8>, Error> {
     Ok(props)
 }
 
-/// Fails unless the first line of `file`'s `text` is `expected`.
-fn first_line(file: &str, text: &str, expected: &str) -> Result<(), Error> {
+/// Fails unless the first line of `file`'s `text` is `expected`; `dir`
+/// is where `file` is, for the error.
+fn first_line(dir: &str, file: &str, text: &str, expected: &str) -> Result<(), Error> {
     if text.lines().next() == Some(expected) {
         return Ok(());
     }
     Err(Error::Doc {
-        path: format!("{DIR}/{file}"),
+        path: format!("{dir}/{file}"),
         line: 1,
         detail: format!("the first line must be `{expected}`"),
     })
 }
 
-/// Fails unless some line of `file`'s `text` is `expected`.
-fn has_line(file: &str, text: &str, expected: &str) -> Result<(), Error> {
+/// Fails unless some line of `file`'s `text` is `expected`; `dir` is
+/// where `file` is, for the error.
+fn has_line(dir: &str, file: &str, text: &str, expected: &str) -> Result<(), Error> {
     if text.lines().any(|line| line == expected) {
         return Ok(());
     }
     Err(Error::Doc {
-        path: format!("{DIR}/{file}"),
+        path: format!("{dir}/{file}"),
         line: 0,
         detail: format!("no line is `{expected}`"),
     })
@@ -620,11 +725,6 @@ fn has_line(file: &str, text: &str, expected: &str) -> Result<(), Error> {
 /// bits a line's fields (the code points first) set, `None` for a line that
 /// is not kept, or what is wrong with them. `mask` is the property's bits:
 /// a code point that already has any of them is assigned twice.
-///
-/// A data line is what comes before its first `#`, trimmed; blank ones are
-/// skipped. Its fields are separated by `;` and trimmed. Each
-/// `# Total code points: N` line must count the code points kept since the
-/// one before it, unless there were none.
 fn parse(
     file: &str,
     text: &str,
@@ -632,15 +732,47 @@ fn parse(
     value: fn(&[&str]) -> Result<Option<u8>, String>,
     props: &mut [u8],
 ) -> Result<(), Error> {
+    each_line(DIR, file, text, |first, last, fields| {
+        let Some(bits) = value(fields)? else {
+            return Ok(false);
+        };
+        for code_point in first..=last {
+            let slot = &mut props[code_point as usize];
+            if *slot & mask != 0 {
+                return Err(format!(
+                    "U+{code_point:04X} is assigned this property twice"
+                ));
+            }
+            *slot |= bits;
+        }
+        Ok(true)
+    })
+}
+
+/// Calls `line` with the code points and the fields (the code points
+/// first) of each data line of `file`'s `text`, in `dir`. `line` returns
+/// whether it kept the line's code points, or what is wrong with the line,
+/// which becomes an [`Error::Doc`] naming the file and line.
+///
+/// A data line is what comes before its first `#`, trimmed; blank ones are
+/// skipped. Its fields are separated by `;` and trimmed. Each
+/// `# Total code points: N` line must count the code points kept since the
+/// one before it, unless there were none.
+fn each_line(
+    dir: &str,
+    file: &str,
+    text: &str,
+    mut line: impl FnMut(u32, u32, &[&str]) -> Result<bool, String>,
+) -> Result<(), Error> {
     let doc = |line: usize, detail: String| Error::Doc {
-        path: format!("{DIR}/{file}"),
+        path: format!("{dir}/{file}"),
         line,
         detail,
     };
     let mut kept = 0;
-    for (index, line) in text.lines().enumerate() {
+    for (index, text_line) in text.lines().enumerate() {
         let number = index + 1;
-        if let Some(total) = line.strip_prefix(TOTAL) {
+        if let Some(total) = text_line.strip_prefix(TOTAL) {
             let total = total.trim();
             let Ok(total) = total.parse::<usize>() else {
                 return Err(doc(number, format!("`{total}` is not a count")));
@@ -657,7 +789,10 @@ fn parse(
             kept = 0;
             continue;
         }
-        let data = line.split_once('#').map_or(line, |(data, _)| data).trim();
+        let data = text_line
+            .split_once('#')
+            .map_or(text_line, |(data, _)| data)
+            .trim();
         if data.is_empty() {
             continue;
         }
@@ -672,20 +807,9 @@ fn parse(
                 ),
             ));
         };
-        let Some(bits) = value(&fields).map_err(|detail| doc(number, detail))? else {
-            continue;
-        };
-        for code_point in first..=last {
-            let slot = &mut props[code_point as usize];
-            if *slot & mask != 0 {
-                return Err(doc(
-                    number,
-                    format!("U+{code_point:04X} is assigned this property twice"),
-                ));
-            }
-            *slot |= bits;
+        if line(first, last, &fields).map_err(|detail| doc(number, detail))? {
+            kept += (last - first) as usize + 1;
         }
-        kept += (last - first) as usize + 1;
     }
     Ok(())
 }
@@ -790,17 +914,17 @@ fn names(value: u8) -> String {
     parts.join(" | ")
 }
 
-/// The generated file: `ranges`, with `sources` (each property file and its
-/// SHA-256) in its header. LF line endings, one entry per line, and nothing
-/// that depends on when or where it is generated.
-fn render(ranges: &[(u32, u32, u8)], sources: &[(&str, &str)]) -> String {
+/// The comment that starts a generated file: where it comes from (`dir`),
+/// each of its `sources` with its SHA-256, and the Unicode License, then a
+/// blank line.
+fn header(dir: &str, sources: &[(&str, &str)]) -> String {
     let width = sources
         .iter()
         .map(|(name, _)| name.len())
         .max()
         .unwrap_or(0);
     let mut text = format!(
-        "// @generated by `cargo xtask ucd` from {DIR}. Do not edit by hand.\n\
+        "// @generated by `cargo xtask ucd` from {dir}. Do not edit by hand.\n\
          //\n\
          // Sources and their SHA-256:\n"
     );
@@ -810,9 +934,19 @@ fn render(ranges: &[(u32, u32, u8)], sources: &[(&str, &str)]) -> String {
     text.push_str(&format!(
         "//\n\
          // Unicode data: Copyright © 1991-2026 Unicode, Inc., under the Unicode License v3\n\
-         // ({DIR}/license.txt).\n\
-         \n\
-         //! Grapheme cluster properties of every code point (ADR-0018); the bits are in \
+         // ({dir}/license.txt).\n\
+         \n"
+    ));
+    text
+}
+
+/// The generated file: `ranges`, with `sources` (each property file and its
+/// SHA-256) in its header. LF line endings, one entry per line, and nothing
+/// that depends on when or where it is generated.
+fn render(ranges: &[(u32, u32, u8)], sources: &[(&str, &str)]) -> String {
+    let mut text = header(DIR, sources);
+    text.push_str(&format!(
+        "//! Grapheme cluster properties of every code point (ADR-0018); the bits are in \
          `super::class`.\n\
          \n\
          use super::class::*;\n\
@@ -846,17 +980,21 @@ pub(crate) mod testing {
     use std::fs;
     use std::path::Path;
 
-    use super::{DIR, PINS};
+    use super::SETS;
     use crate::walk::testing::TempTree;
 
     /// A new [`TempTree`] for the test `name` with a copy of every pinned
-    /// file of the repository's [`DIR`], and nothing else.
+    /// file of each of the repository's [`SETS`], and nothing else.
     pub(crate) fn tree_with_inputs(name: &str) -> TempTree {
         let tree = TempTree::new(name);
-        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(DIR);
-        for (file, _) in PINS {
-            let bytes = fs::read(real.join(file)).expect("the repository has its Unicode data");
-            tree.write(&format!("{DIR}/{file}"), bytes);
+        for set in SETS {
+            let real = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join(set.dir);
+            for (file, _) in set.pins {
+                let bytes = fs::read(real.join(file)).expect("the repository has its Unicode data");
+                tree.write(&format!("{}/{file}", set.dir), bytes);
+            }
         }
         tree
     }
@@ -898,6 +1036,18 @@ mod tests {
 
     fn gcb_path() -> String {
         format!("{DIR}/{GCB_FILE}")
+    }
+
+    /// The grapheme set's `--check`, which most of these tests cover; the
+    /// module's own [`super::check`] runs every set, as tests near the end
+    /// show.
+    fn check(root: &Path) -> Result<Report, Error> {
+        check_set(root, &GRAPHEMES)
+    }
+
+    /// The grapheme set's writing, as for [`check`].
+    fn write(root: &Path) -> Result<Report, Error> {
+        write_set(root, &GRAPHEMES)
     }
 
     /// A tree where `write` has generated the output.

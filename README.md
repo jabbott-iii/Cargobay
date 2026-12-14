@@ -13,7 +13,9 @@ Lunaferra, its author's scripting language derived from Lua 5.5.
 workspace and its checks, the contribution workflow, license headers, the
 core library, JSON, TOML and its document model, which writes edits
 back, the text engine's rope, positions,
-selections, undo tree, encodings and atomic save, a fuzzer for the
+selections, undo tree, encodings and atomic save, a regular expression
+engine that runs in time linear in the text for every pattern, with
+Unicode classes and case folding, a fuzzer for the
 parsers, a benchmark harness with the text engine's suites, the
 glyph atlas's, the command palette's, the editor view's, and opening a
 100 MB file, and a

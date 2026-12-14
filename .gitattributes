@@ -1,10 +1,12 @@
-# The Unicode data is pinned by SHA-256 (ADR-0018): never convert its line
-# endings. The tables generated from it are compared byte for byte.
+# The Unicode data is pinned by SHA-256 (ADR-0018, ADR-0084): never convert
+# its line endings. The tables generated from it are compared byte for byte.
 crates/text/ucd/** -text
+crates/regex/ucd/** -text
 # toml-test's cases are compared byte for byte, and some are about CR, BOMs
 # and invalid UTF-8 (ADR-0026).
 crates/codec/tests/toml-test/** -text
 crates/text/src/pos/grapheme/tables.rs text eol=lf
+crates/regex/src/unicode/tables.rs text eol=lf
 # Fuzz seeds and saved crashes are inputs byte for byte: binary data, BOMs,
 # CR and invalid UTF-8 among them (ADR-0027).
 fuzz/** -text

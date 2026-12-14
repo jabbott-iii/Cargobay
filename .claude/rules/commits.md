@@ -21,8 +21,8 @@ so they can fill them in. Until **Git access** is filled in, treat it as "read-o
 - **Never commit:** `target/`, which holds the build output, the actual and diff images of
   `target/golden/`, and the demo page that `cargo xtask site` builds; everything else `.gitignore`
   excludes, signing material and `.env` files among it (`AGENTS.md` rule 7); and generated files the
-  docs don't ask for (the grapheme tables are generated and committed on purpose, by `cargo xtask
-  ucd`)
+  docs don't ask for (the Unicode tables of `text` and `regex` are generated and committed on
+  purpose, by `cargo xtask ucd`)
 - **Push effect:** a push to `main` runs `ci.yml` (the gate on Linux, macOS, and Windows) and
   `codeql.yml`; once CI passes on `main`, `pages.yml` builds the demo page and publishes it at
   https://jabbott.dev/Cargobay/, after the Pages source is switched to GitHub Actions (M0.14); a

@@ -197,8 +197,8 @@ pub(crate) const GOLDEN: Check = Check {
 };
 
 /// What `ucd` does, with and without `--check`.
-const UCD_ABOUT: &str = "crates/text/src/pos/grapheme/tables.rs is what crates/text/ucd/18.0.0 \
-                         generates (without --check: write it)";
+const UCD_ABOUT: &str = "the Unicode tables of text and regex are what the files in their \
+                         ucd/18.0.0 generate (without --check: write them)";
 
 /// `cargo xtask ucd --check`, the step of `ci`.
 pub(crate) const UCD: Check = Check {
