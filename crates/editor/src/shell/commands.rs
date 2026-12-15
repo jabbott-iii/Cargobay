@@ -257,7 +257,8 @@ impl Command {
 /// A registry of the shell's commands, each with its id and title, in
 /// [`Command::ALL`]'s order, then the editing commands, in
 /// [`edit::Command::ALL`]'s (M4.2, ADR-0065), then the workbench's, in
-/// [`workbench::Command::ALL`]'s (M4.13): the registry the default keymap
+/// [`workbench::Command::ALL`]'s (M4.13), then find's, in
+/// [`workbench::FindCommand::ALL`]'s (M4.16): the registry the default keymap
 /// and the user's bindings are read against. The shell's palette lists
 /// the commands of it that the shell runs, and a
 /// [`Workbench`](workbench::Workbench)'s every one.
@@ -269,7 +270,10 @@ impl Command {
 /// let registry = registry();
 /// assert_eq!(
 ///     registry.len(),
-///     Command::ALL.len() + edit::Command::ALL.len() + workbench::Command::ALL.len()
+///     Command::ALL.len()
+///         + edit::Command::ALL.len()
+///         + workbench::Command::ALL.len()
+///         + workbench::FindCommand::ALL.len()
 /// );
 /// assert_eq!(
 ///     registry.get("palette.open").map(|entry| entry.title()),
@@ -292,6 +296,8 @@ pub fn registry() -> Registry {
     );
     workbench::Command::register(&mut registry)
         .expect("the workbench's ids are valid, distinct and none of the others: tests check them");
+    workbench::FindCommand::register(&mut registry)
+        .expect("find's ids are valid, distinct and none of the others: tests check them");
     registry
 }
 
@@ -510,20 +516,27 @@ mod tests {
         let registry = registry();
         assert_eq!(
             registry.len(),
-            14 + 40 + 6,
-            "the shell's, then the editor's, then the workbench's, its save among them"
+            14 + 40 + 6 + 9,
+            "the shell's, then the editor's, then the workbench's, its save among them, then \
+             find's (M4.16)"
         );
         let (shell, rest) = registry.entries().split_at(Command::ALL.len());
-        let (editing, workbench) = rest.split_at(edit::Command::ALL.len());
+        let (editing, rest) = rest.split_at(edit::Command::ALL.len());
+        let (workbench, find) = rest.split_at(workbench::Command::ALL.len());
         for (entry, command) in shell.iter().zip(Command::ALL) {
             assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
         }
         for (entry, command) in editing.iter().zip(edit::Command::ALL) {
             assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
         }
-        assert_eq!(workbench.len(), workbench::Command::ALL.len());
         for (entry, command) in workbench.iter().zip(workbench::Command::ALL) {
             assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
+        }
+        assert_eq!(find.len(), workbench::FindCommand::ALL.len());
+        for (entry, command) in find.iter().zip(workbench::FindCommand::ALL) {
+            assert_eq!((entry.id(), entry.title()), (command.id(), command.title()));
+            assert!(crate::command::is_valid_id(command.id()), "{command:?}");
+            assert_eq!(workbench::FindCommand::from_id(command.id()), Some(command));
         }
     }
 

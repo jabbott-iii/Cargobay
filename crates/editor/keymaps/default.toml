@@ -31,6 +31,19 @@ f1 = "palette.open"
 # Files (M4.3, ADR-0082): save the file of the editor with focus.
 "ctrl+s" = "file.save"
 
+# Find and replace in a file (M4.16, ADR-0088), Visual Studio Code's keys:
+# open the find widget, with its replace row; the next and the previous
+# match; its three toggles; and replace one match, or all of them.
+"ctrl+f" = "find.open"
+"ctrl+h" = "find.openReplace"
+f3 = "find.next"
+"shift+f3" = "find.previous"
+"alt+c" = "find.toggleMatchCase"
+"alt+w" = "find.toggleWholeWord"
+"alt+r" = "find.toggleRegex"
+"ctrl+shift+1" = "find.replace"
+"ctrl+alt+enter" = "find.replaceAll"
+
 # Motions; with Shift, each selects as it moves.
 left = "editor.cursorLeft"
 "shift+left" = "editor.cursorLeftSelect"

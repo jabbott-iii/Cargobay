@@ -200,6 +200,16 @@ impl Pattern {
         self.find_iter_watched(text, None)
     }
 
+    /// [`Pattern::find_iter`], which ends once `stop` is set: the regular
+    /// expression reads `text` a chunk at a time only while it is clear,
+    /// so the matches end within a chunk of text, even inside one slow
+    /// match. A caller tells that end from the text's by `stop`, which it
+    /// reads after the last match. M4.16's find in a file runs its jobs
+    /// with it, so that a newer search stops an older one (ADR-0088).
+    pub fn find_iter_until<'a>(&'a self, text: &'a Rope, stop: &'a AtomicBool) -> Matches<'a> {
+        self.find_iter_watched(text, Some(stop))
+    }
+
     /// [`Pattern::find_iter`], reading `text` only while `stop` is clear: a
     /// search the owner stops ends within a chunk of text, even inside one
     /// slow match, and its caller tells that end from the text's by `stop`.

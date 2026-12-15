@@ -63,6 +63,7 @@ use cargobay_gui::{Gui, GuiError, Icon, icons};
 use cargobay_platform::clipboard::Selection;
 use cargobay_platform::window::WindowConfig;
 use cargobay_ui::UiError;
+use cargobay_ui::metrics::TextMetrics;
 
 use crate::app::{App, Dirs, WindowRequest};
 use crate::settings::Logged;
@@ -224,7 +225,7 @@ fn run(options: &Options, start: Instant, out: &mut dyn Write) -> Result<(), Err
             for event in &events {
                 app.handle(event, now, &metrics).map_err(Error::Editor)?;
             }
-            more = take_results(&mut app, &workers, now).map_err(Error::Editor)?;
+            more = take_results(&mut app, &workers, now, &metrics).map_err(Error::Editor)?;
         }
         for job in app.take_jobs() {
             workers.send(job);
@@ -258,14 +259,20 @@ fn run(options: &Options, start: Instant, out: &mut dyn Write) -> Result<(), Err
     }
 }
 
-/// Gives `app` the workers' results waiting, at `now`, at most
-/// [`MAX_RESULTS_PER_TURN`] of them; returns whether more may wait.
-fn take_results(app: &mut App, workers: &Workers, now: Instant) -> Result<bool, EditorError> {
+/// Gives `app` the workers' results waiting, at `now`, measuring with
+/// `metrics`, the frames' metrics, at most [`MAX_RESULTS_PER_TURN`] of
+/// them; returns whether more may wait.
+fn take_results(
+    app: &mut App,
+    workers: &Workers,
+    now: Instant,
+    metrics: &dyn TextMetrics,
+) -> Result<bool, EditorError> {
     for _ in 0..MAX_RESULTS_PER_TURN {
         let Some(done) = workers.try_recv() else {
             return Ok(false);
         };
-        app.finish(done, now)?;
+        app.finish(done, now, metrics)?;
     }
     Ok(true)
 }

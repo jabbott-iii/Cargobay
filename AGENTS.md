@@ -4,8 +4,9 @@
 Linux and runs the event-driven main loop, showing the workbench in
 jabbott.dev's look; `cargo cb -- FOLDER` opens a folder in it, untrusted
 until the user trusts it, whose files open from the explorer, are edited
-and saved, and whose session is kept (M2.6, M3.8, M3.4, M4.3). Search,
-language features and the other views come with their tasks.
+and saved, and whose session is kept (M2.6, M3.8, M3.4, M4.3), with
+find and replace in a file (M4.16). The Search view, language features
+and the other views come with their tasks.
 `docs/roadmap.md` ticks each task once it is done and verified.
 
 - **Built:** the guarded workspace and its checks (M0.1–M0.4,
@@ -275,7 +276,21 @@ language features and the other views come with their tasks.
   name after its check, so a link or a pipe swapped in between the check
   and the open is followed or waited on, in search and in a folder's
   ignore and settings files, until M4.17 (ADR-0087). The Search view and
-  the finder come with M4.4, after M4.17.
+  the finder come with M4.4, after M4.17. And in `cargobay-editor` find
+  and replace in a file, `editor::find` and the workbench's find widget:
+  Ctrl+F, or Ctrl+H with the replace row, opens a modeless panel at the
+  top right of an editor group, with its query's three toggles (Alt+C,
+  Alt+W and Alt+R); every match painted in `amber-halo` and the current
+  one selected; Enter, Shift+Enter, F3 and Shift+F3 stepping through them,
+  wrapping; Replace (Ctrl+Shift+1) and Replace All (Ctrl+Alt+Enter),
+  each one undo step, expanding `$1`, `${name}` and `$$` with the regular
+  expression on; every search and Replace All a job the binary runs on
+  its workers, given as a `workbench::Request`, a newer search stopping
+  the one before (`workspace::search`'s `Pattern::find_iter_until`), at
+  most 10,000 matches, Replace All going on from there when run again,
+  and a result for an older version of the buffer dropped; with golden
+  scenes of the widget drawn by the binary's `tests/golden.rs` (M4.16,
+  ADR-0088).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

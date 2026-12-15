@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use cargobay_codec::toml;
 use cargobay_core::geom::{Point, Rect, Size};
 use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use cargobay_editor::keymap::{Keymap, Resolution};
+use cargobay_editor::keymap::{Keymap, Problem, Resolution};
 use cargobay_editor::shell::commands;
 use cargobay_editor::shell::parts::{ActivityButton, Edges, Label, Surface, TitleStrip};
 use cargobay_editor::shell::{
@@ -550,10 +550,11 @@ fn the_palette_lists_the_shell_s_fourteen_commands_opening_it_among_them() {
     let size = Size::new(1280.0, 800.0);
     let (mut tree, mut shell) = shell_in(size, Panels::default());
     let now = Instant::now();
-    // The registry holds the editing commands (M4.2) and the workbench's
-    // (M4.13, and its save from M4.3) too, which a shell's own palette
-    // does not list: a workbench's, which runs them, does.
-    assert_eq!(shell.registry().len(), 14 + 40 + 6);
+    // The registry holds the editing commands (M4.2), the workbench's
+    // (M4.13, and its save from M4.3) and find's (M4.16) too, which a
+    // shell's own palette does not list: a workbench's, which runs them,
+    // does.
+    assert_eq!(shell.registry().len(), 14 + 40 + 6 + 9);
     send(&mut tree, &mut shell, size, &[ctrl_shift(Key::P)], now);
     assert_eq!(palette_rows(&tree, &shell), Command::ALL.len());
     let undo: Vec<InputEvent> = "edit undo".chars().map(|c| text(&c.to_string())).collect();
@@ -609,7 +610,17 @@ fn a_keymap_from_the_owner_replaces_the_default_one() {
         .and_then(|keymap| keymap.as_table())
         .expect("a table");
     let keymap = Keymap::bundled(shell.registry(), Some(user), None);
-    assert_eq!(keymap.problems().len(), 1, "the one override");
+    // Ctrl+B unbound, and Alt+W, find's whole word toggle by default
+    // (M4.16), bound to another command.
+    assert_eq!(keymap.problems().len(), 2, "the two overrides");
+    assert!(
+        keymap
+            .problems()
+            .iter()
+            .all(|problem| matches!(problem, Problem::Override { .. })),
+        "{:?}",
+        keymap.problems()
+    );
     shell.set_keymap(keymap);
     assert_eq!(shell.keymap_engine().mode(), "insert");
 

@@ -109,6 +109,9 @@ Built, with the roadmap task that built it:
   read stops, and a ranking of it for each query, run by another that a
   newer query stops, which prefers the file's name, word starts and
   runs, keeping only the latest query's — M4.15 (ADR-0085).
+- `search::Pattern::find_iter_until`, the matches in a rope until a stop
+  flag is set, which `cargobay-editor`'s find in a file runs its jobs
+  with, so a newer search stops an older one — M4.16 (ADR-0088).
 
 Not safe yet: a file is read by name after its check, so a link or a
 pipe that another program swaps in between the check and the open is

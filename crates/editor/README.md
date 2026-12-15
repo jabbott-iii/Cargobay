@@ -121,10 +121,25 @@ Built, with the roadmap task that built it:
   the files with unsaved changes, whose **Close anyway** stays disabled
   as the other dialogs' buttons that act do, and whose **Cancel** and
   Escape keep the window open — M4.3.
+- find and replace in a file, `find` and the workbench's find widget
+  (`workbench::FindWidget`, `workbench::FindCommand`): Ctrl+F opens a
+  panel at the top right of the active group, over its editor, and
+  Ctrl+H opens it with the replace row; match case, whole word and
+  regular expression toggle by Alt+C, Alt+W and Alt+R or by their chips;
+  every match is painted in `amber-halo` and the current one is the
+  selection; Enter, Shift+Enter, F3, Shift+F3 and the panel's buttons
+  step through them, wrapping; Replace (Ctrl+Shift+1) replaces the
+  selected match and Replace All (Ctrl+Alt+Enter) every match found,
+  each one undo step, with `$1`, `${name}` and `$$` expanded when the
+  regular expression is on; Escape closes it. Every search and Replace
+  All is a job, `find::FindJob` or `find::ReplaceJob`, that the owner
+  runs on a worker (`workbench::Request::Find` and `Request::Replace`),
+  a newer search stopping the one before; at most 10,000 matches are
+  kept, and Replace All run again goes on from there; a result made for
+  an older version of the buffer is dropped — M4.16 (ADR-0088).
 
 Not yet, with the roadmap task that adds it:
 
-- find and replace in a file — M4.16.
 - the Search view and the file finder — M4.4.
 - the terminal panel — M5.4.
 - the Toolchains panel — M5.6.

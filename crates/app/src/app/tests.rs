@@ -84,7 +84,7 @@ impl Bench {
             }
             for job in jobs {
                 let done = job.run();
-                self.app.finish(done, self.now).expect("finished");
+                self.app.finish(done, self.now, &METRICS).expect("finished");
             }
             self.frame();
         }
@@ -233,7 +233,7 @@ impl Bench {
                 settings,
             }),
         }));
-        self.app.finish(done, self.now).expect("finished");
+        self.app.finish(done, self.now, &METRICS).expect("finished");
         self.settle();
     }
 
@@ -442,7 +442,7 @@ fn a_file_edited_and_saved_with_ctrl_s_round_trips() {
     assert!(matches!(jobs[..], [Job::Save(_)]), "{jobs:?}");
     for job in jobs {
         let done = job.run();
-        b.app.finish(done, b.now).unwrap();
+        b.app.finish(done, b.now, &METRICS).unwrap();
     }
     b.frame();
     b.save_as_new_file_unless_checked();
@@ -521,7 +521,7 @@ fn closing_waits_for_a_write_in_place_past_its_wait() {
     );
     for job in writes {
         let done = job.run();
-        b.app.finish(done, b.now).unwrap();
+        b.app.finish(done, b.now, &METRICS).unwrap();
     }
     assert!(
         b.app.finished(b.now + SHUTDOWN_WAIT),
@@ -554,7 +554,9 @@ fn a_write_in_place_that_panicked_is_no_longer_waited_for() {
     b.press(Role::Button, "Close anyway");
     let later = b.now + SHUTDOWN_WAIT;
     assert!(!b.app.finished(later));
-    b.app.finish(Done::Panicked(Kind::Save(id)), b.now).unwrap();
+    b.app
+        .finish(Done::Panicked(Kind::Save(id)), b.now, &METRICS)
+        .unwrap();
     assert!(b.app.finished(later), "nothing is left to wait for");
 }
 
@@ -653,7 +655,7 @@ fn the_session_is_saved_at_close_and_restored_when_the_folder_opens_again() {
     let jobs = again.app.take_jobs();
     for job in jobs {
         let done = job.run();
-        again.app.finish(done, again.now).unwrap();
+        again.app.finish(done, again.now, &METRICS).unwrap();
     }
     assert!(again.app.restoring.is_some(), "the files load first");
     again.settle();
@@ -743,7 +745,7 @@ fn no_session_is_saved_while_a_restore_loads() {
     b.app.open_folder(b.scratch.project());
     for job in b.app.take_jobs() {
         let done = job.run();
-        b.app.finish(done, b.now).unwrap();
+        b.app.finish(done, b.now, &METRICS).unwrap();
     }
     assert!(b.app.restoring.is_some());
     b.send(Event::CloseRequested);
@@ -803,7 +805,7 @@ fn closing_waits_for_a_save_running_but_no_longer_than_its_wait() {
     assert!(b.app.finished(b.now + SHUTDOWN_WAIT), "but not forever");
     for job in save {
         let done = job.run();
-        b.app.finish(done, b.now).unwrap();
+        b.app.finish(done, b.now, &METRICS).unwrap();
     }
     assert!(b.app.finished(b.now));
     // Where `platform` cannot check, the save asked its question, which
@@ -901,7 +903,7 @@ fn a_job_that_panicked_says_so_and_stops_the_wait_for_it() {
     let mut b = Bench::new("app-panic", true);
     b.app.session_saving = true;
     b.app
-        .finish(Done::Panicked(Kind::SaveSession), b.now)
+        .finish(Done::Panicked(Kind::SaveSession), b.now, &METRICS)
         .unwrap();
     b.frame();
     assert!(!b.app.session_saving);
@@ -945,4 +947,78 @@ fn only_absolute_paths_with_no_parent_steps_are_restored() {
     assert!(!is_plain(&absolute_path("/p/../a.md")));
     // `Path::components` drops a `.` past the start: the same file.
     assert!(is_plain(&absolute_path("/p/./a.md")));
+}
+
+#[test]
+fn find_and_replace_all_run_on_the_workers_and_one_undo_brings_the_text_back() {
+    let mut b = Bench::new("app-find", false);
+    fs::write(b.scratch.project().join("notes.md"), "one two one\n").unwrap();
+    b.open_project();
+    b.open_file("notes.md");
+    // Ctrl+H fills the query with `one`, the word at the caret, and the
+    // search it asks for is a job for the workers.
+    b.ctrl(Key::H);
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Find(_)]), "{jobs:?}");
+    for job in jobs {
+        b.app.finish(job.run(), b.now, &METRICS).unwrap();
+    }
+    b.frame();
+    let matches = |b: &Bench| {
+        let editor = b.app.workbench.shown(0).expect("an editor");
+        editor.view().highlights(&b.app.tree).unwrap().to_vec()
+    };
+    assert_eq!(matches(&b), [0..3, 8..11]);
+    b.typed("1");
+    assert!(b.app.take_jobs().is_empty(), "the query did not change");
+    b.press(Role::Button, "Replace all");
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Replace(_)]), "{jobs:?}");
+    for job in jobs {
+        b.app.finish(job.run(), b.now, &METRICS).unwrap();
+    }
+    assert_eq!(b.text("notes.md"), "1 two 1\n");
+    // The text changed, so the search runs again, and finds nothing.
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Find(_)]), "{jobs:?}");
+    b.settle();
+    assert_eq!(matches(&b), []);
+    b.ctrl(Key::Digit1);
+    b.ctrl(Key::Z);
+    assert_eq!(b.text("notes.md"), "one two one\n", "one undo step");
+}
+
+#[test]
+fn a_replacement_that_panicked_is_no_longer_waited_for() {
+    let mut b = Bench::new("app-replace-panic", false);
+    fs::write(b.scratch.project().join("notes.md"), "one two one\n").unwrap();
+    b.open_project();
+    b.open_file("notes.md");
+    b.ctrl(Key::H);
+    b.settle();
+    b.typed("1");
+    b.press(Role::Button, "Replace all");
+    let jobs = b.app.take_jobs();
+    let [job] = &jobs[..] else { panic!("{jobs:?}") };
+    let kind = job.kind();
+    assert!(matches!(kind, Kind::Replace(_)), "{kind:?}");
+    b.app.finish(Done::Panicked(kind), b.now, &METRICS).unwrap();
+    b.frame();
+    assert!(
+        b.toasts()
+            .iter()
+            .any(|toast| toast.starts_with("A replace stopped with an error")),
+        "{:?}",
+        b.toasts()
+    );
+    assert_eq!(b.text("notes.md"), "one two one\n");
+    // Replace All asks again: the workbench no longer waits for the one
+    // that panicked.
+    b.press(Role::Button, "Replace all");
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Replace(_)]), "{jobs:?}");
+    b.app
+        .finish(jobs.into_iter().next().unwrap().run(), b.now, &METRICS)
+        .unwrap();
+    assert_eq!(b.text("notes.md"), "1 two 1\n");
 }

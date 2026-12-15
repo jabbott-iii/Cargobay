@@ -446,8 +446,8 @@ mod tests {
         let none = keymap(&registry, &Settings::default(), Logged::All);
         assert_eq!(none.problems(), [], "the default alone");
         // The shell's 4, the editing commands' 41 (M4.2), the workbench's
-        // 5 (M4.13) and its save, Ctrl+S (M4.3).
-        assert_eq!(none.bindings("insert").len(), 51);
+        // 5 (M4.13), its save, Ctrl+S (M4.3), and find's 9 (M4.16).
+        assert_eq!(none.bindings("insert").len(), 60);
 
         let (got, _) = settings(
             "[keymap.insert]\n\"ctrl+b\" = \"window.close\"\n\"alt+q\" = \"window.quit\"\n\"ctrl+j ctrl+j\" = \"panel.showOutput\"\n",
@@ -599,7 +599,7 @@ mod tests {
         let registry = cargobay_editor::shell::commands::registry();
         let keymap = keymap(&registry, &got, Logged::All);
         assert_eq!(keymap.problems(), [], "two new keys, both bound");
-        assert_eq!(keymap.bindings("insert").len(), 53);
+        assert_eq!(keymap.bindings("insert").len(), 60 + 2);
         let alt_j = keymap
             .bindings("insert")
             .iter()

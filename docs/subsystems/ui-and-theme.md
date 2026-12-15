@@ -93,7 +93,7 @@ format's reference.
 | `bg` | `#0b0c0d` | — | 232 | Window background |
 | `bg-raise` | `#121517` | — | 233 | Raised surfaces |
 | `panel` | `rgba(16,19,21,0.78)` | `#0f1113` | 233 | Side panels, palette, popups |
-| `panel-solid` | `#14181a` | — | 234 | Menus, tooltips |
+| `panel-solid` | `#14181a` | — | 234 | Menus, tooltips; the editor's find widget (M4.16) |
 | `slate` | `#29353a` | — | 236 | Inputs, chips |
 | `slate-2` | `#1b2326` | — | 235 | Media wells, image viewer |
 | `line` | `rgba(255,255,255,0.08)` | `#1f1f20` | 234 | Hairline borders, separators |
@@ -126,7 +126,7 @@ format's reference.
 | `slate-hi` | `#34444a` | — | 238 | Pressed chip |
 | `teal-ring` | `rgba(92,203,203,0.15)` | `#17292a` | 235 | Focused field's 3 px ring |
 | `green-halo` | `rgba(61,220,151,0.16)` | `#132d23` | 235 | Status dot halo: ready |
-| `amber-halo` | `rgba(242,194,0,0.16)` | `#30290b` | 235 | Status dot halo: busy |
+| `amber-halo` | `rgba(242,194,0,0.16)` | `#30290b` | 235 | Status dot halo: busy; the matches find paints in the editor (M4.16, ADR-0088) |
 | `error-halo` | `rgba(255,138,128,0.16)` | `#32201f` | 235 | Status dot halo: failed |
 | `table-head` | `rgba(41,53,58,0.60)` | `#1d2528` | 235 | Table header row (`slate` at 60%) |
 | `row-hover` | `rgba(255,255,255,0.025)` | `#111213` | 233 | Hovered row of a list, tree view or table |

@@ -18,13 +18,16 @@
 //! Everything that touches the file system is a [`Job`], so that the main
 //! thread never waits on it (`AGENTS.md` rule 6): `workspace`'s loads,
 //! saves and folder reads, and the binary's own work of opening a folder,
-//! trusting it and saving its session. [`Job::run`] does the work, on the
-//! worker that calls it, and returns a [`Done`] for the main loop.
+//! trusting it and saving its session. So is every search and replacement
+//! of a find widget, which a regular expression can make take long
+//! (M4.16, ADR-0088). [`Job::run`] does the work, on the worker that calls
+//! it, and returns a [`Done`] for the main loop.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use cargobay_core::path;
+use cargobay_editor::find::{FindDone, FindJob, JobId, ReplaceDone, ReplaceJob};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{BufferId, LoadDone, LoadJob, SaveDone, SaveJob};
 use cargobay_workspace::files::{ReadDirDone, ReadDirJob};
@@ -53,6 +56,10 @@ pub(crate) enum Job {
     Trust(Box<TrustJob>),
     /// Save the open folder's session.
     SaveSession(Box<SessionJob>),
+    /// Search a buffer for a find widget.
+    Find(FindJob),
+    /// Replace matches for a find widget.
+    Replace(ReplaceJob),
 }
 
 /// What a [`Job`] did, for the main loop.
@@ -73,6 +80,10 @@ pub(crate) enum Done {
     Trusted(Box<TrustDone>),
     /// Whether the session was saved.
     SessionSaved(Result<(), WorkspaceError>),
+    /// What a find widget's search found.
+    Found(FindDone),
+    /// What a find widget's replacement made.
+    Replaced(ReplaceDone),
     /// A job of this kind panicked, which is a bug: what it would have
     /// sent back is lost.
     Panicked(Kind),
@@ -106,6 +117,12 @@ pub(crate) enum Kind {
     Trust,
     /// [`Job::SaveSession`].
     SaveSession,
+    /// [`Job::Find`], with its id, so that a search that panicked is no
+    /// longer waited for.
+    Find(JobId),
+    /// [`Job::Replace`], with its id, so that a replacement that panicked
+    /// is no longer waited for.
+    Replace(JobId),
 }
 
 impl fmt::Display for Kind {
@@ -117,6 +134,8 @@ impl fmt::Display for Kind {
             Self::OpenFolder => "folder open",
             Self::Trust => "trust",
             Self::SaveSession => "session save",
+            Self::Find(_) => "find",
+            Self::Replace(_) => "replace",
         })
     }
 }
@@ -199,6 +218,8 @@ impl Job {
             Self::OpenFolder(_) => Kind::OpenFolder,
             Self::Trust(_) => Kind::Trust,
             Self::SaveSession(_) => Kind::SaveSession,
+            Self::Find(job) => Kind::Find(job.id()),
+            Self::Replace(job) => Kind::Replace(job.id()),
         }
     }
 
@@ -213,6 +234,8 @@ impl Job {
             Self::OpenFolder(job) => Done::Folder(Box::new(open_folder(job))),
             Self::Trust(job) => Done::Trusted(Box::new(trust_folder(*job))),
             Self::SaveSession(job) => Done::SessionSaved(job.session.save(&job.data_dir)),
+            Self::Find(job) => Done::Found(job.run()),
+            Self::Replace(job) => Done::Replaced(job.run()),
         }
     }
 }
@@ -515,6 +538,8 @@ mod tests {
             Kind::OpenFolder,
             Kind::Trust,
             Kind::SaveSession,
+            Kind::Find(JobId::new(1)),
+            Kind::Replace(JobId::new(2)),
         ]
         .iter()
         .map(ToString::to_string)
@@ -527,7 +552,9 @@ mod tests {
                 "folder read",
                 "folder open",
                 "trust",
-                "session save"
+                "session save",
+                "find",
+                "replace"
             ]
         );
     }

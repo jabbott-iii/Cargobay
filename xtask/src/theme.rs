@@ -928,7 +928,7 @@ mod tests {
         assert_eq!(
             report.notes.last().map(String::as_str),
             Some(
-                "themes/cargobay-dark.toml: 72 pairs used for text, 72 at or above the contrast \
+                "themes/cargobay-dark.toml: 74 pairs used for text, 74 at or above the contrast \
                  their size needs"
             )
         );
@@ -1087,7 +1087,9 @@ mod tests {
             "teal-glow = { value = \"rgba(92,203,203,0.35)\" }",
             "teal-glow = { value = \"rgba(92,203,203,0.56)\" }",
         );
-        let at = line("on = [\"teal-glow\"]") - 1;
+        // The editor's selection's entry, which find's matches share
+        // (M4.16).
+        let at = line("on = [\"teal-glow\", \"amber-halo\"]") - 1;
         // The controls' pairs on `teal-glow` (ADR-0049) fail at 0.56 too: a
         // pressed teal button's label over `bg`, and a field's selection
         // over `slate`; and of the collections' (ADR-0052), a selected tree
@@ -1140,14 +1142,21 @@ mod tests {
                  the 4.5:1 that normal text needs"
             )]
         );
-        // Over a translucent color, a surface has no one color.
+        // Over a translucent color, a surface has no one color: each of
+        // the entry's surfaces, the selection's and find's matches'.
         let text = edited("over = \"editor-bg\"", "over = \"line\"");
         assert_eq!(
             checked(&text).violations,
-            [format!(
-                "themes/t.toml:{at}: `teal-glow` is translucent, and composited over `line`, \
-                 which is translucent too"
-            )]
+            [
+                format!(
+                    "themes/t.toml:{at}: `teal-glow` is translucent, and composited over \
+                     `line`, which is translucent too"
+                ),
+                format!(
+                    "themes/t.toml:{at}: `amber-halo` is translucent, and composited over \
+                     `line`, which is translucent too"
+                ),
+            ]
         );
     }
 

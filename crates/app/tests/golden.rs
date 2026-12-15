@@ -43,6 +43,14 @@
 //!   question (M4.3, ADR-0082) over `Cargo.toml` and `README.md`, both
 //!   changed: files at the folder's top, whose paths show the same on
 //!   every OS. The title strip names the folder, `cargobay`.
+//! - **Find and replace** (`workbench_find_*` and `workbench_replace_*`,
+//!   M4.16, ADR-0088), in the same workbench over `main.rs`: the find
+//!   widget at the top right of the editor, its field focused, searching
+//!   for `greeting`, both matches painted in `amber-halo` and the first
+//!   selected; and the widget with its replace row, the regular
+//!   expression toggle on, `let (\w+)` found once and selected, and
+//!   `let mut $1` typed in the focused replacement field. Each search runs
+//!   as the binary's workers run it, on this thread.
 //!
 //! When [`DIR_VAR`] names a directory, each scene writes what it painted
 //! there as `<scene>.pam`; `cargo xtask golden` sets it, and compares each
@@ -647,6 +655,50 @@ impl Bench<'_> {
         let _ = self.tree.frame(self.size, self.metrics);
     }
 
+    /// Presses `key` with `modifiers` at `now` and lets it go.
+    fn key(&mut self, key: Key, modifiers: Modifiers, now: Instant) {
+        let down = InputEvent::KeyDown {
+            key,
+            modifiers,
+            repeat: false,
+        };
+        assert!(self.send(&down, now).is_empty(), "nothing to carry out");
+        let up = InputEvent::KeyUp { key, modifiers };
+        assert!(self.send(&up, now).is_empty(), "nothing to carry out");
+    }
+
+    /// Types `text` at `now`.
+    fn typed(&mut self, text: &str, now: Instant) {
+        let event = InputEvent::Text(text.to_string());
+        assert!(self.send(&event, now).is_empty(), "nothing to carry out");
+    }
+
+    /// Runs the find searches that are due, as the binary's workers do,
+    /// and gives the workbench what each found, until none is due.
+    fn search(&mut self) {
+        for _ in 0..8 {
+            let requests = self
+                .workbench
+                .searches(&mut self.tree, &self.buffers)
+                .expect("searches");
+            if requests.is_empty() {
+                return;
+            }
+            for request in requests {
+                let workbench::Request::Find(job) = request else {
+                    panic!("only searches are due: {request:?}");
+                };
+                let found = self
+                    .workbench
+                    .finish_find(&mut self.tree, &self.buffers, job.run(), self.metrics)
+                    .expect("shown");
+                assert!(found, "the result of the search asked for is used");
+            }
+            let _ = self.tree.frame(self.size, self.metrics);
+        }
+        panic!("the searches never settled");
+    }
+
     /// Loads the file at `path` and opens it in the active group.
     fn open(&mut self, path: &Path) -> BufferId {
         let id = self
@@ -832,5 +884,47 @@ fn workbench_close_1280x800() {
                 .update(&mut bench.tree, now + DIALOG_DELAY)
                 .expect("updated")
         );
+    });
+}
+
+#[test]
+fn workbench_find_1280x800() {
+    render_workbench("workbench_find_1280x800", |bench, project, now| {
+        bench.open_folder(project, now);
+        bench.open(&project.join("src").join("main.rs"));
+        bench.key(Key::F, Modifiers::CTRL, now);
+        bench.typed("greeting", now);
+        bench.search();
+        let editor = bench.workbench.shown(0).expect("an editor");
+        let matches = editor.view().highlights(&bench.tree).expect("its matches");
+        assert_eq!(matches, [20..28, 65..73]);
+        let selection = editor.selection(&bench.tree).expect("its selection");
+        assert_eq!(selection.primary(), Cursor::new(20, 28), "the first match");
+        let widget = bench.workbench.find_widget(0).expect("a find widget");
+        assert_eq!(bench.tree.focused(), Some(widget.field));
+    });
+}
+
+#[test]
+fn workbench_replace_1280x800() {
+    render_workbench("workbench_replace_1280x800", |bench, project, now| {
+        bench.open_folder(project, now);
+        bench.open(&project.join("src").join("main.rs"));
+        bench.key(Key::H, Modifiers::CTRL, now);
+        // Ctrl+H seeded the query with `fn`, the word at the caret, and
+        // went to the replacement; Ctrl+F goes back to the query.
+        bench.key(Key::F, Modifiers::CTRL, now);
+        bench.typed(r"let (\w+)", now);
+        bench.key(Key::R, Modifiers::ALT, now);
+        bench.key(Key::H, Modifiers::CTRL, now);
+        bench.typed("let mut $1", now);
+        bench.search();
+        let editor = bench.workbench.shown(0).expect("an editor");
+        let matches = editor.view().highlights(&bench.tree).expect("its matches");
+        assert_eq!(matches, std::slice::from_ref(&(16..28)), "one match");
+        let selection = editor.selection(&bench.tree).expect("its selection");
+        assert_eq!(selection.primary(), Cursor::new(16, 28), "the match");
+        let widget = bench.workbench.find_widget(0).expect("a find widget");
+        assert_eq!(bench.tree.focused(), Some(widget.replace_field));
     });
 }

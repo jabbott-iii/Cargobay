@@ -18,12 +18,16 @@
 //! split, focused and closed, at most four, their editors following each
 //! other's edits; a session's stacked groups, and more than four, restored
 //! side by side; the trust prompt refusing and warning in each case
-//! ADR-0070 names, and saying that the folders inside are trusted too; and
+//! ADR-0070 names, and saying that the folders inside are trusted too;
 //! each answer to the save question reported to the owner, which saves
-//! with it.
+//! with it; and find and replace in a file (M4.16, ADR-0088): the widget's
+//! keys, buttons and toggles, its searches and replacements run as an
+//! owner runs them, on a worker, a result for an older version of the
+//! buffer dropped, and Replace All one undo step.
 
 use std::fs;
 use std::io::{self, Write as _};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -36,15 +40,16 @@ use cargobay_editor::shell::parts::{Label, TitleStrip};
 use cargobay_editor::shell::{Area, Flow, NO_FOLDER, Panels, View};
 use cargobay_editor::view::ScrollPosition;
 use cargobay_editor::workbench::{
-    CLOSE_TEXT, CLOSE_TITLE, CloseAnswer, Command, DIALOG_DELAY, EditorSettings, MAX_GROUPS,
-    NO_WARNINGS, REFUSED_TEXT, Request, SAVE_TEXT, SAVE_TITLE, SaveAnswer, TRUST_ACLS,
-    TRUST_LIMITS, TRUST_SERVERS, TRUST_TEXT, TRUST_TITLE, TrustAnswer, WARNINGS, Workbench,
+    CLOSE_TEXT, CLOSE_TITLE, CloseAnswer, Command, DIALOG_DELAY, EditorSettings, FindWidget,
+    INVALID_PATTERN, MAX_GROUPS, NO_WARNINGS, REFUSED_TEXT, Request, SAVE_TEXT, SAVE_TITLE,
+    SaveAnswer, TRUST_ACLS, TRUST_LIMITS, TRUST_SERVERS, TRUST_TEXT, TRUST_TITLE, TrustAnswer,
+    WARNINGS, Workbench,
 };
 use cargobay_text::{Cursor, Selection};
 use cargobay_ui::a11y::{AccessNode, Role};
 use cargobay_ui::metrics::FixedMetrics;
 use cargobay_ui::widgets::{
-    Collection, Kicker, MAX_TABS, Palette, Row, TabStrip, Toast, ToastKind,
+    Chip, Collection, Kicker, MAX_TABS, Palette, Row, TabStrip, TextInput, Toast, ToastKind,
 };
 use cargobay_ui::{NodeId, Tree};
 use cargobay_workspace::buffers::{BufferId, Buffers, ReadOnly, SaveMode, SaveReport};
@@ -410,6 +415,104 @@ impl Bench {
     fn focused(&self, group: usize) -> bool {
         let editor = self.workbench.shown(group).expect("an editor");
         self.tree.focused() == Some(editor.view().text_node())
+    }
+
+    /// Asks for the find searches that are due, runs each on a worker as
+    /// an owner does, and gives the workbench what each found, until none
+    /// is due; returns how many results it used.
+    fn search(&mut self) -> usize {
+        let mut used = 0;
+        for _ in 0..8 {
+            let requests = self
+                .workbench
+                .searches(&mut self.tree, &self.buffers)
+                .expect("searches");
+            if requests.is_empty() {
+                return used;
+            }
+            for request in requests {
+                let Request::Find(job) = request else {
+                    panic!("only searches are due: {request:?}");
+                };
+                let done = thread::spawn(move || job.run()).join().expect("the worker");
+                let shown = self
+                    .workbench
+                    .finish_find(&mut self.tree, &self.buffers, done, &METRICS)
+                    .expect("shown");
+                used += usize::from(shown);
+            }
+            self.frame();
+        }
+        panic!("the searches never settled");
+    }
+
+    /// Runs the replacements among `requests` on a worker, as an owner
+    /// does, gives the workbench what each made, then runs the searches
+    /// that are due; returns whether each replacement was used.
+    fn replace(&mut self, requests: Vec<Request>) -> Vec<bool> {
+        let mut used = Vec::new();
+        for request in requests {
+            let Request::Replace(job) = request else {
+                panic!("only replacements: {request:?}");
+            };
+            let done = thread::spawn(move || job.run()).join().expect("the worker");
+            used.push(
+                self.workbench
+                    .finish_replace(&mut self.tree, &mut self.buffers, done, self.now, &METRICS)
+                    .expect("applied"),
+            );
+            self.frame();
+        }
+        self.search();
+        used
+    }
+
+    /// Group `group`'s find widget.
+    fn widget(&self, group: usize) -> FindWidget {
+        self.workbench.find_widget(group).expect("a find widget")
+    }
+
+    /// The matches the editor group `group` shows paints.
+    fn matches(&self, group: usize) -> Vec<Range<usize>> {
+        let editor = self.workbench.shown(group).expect("an editor");
+        editor
+            .view()
+            .highlights(&self.tree)
+            .expect("its matches")
+            .to_vec()
+    }
+
+    /// The primary cursor of the editor group `group` shows.
+    fn cursor(&self, group: usize) -> Cursor {
+        let editor = self.workbench.shown(group).expect("an editor");
+        editor
+            .selection(&self.tree)
+            .expect("its selection")
+            .primary()
+    }
+
+    /// What group `group`'s find widget's count says.
+    fn count(&self, group: usize) -> String {
+        let count = self.widget(group).count;
+        let label = self.tree.widget::<Label>(count).expect("a label");
+        label.text().to_owned()
+    }
+
+    /// The text of the field at `node`.
+    fn field(&self, node: NodeId) -> String {
+        let field = self.tree.widget::<TextInput>(node).expect("a field");
+        field.text().to_owned()
+    }
+
+    /// Whether the chip at `node` is on.
+    fn chip(&self, node: NodeId) -> bool {
+        let chip = self.tree.widget::<Chip>(node).expect("a chip");
+        chip.is_selected()
+    }
+
+    /// Whether the node at `node` is hidden.
+    fn hidden(&self, node: NodeId) -> bool {
+        self.tree.style(node).expect("a node").hidden
     }
 
     /// The bounds of group `group`.
@@ -1483,9 +1586,9 @@ fn the_palette_lists_every_command_and_runs_the_workbench_s() {
     let list = Palette::list(&b.tree, palette).expect("a list");
     let count = b.tree.widget::<Collection>(list).expect("a list").len();
     assert_eq!(count, b.workbench.shell().registry().len());
-    // The shell's 14, the editing commands' 40 and the workbench's 6,
-    // its save (M4.3) among them.
-    assert_eq!(count, 14 + 40 + 6);
+    // The shell's 14, the editing commands' 40, the workbench's 6, its
+    // save (M4.3) among them, and find's 9 (M4.16).
+    assert_eq!(count, 14 + 40 + 6 + 9);
     for c in "split editor".chars() {
         b.typed(&c.to_string());
     }
@@ -2120,4 +2223,484 @@ fn a_dialog_open_closes_declined_when_the_close_question_opens() {
         "{closed:?}"
     );
     assert!(b.workbench.asks_close());
+}
+
+// Find and replace in a file (M4.16, ADR-0088).
+
+/// A list of one range: `[a..b]` would read to clippy as a range meant to
+/// be a list of its numbers.
+fn only(range: Range<usize>) -> Vec<Range<usize>> {
+    vec![range]
+}
+
+const SHIFT: Modifiers = Modifiers::SHIFT;
+const ALT: Modifiers = Modifiers::ALT;
+
+#[test]
+fn ctrl_f_seeds_the_word_at_the_caret_paints_every_match_and_selects_the_one_there() {
+    let mut b = bench();
+    b.open("main.rs", "alpha beta\nalphabet alpha\n");
+    assert_eq!(
+        b.workbench.find_widget(0),
+        None,
+        "built the first time it opens"
+    );
+    b.plain(Key::Right);
+    b.plain(Key::Right);
+    assert!(
+        b.ctrl(Key::F).is_empty(),
+        "its search comes from `searches`"
+    );
+    assert!(b.workbench.find_open(0));
+    let widget = b.widget(0);
+    assert!(b.shows(Role::Group, "Find"));
+    assert_eq!(b.field(widget.field), "alpha", "the word the caret is in");
+    assert_eq!(b.tree.focused(), Some(widget.field));
+    assert!(b.hidden(widget.replace_row), "no replace row for Ctrl+F");
+    assert_eq!(b.matches(0), [], "nothing until the search comes back");
+    assert_eq!(b.search(), 1);
+    assert_eq!(b.matches(0), [0..5, 11..16, 20..25], "inside a word too");
+    assert_eq!(b.cursor(0), Cursor::new(0, 5), "the match the caret was in");
+    assert_eq!(b.count(0), "1 of 3");
+    assert_eq!(b.search(), 0, "nothing more is due");
+    // The panel floats over the editor at the top right of the group.
+    let panel = b.tree.bounds(widget.root).expect("laid out");
+    let group = b.group_bounds(0);
+    let editor = b.workbench.shown(0).expect("an editor").view();
+    let text = b.tree.bounds(editor.text_node()).expect("laid out");
+    assert!(
+        panel.x > group.x && panel.right() <= group.right(),
+        "{panel:?} in {group:?}"
+    );
+    assert_eq!(panel.y, text.y, "at the top of the text");
+    let bar = b
+        .tree
+        .bounds(editor.scroll_bar(cargobay_ui::layout::Axis::Vertical));
+    assert_eq!(
+        Some(panel.right()),
+        bar.map(|bar| bar.x),
+        "left of the scrollbar"
+    );
+}
+
+#[test]
+fn each_toggle_changes_the_matches_by_its_key_and_by_its_chip() {
+    let mut b = bench();
+    b.open("notes.txt", "Word word wordy WORD w0rd\n");
+    b.ctrl(Key::F);
+    b.search();
+    let widget = b.widget(0);
+    assert_eq!(b.field(widget.field), "Word");
+    let every = [0..4, 5..9, 10..14, 16..20];
+    assert_eq!(b.matches(0), every, "case ignored, inside words too");
+    // Match case: Alt+C, and its chip.
+    b.key(Key::C, ALT);
+    b.search();
+    assert!(b.chip(widget.match_case));
+    assert_eq!(b.matches(0), only(0..4));
+    b.press(Role::ToggleButton, "Case");
+    b.search();
+    assert!(!b.chip(widget.match_case));
+    assert_eq!(b.matches(0), every);
+    // Whole word: Alt+W, and its chip.
+    b.key(Key::W, ALT);
+    b.search();
+    assert!(b.chip(widget.whole_word));
+    assert_eq!(b.matches(0), [0..4, 5..9, 16..20], "not inside `wordy`");
+    b.press(Role::ToggleButton, "Word");
+    b.search();
+    assert!(!b.chip(widget.whole_word));
+    assert_eq!(b.matches(0), every);
+    // The regular expression toggle: Alt+R, and its chip. From the
+    // widget, Ctrl+F keeps the query and selects it, to type over.
+    b.ctrl(Key::F);
+    assert_eq!(b.tree.focused(), Some(widget.field));
+    b.typed("w.rd");
+    b.search();
+    assert_eq!(b.field(widget.field), "w.rd");
+    assert_eq!(b.matches(0), [], "a dot is a dot");
+    assert_eq!(b.count(0), "No results");
+    b.key(Key::R, ALT);
+    b.search();
+    assert!(b.chip(widget.regex));
+    assert_eq!(b.matches(0), [0..4, 5..9, 10..14, 16..20, 21..25]);
+    b.press(Role::ToggleButton, "Regex");
+    b.search();
+    assert!(!b.chip(widget.regex));
+    assert_eq!(b.matches(0), []);
+    // The palette runs them too.
+    let ran = b
+        .workbench
+        .run_find(
+            &mut b.tree,
+            &b.buffers,
+            cargobay_editor::workbench::FindCommand::ToggleRegex,
+            &METRICS,
+        )
+        .expect("runs");
+    assert!(ran.is_none());
+    b.search();
+    assert!(b.chip(widget.regex));
+    assert_eq!(b.matches(0).len(), 5);
+}
+
+#[test]
+fn enter_shift_enter_f3_shift_f3_and_the_buttons_step_through_the_matches_wrapping() {
+    let mut b = bench();
+    b.open("main.rs", "one two one two one\n");
+    b.ctrl(Key::F);
+    b.search();
+    assert_eq!(b.matches(0), [0..3, 8..11, 16..19]);
+    assert_eq!(b.cursor(0), Cursor::new(0, 3));
+    // Enter and Shift+Enter in the field.
+    b.plain(Key::Enter);
+    assert_eq!(b.cursor(0), Cursor::new(8, 11));
+    assert_eq!(b.count(0), "2 of 3");
+    b.key(Key::Enter, SHIFT);
+    assert_eq!(b.cursor(0), Cursor::new(0, 3));
+    b.key(Key::Enter, SHIFT);
+    assert_eq!(b.cursor(0), Cursor::new(16, 19), "wrapped to the last");
+    assert_eq!(b.count(0), "3 of 3");
+    // F3 and Shift+F3.
+    b.plain(Key::F3);
+    assert_eq!(b.cursor(0), Cursor::new(0, 3), "wrapped to the first");
+    b.key(Key::F3, SHIFT);
+    assert_eq!(b.cursor(0), Cursor::new(16, 19));
+    // The buttons.
+    b.press(Role::Button, "Next");
+    assert_eq!(b.cursor(0), Cursor::new(0, 3));
+    b.press(Role::Button, "Previous");
+    assert_eq!(b.cursor(0), Cursor::new(16, 19));
+    // From the editor, F3 and Shift+F3 step the same.
+    b.ctrl(Key::Digit1);
+    assert!(b.focused(0));
+    b.plain(Key::F3);
+    assert_eq!(b.cursor(0), Cursor::new(0, 3));
+    b.key(Key::F3, SHIFT);
+    assert_eq!(b.cursor(0), Cursor::new(16, 19));
+    assert!(b.focused(0), "focus stays in the editor");
+    // A caret between matches: the next one after it, and the one before.
+    b.plain(Key::Home);
+    b.plain(Key::Right);
+    b.plain(Key::Right);
+    b.plain(Key::Right);
+    b.plain(Key::Right);
+    assert_eq!(b.cursor(0), Cursor::new(4, 4));
+    assert_eq!(b.count(0), "? of 3");
+    b.plain(Key::F3);
+    assert_eq!(b.cursor(0), Cursor::new(8, 11));
+}
+
+#[test]
+fn replace_expands_groups_replaces_the_selected_match_and_selects_the_next() {
+    let mut b = bench();
+    b.open("config.txt", "width=80\nheight=24\n");
+    b.ctrl(Key::H);
+    let widget = b.widget(0);
+    assert!(!b.hidden(widget.replace_row));
+    assert_eq!(b.field(widget.field), "width");
+    assert_eq!(
+        b.tree.focused(),
+        Some(widget.replace_field),
+        "Ctrl+H with a query goes to the replacement"
+    );
+    b.key(Key::R, ALT);
+    b.ctrl(Key::F);
+    assert!(
+        !b.hidden(widget.replace_row),
+        "Ctrl+F keeps the replace row"
+    );
+    b.typed(r"(?P<key>\w+)=(\d+)");
+    b.search();
+    assert_eq!(b.matches(0), [0..8, 9..18]);
+    assert_eq!(b.cursor(0), Cursor::new(0, 8));
+    b.ctrl(Key::H);
+    assert_eq!(b.tree.focused(), Some(widget.replace_field));
+    b.typed("$2=${key}$$");
+    // Enter in the replacement's field replaces the selected match.
+    let requests = b.plain(Key::Enter);
+    assert_eq!(b.replace(requests), [true]);
+    assert_eq!(b.text(0), "80=width$\nheight=24\n");
+    assert_eq!(b.matches(0), only(10..19));
+    assert_eq!(b.cursor(0), Cursor::new(10, 19), "the next match");
+    // Ctrl+Shift+1 too.
+    let requests = b.key(Key::Digit1, Modifiers::CTRL.union(SHIFT));
+    assert_eq!(b.replace(requests), [true]);
+    assert_eq!(b.text(0), "80=width$\n24=height$\n");
+    assert_eq!(b.matches(0), []);
+    assert_eq!(b.count(0), "No results");
+    // With the selection on no match, Replace selects the next one.
+    b.ctrl(Key::F);
+    b.typed("=");
+    b.key(Key::R, ALT);
+    b.search();
+    assert_eq!(b.matches(0), [2..3, 12..13]);
+    b.ctrl(Key::Digit1);
+    b.plain(Key::Home);
+    let requests = b.press(Role::Button, "Replace");
+    assert!(requests.is_empty(), "nothing to replace: {requests:?}");
+    assert_eq!(b.cursor(0), Cursor::new(2, 3));
+    // A literal replacement is its text: `$1` stays.
+    let requests = b.press(Role::Button, "Replace");
+    assert_eq!(b.replace(requests), [true]);
+    assert_eq!(b.text(0), "80$2=${key}$$width$\n24=height$\n");
+}
+
+#[test]
+fn replace_all_replaces_every_match_as_one_undo_step() {
+    let mut b = bench();
+    b.open("main.rs", "let a = a + a;\n");
+    b.ctrl(Key::F);
+    b.typed("a");
+    b.key(Key::W, ALT);
+    b.search();
+    assert_eq!(b.matches(0), [4..5, 8..9, 12..13]);
+    b.ctrl(Key::H);
+    b.typed("value");
+    let requests = b.press(Role::Button, "Replace all");
+    assert_eq!(b.replace(requests), [true]);
+    let replaced = "let value = value + value;\n";
+    assert_eq!(b.text(0), replaced);
+    assert_eq!(b.matches(0), [], "no `a` alone is left");
+    // One undo step brings every one back, and one redo replaces them
+    // again.
+    b.ctrl(Key::Digit1);
+    b.ctrl(Key::Z);
+    assert_eq!(b.text(0), "let a = a + a;\n");
+    b.key(Key::Z, Modifiers::CTRL.union(SHIFT));
+    assert_eq!(b.text(0), replaced);
+    // Ctrl+Alt+Enter replaces them all too.
+    b.ctrl(Key::Z);
+    b.search();
+    assert_eq!(b.matches(0), [4..5, 8..9, 12..13]);
+    let requests = b.key(Key::Enter, Modifiers::CTRL.union(ALT));
+    assert_eq!(b.replace(requests), [true]);
+    assert_eq!(b.text(0), replaced);
+    b.ctrl(Key::Z);
+    assert_eq!(b.text(0), "let a = a + a;\n", "one step");
+}
+
+#[test]
+fn a_search_or_replacement_for_an_older_version_of_the_buffer_is_dropped() {
+    let mut b = bench();
+    let id = b.open("main.rs", "abc abc\n");
+    b.ctrl(Key::F);
+    let requests = b
+        .workbench
+        .searches(&mut b.tree, &b.buffers)
+        .expect("searches");
+    let [Request::Find(job)] = <[Request; 1]>::try_from(requests).expect("one search") else {
+        panic!("a search");
+    };
+    let asked = job.version();
+    assert_eq!(job.buffer(), id);
+    // An edit while it runs.
+    b.ctrl(Key::Digit1);
+    b.typed("x");
+    assert_ne!(b.buffers.get(id).expect("open").version(), asked);
+    let done = job.run();
+    assert_eq!(done.matches(), [0..3, 4..7]);
+    assert_eq!(done.version(), asked);
+    let used = b
+        .workbench
+        .finish_find(&mut b.tree, &b.buffers, done, &METRICS)
+        .expect("checked");
+    assert!(!used, "a result for an older version is dropped");
+    assert_eq!(b.matches(0), [], "nothing painted");
+    // The search for the version there is now is used.
+    assert_eq!(b.search(), 1);
+    assert_eq!(b.matches(0), [1..4, 5..8]);
+    // A replacement too.
+    b.ctrl(Key::H);
+    b.typed("z");
+    let requests = b.press(Role::Button, "Replace all");
+    let [Request::Replace(job)] = <[Request; 1]>::try_from(requests).expect("one job") else {
+        panic!("a replacement");
+    };
+    b.ctrl(Key::Digit1);
+    b.plain(Key::End);
+    b.typed("y");
+    let done = job.run();
+    assert_eq!(done.edits().len(), 2);
+    let used = b
+        .workbench
+        .finish_replace(&mut b.tree, &mut b.buffers, done, b.now, &METRICS)
+        .expect("checked");
+    assert!(!used, "a replacement for an older version is dropped");
+    assert_eq!(b.text(0), "xabc abcy\n");
+}
+
+#[test]
+fn a_newer_search_stops_the_one_before_whose_result_is_dropped() {
+    let mut b = bench();
+    b.open("main.rs", "abc abd\n");
+    b.ctrl(Key::F);
+    let first = b
+        .workbench
+        .searches(&mut b.tree, &b.buffers)
+        .expect("searches");
+    b.typed("abd");
+    let second = b
+        .workbench
+        .searches(&mut b.tree, &b.buffers)
+        .expect("searches");
+    let (Ok([Request::Find(first)]), Ok([Request::Find(second)])) = (
+        <[Request; 1]>::try_from(first),
+        <[Request; 1]>::try_from(second),
+    ) else {
+        panic!("one search each");
+    };
+    assert_ne!(first.id(), second.id());
+    let stopped = first.run();
+    assert_eq!(stopped.matches(), [], "stopped before it read a chunk");
+    let used = b
+        .workbench
+        .finish_find(&mut b.tree, &b.buffers, stopped, &METRICS)
+        .expect("checked");
+    assert!(!used, "no longer waited for");
+    let done = second.run();
+    assert!(
+        b.workbench
+            .finish_find(&mut b.tree, &b.buffers, done, &METRICS)
+            .expect("shown")
+    );
+    assert_eq!(b.matches(0), only(4..7));
+    assert_eq!(b.search(), 0, "nothing more is due");
+}
+
+#[test]
+fn escape_and_close_close_find_clear_its_matches_and_give_focus_back_to_the_editor() {
+    let mut b = bench();
+    b.open("main.rs", "one one\n");
+    b.ctrl(Key::F);
+    b.search();
+    let widget = b.widget(0);
+    assert_eq!(b.matches(0), [0..3, 4..7]);
+    // Escape in the field.
+    b.plain(Key::Escape);
+    assert!(!b.workbench.find_open(0));
+    assert!(b.hidden(widget.root));
+    assert!(!b.shows(Role::Group, "Find"));
+    assert_eq!(b.matches(0), []);
+    assert!(b.focused(0));
+    assert_eq!(b.cursor(0), Cursor::new(0, 3), "the match stays selected");
+    // Escape in the editor closes find before it does anything else.
+    b.ctrl(Key::F);
+    b.search();
+    assert_eq!(b.matches(0), [0..3, 4..7]);
+    b.ctrl(Key::Digit1);
+    b.plain(Key::Escape);
+    assert!(!b.workbench.find_open(0));
+    assert_eq!(b.matches(0), []);
+    assert_eq!(b.cursor(0), Cursor::new(0, 3), "the selection stays");
+    b.plain(Key::Escape);
+    assert_eq!(
+        b.cursor(0),
+        Cursor::new(3, 3),
+        "then Escape is the editor's"
+    );
+    // The Close button.
+    b.ctrl(Key::F);
+    b.press(Role::Button, "Close");
+    assert!(!b.workbench.find_open(0));
+    assert!(b.focused(0));
+    // Closed, it asks for no search.
+    b.typed("x");
+    let requests = b
+        .workbench
+        .searches(&mut b.tree, &b.buffers)
+        .expect("searches");
+    assert!(requests.is_empty(), "{requests:?}");
+    // It opens again with its query.
+    b.ctrl(Key::F);
+    assert!(b.workbench.find_open(0));
+    assert_eq!(b.widget(0), widget, "the same panel");
+}
+
+#[test]
+fn find_follows_the_editor_its_group_shows_and_keeps_its_query() {
+    let mut b = bench();
+    let a = b.open("a.txt", "x1 x2\n");
+    b.open("b.txt", "y x3 x4 x5\n");
+    b.ctrl(Key::F);
+    b.typed("x");
+    b.search();
+    let widget = b.widget(0);
+    assert_eq!(b.matches(0), [2..3, 5..6, 8..9]);
+    let shown = b.workbench.shown(0).expect("an editor").view();
+    // The group shows a.txt: b.txt's editor paints no matches, and a.txt's
+    // gets a search of its own, with the same query.
+    assert!(b.workbench.open(&mut b.tree, &b.buffers, a).expect("shows"));
+    b.frame();
+    assert_eq!(shown.highlights(&b.tree).expect("its matches"), []);
+    assert_eq!(b.search(), 1);
+    assert_eq!(b.matches(0), [0..1, 3..4]);
+    assert_eq!(b.field(widget.field), "x", "the query is kept");
+    assert_eq!(b.count(0), "? of 2", "the selection stays where it was");
+    // Split: the group's views are built again, and its matches with them;
+    // the new group's widget is closed.
+    b.ctrl(Key::Backslash);
+    assert_eq!(b.workbench.group_count(), 2);
+    assert!(b.workbench.find_open(0));
+    assert!(!b.workbench.find_open(1));
+    assert_eq!(b.search(), 1);
+    assert_eq!(b.matches(0), [0..1, 3..4]);
+    assert_eq!(b.matches(1), [], "a closed widget paints nothing");
+    assert_eq!(b.widget(0), widget, "the same panel");
+    // A regular expression the engine refuses asks for no search.
+    b.ctrl(Key::Digit1);
+    b.ctrl(Key::F);
+    b.typed("(");
+    b.key(Key::R, ALT);
+    assert_eq!(b.search(), 0);
+    assert_eq!(b.matches(0), []);
+    assert_eq!(b.count(0), INVALID_PATTERN);
+    // Closing the group whose widget is open closes its panel.
+    let tabs = b.workbench.tabs(0).expect("a tab strip");
+    b.tree.set_focus(tabs, true).expect("focuses");
+    b.plain(Key::Delete);
+    b.plain(Key::Delete);
+    assert_eq!(b.workbench.group_count(), 1);
+    assert!(
+        !b.tree.contains(widget.root),
+        "the panel is gone with its group"
+    );
+}
+
+#[test]
+fn find_keeps_ten_thousand_matches_and_replace_all_goes_on_from_there() {
+    let mut b = bench();
+    let text = format!("{}\n", "a".repeat(10_005));
+    b.open("many.txt", &text);
+    b.ctrl(Key::F);
+    let widget = b.widget(0);
+    assert_eq!(
+        b.field(widget.field),
+        "",
+        "a word past 4,096 bytes seeds nothing"
+    );
+    b.typed("a");
+    b.search();
+    assert_eq!(b.matches(0).len(), 10_000);
+    assert_eq!(b.matches(0).last(), Some(&(9_999..10_000)));
+    assert_eq!(b.count(0), "1 of 10,000+");
+    b.ctrl(Key::H);
+    b.typed("b");
+    let requests = b.press(Role::Button, "Replace all");
+    assert_eq!(b.replace(requests), [true]);
+    assert_eq!(b.text(0), format!("{}aaaaa\n", "b".repeat(10_000)));
+    assert_eq!(
+        b.matches(0),
+        [
+            10_000..10_001,
+            10_001..10_002,
+            10_002..10_003,
+            10_003..10_004,
+            10_004..10_005
+        ]
+    );
+    let requests = b.press(Role::Button, "Replace all");
+    assert_eq!(b.replace(requests), [true]);
+    assert_eq!(b.text(0), format!("{}\n", "b".repeat(10_005)));
+    assert_eq!(b.count(0), "No results");
 }

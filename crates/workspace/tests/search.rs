@@ -15,16 +15,19 @@
 //! `workspace::search`, headless, on real trees: which files a search
 //! reads (ignored ones, links, binary and large files left out), what it
 //! finds and in what order, the match limit, stopping, open buffers'
-//! unsaved text and stale results dropped (M4.15, ADR-0085).
+//! unsaved text and stale results dropped (M4.15, ADR-0085); and the
+//! match iterator a stop flag ends, which find in a file uses (M4.16,
+//! ADR-0088).
 
 use std::fs;
 use std::io::{self, Write as _};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Instant;
 
-use cargobay_text::{Group, Place, Selection, Transaction};
+use cargobay_text::{Group, Place, Rope, Selection, Transaction};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{BufferId, Buffers};
 use cargobay_workspace::folder::Folder;
@@ -508,4 +511,28 @@ fn a_query_error_names_the_pattern_problem() {
     let mut query = Query::new("(");
     query.regex = true;
     assert!(matches!(query.compile(), Err(WorkspaceError::Query { .. })));
+}
+
+#[test]
+fn matches_until_a_stop_end_once_it_is_set_and_find_them_all_while_clear() {
+    // Far more than one chunk of text, a match on every line.
+    let text = Rope::from("one match here\n".repeat(20_000).as_str());
+    assert!(text.chunks().count() > 10);
+    let pattern = Query::new("match").compile().unwrap();
+    let every: Vec<_> = pattern.find_iter(&text).collect();
+    assert_eq!(every.len(), 20_000);
+    let stop = AtomicBool::new(false);
+    let found: Vec<_> = pattern.find_iter_until(&text, &stop).collect();
+    assert_eq!(found, every);
+    // Set before the first read, nothing is read.
+    stop.store(true, Ordering::Relaxed);
+    assert_eq!(pattern.find_iter_until(&text, &stop).count(), 0);
+    // Set after the first match, the rest of the text is not read: the
+    // matches end within the chunk being read.
+    stop.store(false, Ordering::Relaxed);
+    let mut matches = pattern.find_iter_until(&text, &stop);
+    assert_eq!(matches.next(), Some(every[0].clone()));
+    stop.store(true, Ordering::Relaxed);
+    let rest = matches.count();
+    assert!(rest < 1_000, "{rest} matches after the stop");
 }

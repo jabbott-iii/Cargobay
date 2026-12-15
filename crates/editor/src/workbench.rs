@@ -28,7 +28,8 @@
 //! - in the editor area, the **editor groups**: from one to [`MAX_GROUPS`]
 //!   side by side, with a `ui` splitter between each two, each a tab strip
 //!   of its editors over the one it shows. The welcome shows in their
-//!   place while no editor is open;
+//!   place while no editor is open, and each group's **find widget**
+//!   (M4.16, ADR-0088);
 //! - and the **trust prompt** and the **save question**, modal dialogs.
 //!
 //! The workbench never waits: what needs the file system comes back to
@@ -116,6 +117,26 @@
 //! ([`SaveQuestion::write_in_place`]), **New file**
 //! ([`SaveQuestion::save_as_new_file`]) and **Cancel**.
 //!
+//! # Find and replace
+//!
+//! Each group has a find widget, [`FindWidget`], built the first time it
+//! opens, a panel floating at the top right of the editor the group
+//! shows: the query's field and its three toggles, match case, whole
+//! word and regular expression; the replacement's field, **Replace** and
+//! **Replace all**, shown once opened for replacing; and the count,
+//! **Previous**, **Next** and **Close**. Its [`FindCommand`]s open it
+//! (Ctrl+F, Ctrl+H with replace), step through the matches (F3,
+//! Shift+F3), turn the toggles on and off, and replace. Every search runs
+//! on a worker (ADR-0088): after each event the owner asks [`searches`]
+//! for a [`Request::Find`] of each open widget whose editor, buffer version
+//! or query changed, and gives what the job found to [`finish_find`],
+//! which drops a result for a job it no longer waits for or for an older
+//! version of the buffer. The editor paints every match, and the current
+//! match is its selection. A replacement is a [`Request::Replace`] the
+//! same way, applied by [`finish_replace`] as one undo step only at the
+//! version it was made for. [`forget_job`] stops waiting for a job that
+//! panicked.
+//!
 //! A path or a warning shows each character that shows nothing or
 //! changes how the text around it reads, such as a bidirectional
 //! override, as U+FFFD, as the explorer does, so that a folder's name
@@ -135,6 +156,10 @@
 //! [`Request::Save`].
 //!
 //! [`finish_read`]: Workbench::finish_read
+//! [`searches`]: Workbench::searches
+//! [`finish_find`]: Workbench::finish_find
+//! [`finish_replace`]: Workbench::finish_replace
+//! [`forget_job`]: Workbench::forget_job
 //! [`open`]: Workbench::open
 //! [`restore`]: Workbench::restore
 //! [`handle`]: Workbench::handle
@@ -147,6 +172,7 @@
 
 mod dialogs;
 mod explorer;
+mod find_widget;
 mod groups;
 
 use std::collections::BTreeSet;
@@ -169,12 +195,15 @@ use cargobay_workspace::trust::Verdict;
 use crate::EditorError;
 use crate::command::Registry;
 use crate::edit::{self, Editor, INDENT_SPACES, Kept, MAX_TAB_SIZE, Outcome};
+use crate::find::{FindJob, ReplaceJob};
 use crate::shell::{Area, Flow, Panels, Shell, View};
 use crate::view::ScrollPosition;
 
 use dialogs::Dialog;
 use explorer::Explorer;
 use groups::{Group, GroupPlan, Slot};
+
+pub use find_widget::{FIND_PADDING, FindWidget, INVALID_PATTERN};
 
 /// The most editor groups side by side.
 pub const MAX_GROUPS: usize = 4;
@@ -361,6 +390,104 @@ impl Command {
     }
 }
 
+/// One of find's commands, from a key or the palette (M4.16, ADR-0088).
+/// Each acts on the find widget of the group focus is in, its editor or
+/// the widget itself, or else of the active group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FindCommand {
+    /// Opens the find widget over the editor the group shows (Ctrl+F),
+    /// its query the editor's selection, or the word at its caret, and
+    /// focuses its field.
+    Open,
+    /// Opens it with its replace row (Ctrl+H), focusing the replacement's
+    /// field once the query has text.
+    OpenReplace,
+    /// Selects the match after the selection, wrapping around (F3, or
+    /// Enter in the find field); opens the widget if it is closed.
+    Next,
+    /// Selects the match before the selection, wrapping around (Shift+F3,
+    /// or Shift+Enter in the find field); opens the widget if it is
+    /// closed.
+    Previous,
+    /// Turns match case on or off (Alt+C).
+    ToggleMatchCase,
+    /// Turns whole word on or off (Alt+W).
+    ToggleWholeWord,
+    /// Turns the regular expression toggle on or off (Alt+R).
+    ToggleRegex,
+    /// Replaces the selected match, or selects the next one if the
+    /// selection is none (Ctrl+Shift+1, or Enter in the replacement's
+    /// field).
+    Replace,
+    /// Replaces every match found, as one undo step (Ctrl+Alt+Enter).
+    ReplaceAll,
+}
+
+impl FindCommand {
+    /// Every command, in the order the shell's registry holds them, after
+    /// the workbench's [`Command`]s.
+    pub const ALL: [FindCommand; 9] = [
+        FindCommand::Open,
+        FindCommand::OpenReplace,
+        FindCommand::Next,
+        FindCommand::Previous,
+        FindCommand::ToggleMatchCase,
+        FindCommand::ToggleWholeWord,
+        FindCommand::ToggleRegex,
+        FindCommand::Replace,
+        FindCommand::ReplaceAll,
+    ];
+
+    /// Its id, which keymaps bind keys to (ADR-0064).
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Open => "find.open",
+            Self::OpenReplace => "find.openReplace",
+            Self::Next => "find.next",
+            Self::Previous => "find.previous",
+            Self::ToggleMatchCase => "find.toggleMatchCase",
+            Self::ToggleWholeWord => "find.toggleWholeWord",
+            Self::ToggleRegex => "find.toggleRegex",
+            Self::Replace => "find.replace",
+            Self::ReplaceAll => "find.replaceAll",
+        }
+    }
+
+    /// Its title in the palette.
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Open => "Find: Open",
+            Self::OpenReplace => "Find: Open with Replace",
+            Self::Next => "Find: Next Match",
+            Self::Previous => "Find: Previous Match",
+            Self::ToggleMatchCase => "Find: Toggle Match Case",
+            Self::ToggleWholeWord => "Find: Toggle Whole Word",
+            Self::ToggleRegex => "Find: Toggle Regular Expression",
+            Self::Replace => "Find: Replace",
+            Self::ReplaceAll => "Find: Replace All",
+        }
+    }
+
+    /// The command whose id is `id`, if it is one of find's.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|command| command.id() == id)
+    }
+
+    /// Registers every command in `registry`, in [`FindCommand::ALL`]'s
+    /// order.
+    ///
+    /// # Errors
+    ///
+    /// [`EditorError::TakenCommandId`] if `registry` has one of the ids
+    /// already; the commands before it stay registered.
+    pub fn register(registry: &mut Registry) -> Result<(), EditorError> {
+        for command in Self::ALL {
+            registry.register(command.id(), command.title())?;
+        }
+        Ok(())
+    }
+}
+
 /// The user's answer to the trust prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrustAnswer {
@@ -423,6 +550,12 @@ pub enum Request {
     /// and give what it did to [`Buffers::finish_save`], opening the save
     /// question with [`Workbench::ask_save`] if it asks.
     SaveFile(BufferId),
+    /// Search a buffer for a find widget (M4.16, ADR-0088): run the job on
+    /// a worker, then give what it found to [`Workbench::finish_find`].
+    Find(FindJob),
+    /// Replace matches for a find widget (M4.16, ADR-0088): run the job on
+    /// a worker, then give what it made to [`Workbench::finish_replace`].
+    Replace(ReplaceJob),
 }
 
 /// What came of an event ([`Workbench::handle`]).
@@ -478,6 +611,8 @@ pub struct Workbench {
     paste_to: Option<u64>,
     /// What every editor is given.
     settings: EditorSettings,
+    /// The next find job's number (M4.16).
+    next_job: u64,
 }
 
 impl Workbench {
@@ -496,7 +631,7 @@ impl Workbench {
         let built = groups::build(tree, area, 1)?;
         let groups = built
             .into_iter()
-            .map(|nodes| Group::new(nodes, Vec::new(), 0))
+            .map(|nodes| Group::new(nodes, Vec::new(), 0, find_widget::Find::default()))
             .collect();
         let mut workbench = Self {
             shell,
@@ -510,6 +645,7 @@ impl Workbench {
             next_serial: 0,
             paste_to: None,
             settings: EditorSettings::default(),
+            next_job: 0,
         };
         workbench.sync(tree)?;
         Ok(workbench)
@@ -626,7 +762,7 @@ impl Workbench {
         let name = name_of(folder.root());
         let job = self.explorer.open(tree, folder)?;
         self.shell.set_folder(tree, Some(&name))?;
-        self.sync(tree)?;
+        self.refresh(tree)?;
         Ok(job)
     }
 
@@ -671,7 +807,7 @@ impl Workbench {
                 },
                 true,
             )?;
-            self.sync(tree)?;
+            self.refresh(tree)?;
             return Ok(true);
         }
         let serial = self.serial();
@@ -699,7 +835,7 @@ impl Workbench {
             },
         );
         // The first editor shows the groups: a hidden node takes no focus.
-        self.sync(tree)?;
+        self.refresh(tree)?;
         self.select(
             tree,
             At {
@@ -708,7 +844,7 @@ impl Workbench {
             },
             true,
         )?;
-        self.sync(tree)?;
+        self.refresh(tree)?;
         Ok(true)
     }
 
@@ -741,7 +877,7 @@ impl Workbench {
         widgets::update(tree, tabs, |strip: &mut TabStrip| strip.remove(index))?;
         if empty && self.groups.len() > 1 {
             let mut plans = self.plans(tree)?;
-            plans.remove(group);
+            plans.remove(group).find.dispose(tree)?;
             if self.active > group || self.active == plans.len() {
                 self.active -= 1;
             }
@@ -767,7 +903,7 @@ impl Workbench {
         if !shown_elsewhere && !kept {
             buffers.close(id);
         }
-        self.sync(tree)?;
+        self.refresh(tree)?;
         Ok(true)
     }
 
@@ -804,7 +940,7 @@ impl Workbench {
                 });
                 if let Some(at) = slot {
                     self.select(tree, at, true)?;
-                    self.sync(tree)?;
+                    self.refresh(tree)?;
                 }
             }
         }
@@ -870,6 +1006,8 @@ impl Workbench {
             self.after(tree, buffers, at, outcome, &mut requests)?;
         }
         self.act(tree, buffers, &response, event, &mut requests)?;
+        let found = self.act_find(tree, buffers, &response.actions, event, metrics)?;
+        requests.extend(found);
         let (flow, others) = self.shell.respond(tree, event, &response)?;
         for id in others {
             self.run_id(tree, buffers, &id, now, metrics, &mut requests)?;
@@ -881,7 +1019,7 @@ impl Workbench {
         {
             self.active = group;
         }
-        self.sync(tree)?;
+        self.refresh(tree)?;
         self.release_guard(tree, now)?;
         self.shell.update(tree, now)?;
         Ok(Reply { flow, requests })
@@ -997,10 +1135,11 @@ impl Workbench {
                     self.paste_to = None;
                 }
             }
+            group.find.dispose(tree)?;
         }
         self.active = active;
         self.lay_out(tree, buffers, plans, false)?;
-        self.sync(tree)?;
+        self.refresh(tree)?;
         Ok(())
     }
 
@@ -1363,9 +1502,17 @@ impl Workbench {
             requests.extend(self.run(tree, buffers, command)?);
             return Ok(());
         }
+        if let Some(command) = FindCommand::from_id(id) {
+            requests.extend(self.run_find(tree, buffers, command, metrics)?);
+            return Ok(());
+        }
         let (Some(command), Some(at)) = (edit::Command::from_id(id), self.focused(tree)) else {
             return Ok(());
         };
+        // Escape closes an open find widget before it does anything else.
+        if command == edit::Command::Cancel && self.cancel_find(tree)? {
+            return Ok(());
+        }
         let slot = &mut self.groups[at.group].slots[at.slot];
         let buffer_id = slot.editor.buffer();
         let buffer = buffers
@@ -1439,11 +1586,12 @@ impl Workbench {
             GroupPlan {
                 slots: vec![groups::PlannedSlot::new(buffer, name, serial, kept)],
                 active: 0,
+                find: find_widget::Find::default(),
             },
         );
         self.active += 1;
         self.lay_out(tree, buffers, plans, true)?;
-        self.sync(tree)?;
+        self.refresh(tree)?;
         Ok(())
     }
 
@@ -1463,6 +1611,7 @@ impl Workbench {
             .zip(plans)
             .map(|(group, kept)| GroupPlan {
                 active: group.active,
+                find: group.find,
                 slots: group
                     .slots
                     .into_iter()
@@ -1503,7 +1652,7 @@ impl Workbench {
                 }
                 strip.select(active);
             })?;
-            laid.push(Group::new(nodes, slots, active));
+            laid.push(Group::new(nodes, slots, active, plan.find));
         }
         self.groups = laid;
         // Each selection makes its group the active one, until the last.
@@ -1584,6 +1733,13 @@ impl Workbench {
         Ok(())
     }
 
+    /// Brings what shows in sync, as [`sync`](Self::sync) does, and the
+    /// find widgets too.
+    fn refresh(&mut self, tree: &mut Tree) -> Result<(), EditorError> {
+        self.sync(tree)?;
+        self.sync_find(tree)
+    }
+
     /// The editor whose text has focus, if one has.
     fn focused(&self, tree: &Tree) -> Option<At> {
         let focused = tree.focused()?;
@@ -1595,11 +1751,13 @@ impl Workbench {
         })
     }
 
-    /// The group whose node holds `node`, if one does.
+    /// The group whose node or find widget holds `node`, if one does.
     fn group_holding(&self, tree: &Tree, node: NodeId) -> Option<usize> {
         let mut at = Some(node);
         while let Some(id) = at {
-            if let Some(group) = self.groups.iter().position(|g| g.node == id) {
+            let holds =
+                |g: &Group| g.node == id || g.find.widget().is_some_and(|widget| widget.root == id);
+            if let Some(group) = self.groups.iter().position(holds) {
                 return Some(group);
             }
             at = tree.parent(id);

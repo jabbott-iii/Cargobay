@@ -7579,3 +7579,86 @@ to its new name.
     finished work waits on a task of a different kind.
 - **Revisit when:** M4.17 lands; or code outside `workspace` reads files
   from a folder the user does not control before it does.
+
+## ADR-0088 — M4.16's find in a file searches on a worker for every buffer, highlights each match in `amber-halo` with the current one selected, floats at the top right of its editor group, and keeps 10,000 matches, which Replace All replaces
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Context:**
+  - M4.16 (`editor: find and replace in a file`) builds the find widget
+    over an editor, with the query of M4.15 (`workspace::search`, which
+    reads as Visual Studio Code's does, ADR-0085), and asks for "a search
+    of a large buffer on a worker". It has no `Decide first` line, but
+    reading the code on 2026-12-15 to start it left four questions open:
+    which searches run on a worker, how matches show, where the widget
+    sits, and how many matches it keeps.
+  - M4.8 noted that `Regex::find_iter` takes time quadratic in the text
+    for some patterns. Measured on 2026-12-15 on the reference machine,
+    in a release build with a load average of about 6, `.*b|a` found
+    every match in 4 KiB of `a` in 0.37 s, in 16 KiB in 6.0 s, and in
+    64 KiB in 102 s. So no buffer size makes a regular expression safe
+    to search on the main thread, which never waits (`AGENTS.md` rule 6,
+    ADR-0012).
+  - The theme has `amber-halo`, amber at 16%, for the controls' halos
+    (ADR-0049); the selection is `teal-glow` (ADR-0063). A token of its
+    own for a match would change `cargobay-ui`'s theme too, a fourth
+    crate after `editor`, the binary and `workspace`.
+  - `ui`'s stack layout places each child by its node's alignment, so a
+    panel can sit over an editor's corner without moving its text.
+  - M4.15's search keeps at most 10,000 matches (`search::MAX_MATCHES`).
+    A one-byte pattern in a 16 MiB buffer has up to 16 million matches.
+  - On 2026-12-15 the user chose the recommended option of each of four
+    questions: "Always on a worker", "amber-halo, current selected",
+    "Floating top-right" and "10,000; Replace All repeats".
+- **Decision** (the user chose all four on 2026-12-15):
+  - **Every find search runs on a worker**, whatever the buffer's size.
+    The workbench hands its owner a job with the buffer's id, its
+    version, its text (a rope, cloned in O(1)) and a number, and takes
+    back a result only for its group's latest number and the buffer's
+    version searched; an older one is dropped. A new search stops the one
+    before it, between two chunks of text even inside one slow match, as
+    project search stops (ADR-0087). A replacement also runs on a worker:
+    it expands each match's replacement there, and the workbench applies
+    the edits as one undo step only while the buffer is at the version
+    they were made for.
+  - **Matches show in `amber-halo`**, behind their text and under the
+    selection; the selection is painted in place of any match it covers.
+    The current match is the editor's selection, in `teal-glow`. No token
+    is added. The theme file gains a contrast check of `text` on
+    `amber-halo` over `editor-bg`.
+  - **The widget floats at the top right of its editor group**, over the
+    editor, so the text does not move when it opens. Each group has one,
+    which acts on the editor the group shows and keeps its query when
+    the group shows another editor or is built again.
+  - **Find keeps 10,000 matches** (`search::MAX_MATCHES`), and its count
+    says when there are more. Replace All replaces the matches kept, in
+    one undo step; the search that follows finds the rest, so running it
+    again goes on.
+- **Consequences:**
+  - Good: one path for every search, which no pattern or buffer can turn
+    into a frozen frame. The look needs no new token. The widget hides
+    no line of the editor's layout, only what it covers. Memory for one
+    search is bounded by 10,000 ranges, and for one Replace All by those
+    and their replacements.
+  - Bad: matches show one worker's round trip after a keystroke, later
+    when the workers are busy. The widget covers the ends of the first
+    lines under it. A buffer with more than 10,000 matches needs Replace
+    All run more than once.
+  - Follow-up, in M4.16: `workspace::search` gives a match iterator that
+    a stop flag ends between chunks, for the jobs; `editor` gains the
+    `find` module and the widget; the binary runs the jobs and passes
+    the frame's metrics to the results, which scroll a match into view.
+- **Alternatives considered:**
+  - A literal query on a buffer of at most 64 KiB searched on the main
+    thread: instant in the common case, but two paths, and a size limit
+    that is a guess.
+  - New `find-match` and `find-current` tokens: the look could change
+    apart from the controls, at the cost of a change to `cargobay-ui`.
+  - A bar docked above the editor: it hides nothing, but the text moves
+    when it opens and closes.
+  - Replace All with no cap: one step for any count, but up to 16 million
+    edits and hundreds of MB for a one-byte pattern in a 16 MiB buffer.
+- **Revisit when:** a find search's round trip shows as a visible delay
+  while typing, on the reference machine; a user asks for find colors of
+  their own in a theme; or Replace All's repeats are reported as a
+  problem.

@@ -205,6 +205,7 @@ use cargobay_ui::NodeId;
 use cargobay_ui::Tree;
 use cargobay_ui::input::Response;
 use cargobay_ui::metrics::TextMetrics;
+use cargobay_ui::widgets::MAX_INPUT_BYTES;
 use cargobay_workspace::buffers::{Buffer, BufferId};
 
 use crate::EditorError;
@@ -212,7 +213,7 @@ use crate::command::Registry;
 use crate::view::{EDITOR_TEXT, EditorView, ScrollPosition, TAB_STOP_SPACES};
 
 use motion::{
-    at_column, column, indent_end, line_of, next_cluster, prev_cluster, word_at, word_left,
+    Class, at_column, column, indent_end, line_of, next_cluster, prev_cluster, word_at, word_left,
     word_right,
 };
 
@@ -1010,8 +1011,87 @@ impl Editor {
         self.goals = None;
         self.drag = None;
         self.last_press = None;
-        self.view.show(tree, text.clone(), selection)?;
+        self.view.show(tree, text.clone(), selection, changes)?;
         Ok(())
+    }
+
+    /// Replaces each range of `edits`, byte ranges of `buffer`'s text in
+    /// order and apart, with its new text, as one step of the buffer's
+    /// history, and scrolls the primary cursor's head into view (M4.16).
+    /// The selection after is a caret at the end of the new text when
+    /// `caret_after` and there is one edit, which is where Replace leaves
+    /// it, and otherwise the selection, moved through the edit as a
+    /// following editor's is. No edits change nothing.
+    ///
+    /// # Errors
+    ///
+    /// As for [`run`](Self::run), and [`EditorError::Text`] for edits that
+    /// do not fit the text. Nothing changes then.
+    pub(crate) fn replace(
+        &mut self,
+        tree: &mut Tree,
+        buffer: &mut Buffer,
+        edits: Vec<(Range<usize>, Rope)>,
+        caret_after: bool,
+        now: Instant,
+        metrics: &dyn TextMetrics,
+    ) -> Result<Outcome, EditorError> {
+        self.check(tree, buffer)?;
+        if edits.is_empty() {
+            return Ok(Outcome::changed(false));
+        }
+        let single = (edits.len() == 1).then(|| edits[0].0.end);
+        let before = self.selection(tree)?.clone();
+        let changes = ChangeSet::new(buffer.text(), edits)?;
+        let after = match single {
+            Some(end) if caret_after => Selection::caret(changes.map(end, Assoc::After)?),
+            _ => before.map(&changes, Assoc::Before)?,
+        };
+        let edit = Transaction::new(changes, after);
+        self.commit(tree, buffer, edit, &before, now, Group::New, metrics)
+    }
+
+    /// Selects `found`, a match of the find widget, from its start to its
+    /// end, as one cursor, and scrolls its end into view (M4.16); returns
+    /// whether the selection or the scroll changed.
+    ///
+    /// # Errors
+    ///
+    /// As for [`EditorView::set_selection`]: a range that does not fit the
+    /// text. Nothing changes then.
+    pub(crate) fn select_found(
+        &mut self,
+        tree: &mut Tree,
+        found: Range<usize>,
+        metrics: &dyn TextMetrics,
+    ) -> Result<bool, EditorError> {
+        let selection = Selection::single(Cursor::new(found.start, found.end));
+        Ok(self.select(tree, selection, None, metrics)?.changed)
+    }
+
+    /// The text find starts with (M4.16): the primary cursor's selection,
+    /// if it is not empty, lies on one line and has at most
+    /// [`MAX_INPUT_BYTES`]; or with a caret, the word it is in or before,
+    /// as a motion by word sees one; or else nothing.
+    ///
+    /// # Errors
+    ///
+    /// As for [`selection`](Self::selection).
+    pub(crate) fn find_seed(&self, tree: &Tree) -> Result<Option<String>, EditorError> {
+        let text = self.view.text(tree)?;
+        let primary = self.selection(tree)?.primary();
+        let range = if primary.is_caret() {
+            word_at(text, primary.head)?
+        } else {
+            primary.start()..primary.end()
+        };
+        if range.is_empty() || range.len() > MAX_INPUT_BYTES {
+            return Ok(None);
+        }
+        let seed: String = text.chunks_in(range)?.collect();
+        let one_line = !seed.contains(['\n', '\r']);
+        let word = !primary.is_caret() || Class::of(&seed) == Class::Word;
+        Ok((one_line && word).then_some(seed))
     }
 
     /// What the view shows that an owner keeps when it builds the view
@@ -1124,7 +1204,8 @@ impl Editor {
         self.drag = None;
         self.last_press = None;
         let head = step.selection.primary().head;
-        self.view.show(tree, text.clone(), step.selection)?;
+        self.view
+            .show(tree, text.clone(), step.selection, &step.changes)?;
         self.view.scroll_into_view(tree, head, metrics)?;
         Ok(Outcome {
             changes: step.changes,

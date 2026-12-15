@@ -82,6 +82,14 @@ Built, with the roadmap task that built it:
   of 1 to 4 worker threads, whose results wake the loop, which takes at
   most 64 a turn; a job that panics is logged and shown as a toast, and
   the workers go on — M4.3 (ADR-0082).
+- find and replace in a file: after each event the binary asks the
+  workbench for the searches its find widgets need and runs each, and
+  each Replace All, as a job on the same workers, handing the result
+  back, which the workbench drops when it is for an older version of the
+  buffer or a search a newer one replaced; a find or replace job that
+  panics is forgotten, so the widget stops waiting for it; and the find
+  widget's golden scenes, `workbench_find_1280x800` and
+  `workbench_replace_1280x800`, in `tests/golden.rs` — M4.16 (ADR-0088).
 
 Not yet, with the roadmap task that adds it:
 

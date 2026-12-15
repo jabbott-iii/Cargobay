@@ -165,8 +165,9 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
 
 Also built (M4.15, ADR-0085, ADR-0086, ADR-0087): `search`, and the file finder's
 index and ranking in `files`, headless; the Search view, the finder and
-the binary's jobs come with M4.4, and find and replace in a file with
-M4.16. Their rustdoc is authoritative; in short:
+the binary's jobs come with M4.4. Find and replace in a file uses its
+`Query` and `Pattern` ("Find and replace" below, M4.16). Their rustdoc
+is authoritative; in short:
 
 - **A query reads as Visual Studio Code's does.** Its text is found
   literally and ignoring case unless the user turns on match case, whole
@@ -570,6 +571,92 @@ no modified or read-only mark, and the open editors list names two
 editors of one file the same, with no group. A folder's read that was
 cut short or failed shows no message yet.
 
+### Find and replace
+
+What is built (M4.16, ADR-0085, ADR-0088): find and replace in a file,
+in each editor group's find widget (`editor::workbench`), with the
+searches and replacements it hands its owner to run on a worker
+(`editor::find`), which the binary runs. Their rustdoc is
+authoritative; in short:
+
+- **The widget.** Each editor group has one find widget, built the first
+  time it opens: a modeless overlay, a `panel-solid` panel at the top
+  right of the editor the group shows, left of its vertical scrollbar,
+  over the text, so the text does not move when it opens (ADR-0088). Its
+  first row holds the query's field and three chips, **Case**, **Word**
+  and **Regex**, the query's match case, whole word and regular
+  expression (`workspace::search::Query`, which reads as Visual Studio
+  Code's does, ADR-0085). A second row, shown once the widget is opened
+  for replacing and until it closes, holds the replacement's field and
+  **Replace** and **Replace all**. The last row holds the count, then
+  **Previous**, **Next** and **Close**. The count says `No results`,
+  `2 of 7`, `? of 7` while the selection is on no match, `1 of 10,000+`
+  past the limit, or `Invalid pattern` for a regular expression the
+  engine refuses. The widget follows the editor its group shows and
+  keeps its query when it closes, when the group shows another editor
+  and when the groups are laid out again; a group a split makes starts
+  with its widget closed, and closing a group closes its widget.
+- **Opening it.** `find.open` (Ctrl+F) opens the widget of the group
+  with focus, or else the active one; `find.openReplace` (Ctrl+H) opens
+  it with its replace row. Opened from an editor, the query becomes the
+  editor's primary selection if it lies on one line and has at most
+  4,096 bytes (`ui::widgets::MAX_INPUT_BYTES`), or with a caret the word
+  it is in or before; opened from elsewhere, only an empty query is
+  filled. Focus goes to the query's field, its text selected to type
+  over, or for Ctrl+H with a query, to the replacement's field.
+- **Keys.** In the default keymap, F3 and Shift+F3 select the next and
+  previous match (`find.next`, `find.previous`), and open the widget if
+  it is closed; Alt+C, Alt+W and Alt+R turn the three toggles on and off
+  (`find.toggleMatchCase`, `find.toggleWholeWord`, `find.toggleRegex`);
+  Ctrl+Shift+1 replaces (`find.replace`) and Ctrl+Alt+Enter replaces all
+  (`find.replaceAll`). In the query's field Enter selects the next match
+  and Shift+Enter the previous, and in the replacement's field Enter
+  replaces. Escape in the widget closes it and gives focus back to the
+  editor; Escape in the editor while the widget is open closes it before
+  doing anything else. The palette lists the nine commands, `Find: …`.
+- **Every search runs on a worker** (ADR-0088), whatever the buffer's
+  size, since some regular expressions take time quadratic in the text:
+  `.*b|a` took 6.0 s over 16 KiB on the reference machine. After each
+  event the owner asks `Workbench::searches`, which gives a
+  `Request::Find`, an `editor::find::FindJob`, for each open widget whose
+  editor, buffer version or query changed since its last search, and
+  sets the stop of the job that one replaces. A query that is empty or
+  that the engine refuses asks for none. `FindJob::run` keeps at most
+  `MAX_MATCHES` (10,000) matches, reading the text a chunk at a time only
+  while its stop is clear (`Pattern::find_iter_until`), and
+  `Workbench::finish_find` drops a result for a job the widget no longer
+  waits for, a closed widget, another buffer, or an older version of the
+  buffer.
+- **Matches.** The editor paints every match in `amber-halo` behind its
+  text, under the selection, which is painted in their place where it
+  covers them; the current match is the editor's selection, in
+  `teal-glow`. When the search that follows the widget's opening or a
+  change of its query comes back, the match the caret is in, or else the
+  first one after it, is selected and scrolled into view; a search for
+  an editor the group shows anew leaves its selection where it was. Next
+  and Previous wrap around. An edit
+  drops the matches whose text it touched, which may no longer match,
+  and moves the rest until the next search's come.
+- **Replacing.** **Replace** replaces the selected match, when the
+  selection is exactly one of the current search's matches, and selects
+  the next one; otherwise it only selects the next. **Replace all**
+  replaces every match the search kept, so running it again goes on past
+  10,000. Each is a `Request::Replace`, an `editor::find::ReplaceJob`
+  that expands each match's replacement on a worker, and
+  `Workbench::finish_replace` applies its edits as one undo step only
+  while the buffer is at the version they were made for. With the
+  regular expression toggle off, the replacement is its text; with it
+  on, `$1`, `$name` and `${name}` expand to what a group matched and
+  `$$` to `$`, as Rust's `regex` crate expands them
+  (`editor::find::Replacement`).
+- **The accessibility tree** names the panel a group, `Find`, its fields
+  `Find` and `Replace`, its chips toggle buttons by their labels, and the
+  count a status, `Matches`, whose value is the count.
+
+Left for later: no preserve case, find in the selection or history of
+queries; the count does not say how many of the matches lie before the
+caret while it is on none.
+
 ### Shell layout (jabbott.dev look, `docs/subsystems/ui-and-theme.md`)
 
 ```
@@ -789,7 +876,7 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   with its file and reasons, each of its three answers reported to the
   owner and carried out through `Buffers` (in place writing through both
   names of a hard link, a new file splitting it, and Cancel, Escape and
-  another dialog saving nothing); the palette listing all 60 commands
+  another dialog saving nothing); the palette listing all 69 commands
   and running the workbench's; and the explorer's parts showing only in
   the Explorer view. From M4.3: Ctrl+S and `file.save` asking to save
   the right buffer; the title strip naming the folder; a session holding
@@ -798,6 +885,31 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   and the close question, its files, its delay and each answer. Unit tests in `workbench/dialogs.rs` check a
   paragraph's hidden characters made U+FFFD, the three flags kept whole,
   and the ellipsis that ends a cut paragraph.
+- Find and replace, headless (`crates/editor/tests/workbench.rs`, M4.16,
+  ADR-0088), each search and replacement run on a thread of its own as
+  the binary's workers run it: Ctrl+F filling the query with the word at
+  the caret, painting every match and selecting the one the caret is in,
+  the panel at the top right of the editor; each toggle by its key and
+  by its chip, and from the palette; Enter, Shift+Enter, F3, Shift+F3,
+  **Next** and **Previous** stepping through the matches and wrapping;
+  Ctrl+H and the replacement's field, `$2`, `${key}` and `$$` expanded
+  with the regular expression toggle on and kept as typed with it off,
+  Enter, Ctrl+Shift+1 and **Replace**; **Replace all** and
+  Ctrl+Alt+Enter as one undo step, undone and redone whole; a search and
+  a replacement for an older version of the buffer dropped, and a newer
+  search stopping the one before; Escape, in the widget and in the
+  editor, and **Close**; the widget following the editor its group
+  shows, a split and a closed group, and a pattern the engine refuses;
+  and 10,000 matches kept, with **Replace all** going on past them. Unit
+  tests in `find.rs` check the replacement's expansion, moving between
+  matches, the count, and the jobs, stopped and not; unit tests in
+  `view/area.rs` check the matches an edit drops and moves. The
+  binary's unit tests (`crates/app/src/app/tests.rs`) run a search and
+  **Replace all** through its jobs, undone in one step, and check that a
+  replacement that panicked is no longer waited for. Golden
+  frames of the widget, searching and with its replace row, are drawn by
+  the binary's `tests/golden.rs` (`workbench_find_1280x800` and
+  `workbench_replace_1280x800`).
 - Golden frames of the workbench at 1280 × 800, drawn by the binary's
   `tests/golden.rs` (M4.13): the explorer with a folder open, ignored
   entries dimmed and a file open; two groups after a split, a file in

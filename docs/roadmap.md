@@ -3461,7 +3461,7 @@ jabbott.dev, reads as the same design (human review).
     The suites are not yet in `bench/baseline.json`: a quiet run of
     `cargo xtask bench workspace --save --machine …` records them.
 
-- [ ] **M4.16 — editor: find and replace in a file**
+- [x] **M4.16 — editor: find and replace in a file**
   - Depends: M4.15, M4.13
   - Do: per ADR-0085: the find widget over an editor (Ctrl+F, and
     Ctrl+H with replace), with the three toggles of M4.15's query,
@@ -3479,6 +3479,29 @@ jabbott.dev, reads as the same design (human review).
     golden`
   - Note (2026-12-14): ADR-0085 records this task, split from M4.4 as the
     user chose that day.
+  - Note (2026-12-15): ADR-0088 records four answers the user chose that
+    day, each the recommended one: every find search runs on a worker,
+    not only a large buffer's, since `.*b|a` took 6.0 s over 16 KiB; each
+    match shows in `amber-halo` and the current one is the selection;
+    the widget floats at the top right of its editor group; and find
+    keeps 10,000 matches, which Replace All replaces, a second run going
+    on from there. `workspace::search` gains a match iterator a stop
+    flag ends, for the jobs, so `cargobay-workspace` joins this task's
+    crates.
+  - Note (2026-12-15): built, with 10 tests of the widget in
+    `crates/editor/tests/workbench.rs`, 2 of the binary's jobs in
+    `crates/app/src/app/tests.rs`, and the golden scenes
+    `workbench_find_1280x800` and `workbench_replace_1280x800`. The
+    widget is a modeless `ui` overlay anchored beside the vertical
+    scrollbar of the editor its group shows. An edit drops the matches
+    whose text it touched and moves the rest until the next search's
+    come. The theme file's two copies, `themes/` and
+    `crates/ui/themes/`, check two more pairs, `text` on `amber-halo`
+    over `editor-bg` and the count's `text-2` on `panel-solid`, in two
+    entries already there, 74 pairs in all: data `cargobay-ui` compiles
+    in but does not read, and no code of it.
+  - Note (2026-12-15): the user looked at the two golden scenes' images
+    and they were blessed; their references take 200,579 bytes.
 
 - [ ] **M4.17 — platform: opening a file beneath a folder without following links (Linux); workspace: every read uses it**
   - Depends: M4.12, M4.15

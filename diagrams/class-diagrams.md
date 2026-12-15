@@ -69,7 +69,8 @@ within its own `keymap::Limits`, wrapping a `codec::CodecError` in its
 `FileTree`, `trust::check`'s `Verdict` and a `SaveQuestion`, and lays
 out a `Session`, wrapping a `WorkspaceError` in its `EditorError`
 (sections 29.4 and 29.5); from M4.3 it makes a `Session` too, and shows
-`ui`'s `Toast`s. `cargobay-workspace` uses `core`'s
+`ui`'s `Toast`s; from M4.16 it finds and replaces in a file with
+`workspace::search`'s `Pattern`, on the owner's workers (section 29.6). `cargobay-workspace` uses `core`'s
 paths and log, `codec::toml`, and `text`'s `Rope` and `file::save`
 (M4.7), and, from M4.11, `core`'s SHA-256, `text`'s `History`,
 `Selection` and the rest of `file`, and `platform::file`'s `Metadata`
@@ -5685,7 +5686,9 @@ and lays out only the lines on screen, each cut at
 view with the actions that come back, so a scrollbar's drag or a wheel
 notch scrolls the text. `point_to_byte`, `byte_to_point` and
 `scroll_into_view` are what editing (29.4) places and follows carets
-with.
+with. `set_highlights` gives the `Area` the ranges find in a file paints
+(29.6), which `highlights` reads back; an edit drops each range whose
+text it touched and moves the rest (M4.16).
 
 ```mermaid
 classDiagram
@@ -5707,6 +5710,8 @@ classDiagram
         +set_text(tree, text) Result
         +set_selection(tree, selection) Result
         +set_wrap(tree, wrap) Result
+        +highlights(tree) Result~slice of Range~
+        +set_highlights(tree, highlights) Result
         +handle(tree, event, metrics) Result~Response~
         +update(tree, actions, metrics) Result~bool~
         +point_to_byte(tree, point, metrics) Result~usize~
@@ -6124,6 +6129,11 @@ buffers with changes, answered with a `CloseAnswer` in `Request::Close`;
 and `set_editor_settings` gives every editor, and each one opened later,
 the `EditorSettings` the settings files say.
 
+M4.16 (ADR-0088) gives each group a find widget (29.6): `run_find` runs a
+`FindCommand`, nine more `Command`s in the shell's registry, and
+`searches`, `finish_find`, `finish_replace` and `forget_job` trade
+`Request::Find`'s and `Request::Replace`'s jobs with the owner's workers.
+
 ```mermaid
 classDiagram
     direction LR
@@ -6139,6 +6149,7 @@ classDiagram
         -next_serial: u64
         -paste_to: Option~u64~
         -settings: EditorSettings
+        -next_job: u64
         +new(tree, panels) Result~Workbench~
         +shell() Shell
         +shell_mut() Shell
@@ -6170,6 +6181,13 @@ classDiagram
         +set_editor_settings(tree, settings) Result
         +notify(tree, kind, text) Result~NodeId~
         +session(tree, buffers) Result~Option~Session~~
+        +find_widget(group) Option~FindWidget~
+        +find_open(group) bool
+        +run_find(tree, buffers, command, metrics) Result~Option~Request~~
+        +searches(tree, buffers) Result~Vec~Request~~
+        +finish_find(tree, buffers, done, metrics) Result~bool~
+        +finish_replace(tree, buffers, done, now, metrics) Result~bool~
+        +forget_job(id)
     }
     class WorkbenchMod["editor::workbench"] {
         <<module>>
@@ -6190,6 +6208,8 @@ classDiagram
         +CLOSE_TITLE: str
         +CLOSE_TEXT: str
         +UNSAVED_HEIGHT: f32
+        +FIND_PADDING: f32
+        +INVALID_PATTERN: str
     }
     class WbCommand["editor::workbench::Command"] {
         <<enumeration>>
@@ -6206,6 +6226,23 @@ classDiagram
         +group() Option~usize~
         +register(registry) Result
     }
+    class FindCommand["editor::workbench::FindCommand"] {
+        <<enumeration>>
+        Open
+        OpenReplace
+        Next
+        Previous
+        ToggleMatchCase
+        ToggleWholeWord
+        ToggleRegex
+        Replace
+        ReplaceAll
+        +ALL: 9 commands
+        +id() str
+        +title() str
+        +from_id(id) Option~FindCommand~
+        +register(registry) Result
+    }
     class WbRequest["editor::workbench::Request"] {
         <<enumeration>>
         ReadDir(ReadDirJob)
@@ -6215,6 +6252,8 @@ classDiagram
         Save(SaveAnswer)
         Close(CloseAnswer)
         SaveFile(BufferId)
+        Find(FindJob)
+        Replace(ReplaceJob)
     }
     class CloseAnswer["editor::workbench::CloseAnswer"] {
         <<enumeration>>
@@ -6254,6 +6293,7 @@ classDiagram
         -body: NodeId
         -slots: Vec~Slot~
         -active: usize
+        -find: Find
     }
     class Slot["editor::workbench::groups::Slot"] {
         -editor: Editor
@@ -6294,6 +6334,10 @@ classDiagram
     class Session["workspace::session::Session"]
     class Verdict["workspace::trust::Verdict"]
     class Toast["ui::widgets::Toast"]
+    class FindWidget["editor::workbench::FindWidget"]
+    class Find["editor::workbench::find_widget::Find"]
+    class FindJob["editor::find::FindJob"]
+    class ReplaceJob["editor::find::ReplaceJob"]
 
     Workbench *-- Shell
     Workbench *-- Explorer
@@ -6333,6 +6377,12 @@ classDiagram
     SaveAnswer *-- "0..1" SaveMode : Save's mode
     SaveQuestion ..> SaveMode : write_in_place and<br/>save_as_new_file make
     WbCommand ..> Registry : register adds to
+    Workbench ..> FindCommand : run_find takes
+    FindCommand ..> Registry : register adds to
+    Group *-- Find : its find widget
+    Find *-- "0..1" FindWidget : once opened
+    WbRequest *-- FindJob : Find
+    WbRequest *-- ReplaceJob : Replace
 ```
 
 - `Workbench` holds `NodeId`s and its editors, never the nodes: the tree
@@ -6358,6 +6408,168 @@ classDiagram
   the last ending in an ellipsis when the text goes on. It shows each
   character `ui::widgets::is_hidden` names as U+FFFD, but keeps the flags
   of England, Scotland and Wales whole.
+
+### 29.6 Find and replace in a file
+
+`find` (M4.16, ADR-0088) holds the jobs that find and replace in a
+buffer, which the `Workbench` (29.5) makes and the owner runs on a
+worker. Each group's private `Find` keeps its widget's state: the
+`workspace::search::Query` of its field and three toggles (30.5), the
+`Pattern` compiled from it, the `Replacement` typed, the job it waits
+for, and the matches found. `Workbench::searches` gives a `FindJob` for
+each group whose query, buffer or version changed since its last search,
+holding a copy of the rope, its `BufferId` and `Version`, and a stop
+flag a newer job sets. `FindJob::run` collects at most
+`workspace::search::MAX_MATCHES` (10,000) with `Pattern::find_iter_until`,
+into a `FindDone` that `Workbench::finish_find` drops unless its job is
+still awaited and its buffer is at that version; the rest become the
+view's highlights (29.2) and the current match the selection. Replace
+all makes a `ReplaceJob` over the matches found, whose `ReplaceDone`
+gives the edits, each match's text expanded by the `Replacement`;
+`Workbench::finish_replace` applies them as one undo step, only to the
+version they were made for. `FindWidget` names the widget's nodes, a
+`ui` overlay over its group's editor.
+
+```mermaid
+classDiagram
+    direction LR
+    class JobId["editor::find::JobId"] {
+        -0: u64
+        +new(number) JobId
+        +get() u64
+    }
+    class FindJob["editor::find::FindJob"] {
+        -id: JobId
+        -buffer: BufferId
+        -version: Version
+        -text: Rope
+        -pattern: Arc~Pattern~
+        -stop: Arc~AtomicBool~
+        +id() JobId
+        +buffer() BufferId
+        +version() Version
+        +run() FindDone
+    }
+    class FindDone["editor::find::FindDone"] {
+        -id: JobId
+        -buffer: BufferId
+        -version: Version
+        -matches: Vec~Range~
+        -more: bool
+        +id() JobId
+        +buffer() BufferId
+        +version() Version
+        +matches() slice of Range
+        +is_cut_short() bool
+    }
+    class Replacement["editor::find::Replacement"] {
+        -pieces: Vec~Piece~
+        +new(text, pattern) Replacement
+        +as_literal() Option~str~
+        +expand(pattern, text, found) Option~String~
+    }
+    class Piece["editor::find::Piece"] {
+        <<enumeration>>
+        Text(String)
+        Group(usize)
+    }
+    class ReplaceJob["editor::find::ReplaceJob"] {
+        -id: JobId
+        -buffer: BufferId
+        -version: Version
+        -text: Rope
+        -pattern: Arc~Pattern~
+        -replacement: Replacement
+        -matches: Vec~Range~
+        -stop: Arc~AtomicBool~
+        +id() JobId
+        +buffer() BufferId
+        +run() ReplaceDone
+    }
+    class ReplaceDone["editor::find::ReplaceDone"] {
+        -id: JobId
+        -buffer: BufferId
+        -version: Version
+        -edits: Vec of Range and Rope
+        -stopped: bool
+        +id() JobId
+        +buffer() BufferId
+        +version() Version
+        +edits() slice of Range and Rope
+        +is_stopped() bool
+    }
+    class FindWidget["editor::workbench::FindWidget"] {
+        +root: NodeId
+        +field: NodeId
+        +match_case: NodeId
+        +whole_word: NodeId
+        +regex: NodeId
+        +replace_row: NodeId
+        +replace_field: NodeId
+        +replace: NodeId
+        +replace_all: NodeId
+        +count: NodeId
+        +previous: NodeId
+        +next: NodeId
+        +close: NodeId
+    }
+    class Find["editor::workbench::find_widget::Find"] {
+        -widget: Option~FindWidget~
+        -open: bool
+        -replacing: bool
+        -query: Query
+        -revision: u64
+        -pattern: Option of revision and Pattern
+        -replacement: String
+        -asked: Option~Asked~
+        -found: Option of Made and bool
+        -pick: Pick
+        -replace_job: Option of JobId, Replacing, stop
+        -painted: Option~u64~
+    }
+    class Pick["editor::workbench::find_widget::Pick"] {
+        <<enumeration>>
+        Nearest
+        Keep
+    }
+    class Workbench["editor::workbench::Workbench"]
+    class Query["workspace::search::Query"]
+    class Pattern["workspace::search::Pattern"]
+    class BufferId["workspace::buffers::BufferId"]
+    class Version["workspace::buffers::Version"]
+    class Rope["text::Rope"]
+    class OverlayKind["ui::overlay::OverlayKind"]
+
+    Workbench ..> FindJob : searches makes
+    Workbench ..> FindDone : finish_find takes
+    Workbench ..> ReplaceJob : Replace all makes
+    Workbench ..> ReplaceDone : finish_replace takes
+    Workbench ..> JobId : forget_job takes
+    FindJob ..> FindDone : run returns
+    ReplaceJob ..> ReplaceDone : run returns
+    FindJob --> Pattern : find_iter_until
+    ReplaceJob --> Pattern
+    ReplaceJob *-- Replacement
+    Replacement *-- "0..*" Piece
+    FindJob *-- JobId
+    FindDone *-- JobId
+    ReplaceJob *-- JobId
+    ReplaceDone *-- JobId
+    FindJob --> BufferId
+    FindJob --> Version
+    FindJob *-- Rope : a copy
+    Find *-- "0..1" FindWidget
+    Find *-- Query
+    Find *-- Pick : which match<br/>to select
+    FindWidget ..> OverlayKind : root opens<br/>as Modeless
+```
+
+- A job's `id` is its own: a stopped job's result names one that is no
+  longer awaited, so `finish_find` and `finish_replace` drop it, and a
+  job that panicked is forgotten by its id (`forget_job`), so the widget
+  stops waiting.
+- A result for an older version of its buffer is dropped, and the
+  widget asks again with the newer text (ADR-0088).
 
 ## 30. workspace: folders, ignore files, trust, settings, buffers, the file tree, sessions, search and the finder
 
@@ -7071,7 +7283,9 @@ classDiagram
 `search` (M4.15, ADR-0085) turns the `Query` the user types, its text and
 its three toggles, into a `Pattern` with `Query::compile`, which holds the
 `regex::Regex` it compiled; `Pattern::find_iter` gives the matches in a
-rope, whole word applied, which search and M4.16's find in a file share.
+rope, whole word applied, which search and find in a file share (29.6);
+`find_iter_until` ends them once a stop flag is set, for find's jobs
+(M4.16).
 The owner keeps a `ProjectSearch`: `start` stops the search before it and
 gives a `SearchJob` for the folder, holding a copy of each open buffer's
 rope, its id and version; a worker's `SearchJob::run` hands each file's
@@ -7103,6 +7317,7 @@ classDiagram
         +regex() Regex
         +is_empty() bool
         +find_iter(text) Matches
+        +find_iter_until(text, stop) Matches
     }
     class Matches["workspace::search::Matches"] {
         -text: Rope

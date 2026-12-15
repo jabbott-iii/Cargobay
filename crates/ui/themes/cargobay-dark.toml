@@ -106,10 +106,11 @@ on = ["bg", "editor-bg", "panel", "slate"]
 size = "normal"
 
 # The editor's selection: `teal-glow` over `editor-bg` (#275152); its text
-# stays `text`.
+# stays `text`. So does the text of the matches find paints, `amber-halo`
+# over `editor-bg` (M4.16, ADR-0088).
 [[contrast.use]]
 text = "text"
-on = ["teal-glow"]
+on = ["teal-glow", "amber-halo"]
 over = "editor-bg"
 size = "normal"
 
@@ -128,10 +129,11 @@ on = ["current-line"]
 over = "editor-bg"
 size = "normal"
 
-# On `bar` too: the shell's status bar (M3.4, ADR-0060).
+# On `bar` too: the shell's status bar (M3.4, ADR-0060); and on
+# `panel-solid`: the find widget's count (M4.16).
 [[contrast.use]]
 text = "text-2"
-on = ["bg", "editor-bg", "panel", "slate", "bar"]
+on = ["bg", "editor-bg", "panel", "slate", "bar", "panel-solid"]
 size = "normal"
 
 # Not on `slate`: placeholder and muted text there use `text-2`. On

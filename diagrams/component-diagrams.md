@@ -52,7 +52,7 @@ window (M2.2, M2.7) and file metadata (M4.10), `gfx`'s rasterizer (M2.3), `font`
 (M2.5), `gui`'s first frame (M2.6), painter (M3.5) and rendering of `ui`
 frames in its window (M3.8), and `ui`'s tree,
 layout, input routing, draw lists and accessibility tree (M3.1), its
-theme (M3.2), its controls (M3.6), its collections (M3.7) and its overlays (M3.3), `editor`'s shell (M3.4), editor view (M4.1) and workbench (M4.13), and `workspace`'s folders, trust and settings (M4.7), its buffers, file tree and sessions (M4.11), and its project search and the finder's index (M4.15), have code behind their interfaces; the app's main loop opens that window and hands the tree its input (M3.8), and shows the workbench in it over a folder, with worker threads for what touches the file system (M4.3). Each arrow names the crate in
+theme (M3.2), its controls (M3.6), its collections (M3.7) and its overlays (M3.3), `editor`'s shell (M3.4), editor view (M4.1), workbench (M4.13) and find and replace in a file (M4.16), and `workspace`'s folders, trust and settings (M4.7), its buffers, file tree and sessions (M4.11), and its project search and the finder's index (M4.15), have code behind their interfaces; the app's main loop opens that window and hands the tree its input (M3.8), and shows the workbench in it over a folder, with worker threads for what touches the file system (M4.3). Each arrow names the crate in
 its group that will use an interface and the task that adds that use.
 
 ### 1.1 The app, the frontends and the editor
@@ -67,7 +67,7 @@ flowchart TB
     i_editor(("EditorView (M4.1)<br/>command Registry,<br/>keymap Engine (M4.6)<br/>Editor, editing (M4.2)<br/>Workbench, Request,<br/>Reply (M4.13)<br/>EditorSettings, session,<br/>notify, ask_close (M4.3)"))
 
     c_front["Frontends<br/>cargobay-gui (M2.6, M3.5)<br/>cargobay-tui<br/>planned M7.1"]
-    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11), project<br/>search, the finder's<br/>index (M4.15)"]
+    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13), find<br/>and replace (M4.16)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11), project<br/>search, the finder's<br/>index (M4.15)"]
 
     i_draw(("Tree, Widget,<br/>DrawList, Frame,<br/>TextMetrics (M3.1)"))
     i_theme(("Theme, Token<br/>(M3.2)"))
@@ -138,7 +138,7 @@ flowchart TB
     c_lang["Languages<br/>cargobay-syntax<br/>cargobay-markdown<br/>cargobay-rpc<br/>cargobay-lang<br/>planned M6.1, M6.2,<br/>M6.5, M6.7"]
     i_ws(("folders, trust,<br/>settings (M4.7),<br/>buffers, files,<br/>session (M4.11),<br/>search (M4.15)"))
     i_tools(("tool registry,<br/>Spawn, sessions<br/>planned M5.1, M5.2"))
-    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11), project<br/>search, the finder's<br/>index (M4.15)"]
+    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13), find<br/>and replace (M4.16)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11), project<br/>search, the finder's<br/>index (M4.15)"]
     c_tools["Toolchains<br/>cargobay-toolchain<br/>cargobay-vcs<br/>cargobay-term<br/>cargobay-mobile<br/>planned M5.1, M5.8,<br/>M8.1, M10.2"]
     e_progs["Outside programs<br/>rust-analyzer, git,<br/>curl, SDK tools"]
 
@@ -167,7 +167,7 @@ flowchart TB
 ```mermaid
 flowchart LR
     c_front["Frontends<br/>cargobay-gui (M2.6, M3.5)<br/>cargobay-tui<br/>planned M7.1"]
-    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11), project<br/>search, the finder's<br/>index (M4.15)"]
+    c_editor["Editor and workspace<br/>cargobay-editor: the shell (M3.4),<br/>the editor view (M4.1),<br/>commands, keymaps (M4.6),<br/>editing (M4.2), the<br/>workbench (M4.13), find<br/>and replace (M4.16)<br/>cargobay-workspace: folders,<br/>trust, settings (M4.7),<br/>buffers, the file tree,<br/>sessions (M4.11), project<br/>search, the finder's<br/>index (M4.15)"]
     c_agents["Agents<br/>cargobay-agent<br/>planned M9.3, M9.4"]
     c_lang["Languages<br/>cargobay-syntax<br/>cargobay-markdown<br/>cargobay-rpc<br/>cargobay-lang<br/>planned M6.1, M6.2,<br/>M6.5, M6.7"]
     c_tools["Toolchains<br/>cargobay-toolchain<br/>cargobay-vcs<br/>cargobay-term<br/>cargobay-mobile<br/>planned M5.1, M5.8,<br/>M8.1, M10.2"]
@@ -192,8 +192,7 @@ flowchart LR
     c_front -.->|"tui:<br/>planned M7.1"| i_os_term
     c_editor -->|"editor: the view's<br/>Rope, Selection (M4.1),<br/>edits and undo (M4.2);<br/>workspace: saving<br/>settings (M4.7), buffers'<br/>loads and saves (M4.11)"| i_text
     c_editor -->|"editor: keymaps (M4.6);<br/>workspace: settings,<br/>trust.toml (M4.7),<br/>session files (M4.11)"| i_codec
-    c_editor -->|"workspace: project<br/>search (M4.15)"| i_regex
-    c_editor -.->|"editor: find and<br/>replace, planned M4.16"| i_regex
+    c_editor -->|"workspace: project<br/>search (M4.15);<br/>editor: find and<br/>replace (M4.16)"| i_regex
     c_editor -->|"workspace: links,<br/>owner, group before<br/>a save (M4.11)"| i_os_file
     c_editor -.->|"workspace:<br/>planned M4.5"| i_os_watch
     c_agents -.->|"agent:<br/>planned M9.3"| i_text
@@ -345,12 +344,13 @@ since M4.13, its other editors following each edit (ADR-0077), and
 `file`'s two steps or write in place (M4.11, ADR-0069), and
 who will, and 2.3 how its modules use one another. Each module box names
 the task that built it. `cargobay-regex` is built (M4.8, ADR-0084), and
-`workspace`'s project search uses it (M4.15, ADR-0085); find and replace
-in a file will from M4.16, and the language packs' lexers from M13.2.
+`workspace`'s project search uses it (M4.15, ADR-0085), and so does find
+and replace in a file, through search's `Pattern` (M4.16, ADR-0088); the
+language packs' lexers will from M13.2.
 
 ```mermaid
 flowchart LR
-    c_editor["cargobay-editor<br/>the editor view (M4.1),<br/>editing (M4.2), over<br/>buffers (M4.13)<br/>planned M4.16"]
+    c_editor["cargobay-editor<br/>the editor view (M4.1),<br/>editing (M4.2), over<br/>buffers (M4.13), find<br/>and replace (M4.16)"]
     c_workspace["cargobay-workspace<br/>settings, trust (M4.7)<br/>buffers, session (M4.11)<br/>search (M4.15)"]
     c_syntax["cargobay-syntax<br/>planned M6.2, M13.2"]
     c_lang["cargobay-lang<br/>planned M6.7"]
@@ -385,7 +385,7 @@ flowchart LR
     c_workspace -->|"buffers: checkpoint,<br/>mark_saved (M4.11)"| i_hist
     c_workspace -->|"saves settings and<br/>trust.toml (M4.7)"| i_file
     c_workspace -->|"buffers: load, prepare,<br/>commit, write_in_place;<br/>sessions: save (M4.11)"| i_file
-    c_editor -.->|"find and replace,<br/>planned M4.16"| i_regex
+    c_editor -->|"find and replace:<br/>captures, through<br/>search's Pattern (M4.16)"| i_regex
     c_workspace -->|"project search,<br/>Pattern (M4.15)"| i_regex
     c_syntax -.->|"pack lexers,<br/>planned M13.2"| i_regex
 

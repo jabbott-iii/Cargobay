@@ -307,6 +307,7 @@ impl App {
                 if reply.flow == Flow::Quit {
                     self.close(now)?;
                 }
+                self.search(now)?;
             }
             Event::CloseRequested => self.close(now)?,
             Event::Pasted {
@@ -319,18 +320,36 @@ impl App {
                 for request in requests {
                     self.request(request, now)?;
                 }
+                self.search(now)?;
             }
             Event::Pasted { .. } | Event::Resized(_) | Event::Exposed(_) | Event::Woken => {}
         }
         Ok(())
     }
 
-    /// Takes what a job did, at `now`.
+    /// Takes what a job did, at `now`, measuring with `metrics`, as
+    /// selecting a match the job found scrolls it into view.
     ///
     /// # Errors
     ///
     /// The workbench's errors, which would be a bug.
-    pub(crate) fn finish(&mut self, done: Done, now: Instant) -> Result<(), EditorError> {
+    pub(crate) fn finish(
+        &mut self,
+        done: Done,
+        now: Instant,
+        metrics: &dyn TextMetrics,
+    ) -> Result<(), EditorError> {
+        self.finish_job(done, now, metrics)?;
+        self.search(now)
+    }
+
+    /// Takes what a job did, as [`finish`](Self::finish) says.
+    fn finish_job(
+        &mut self,
+        done: Done,
+        now: Instant,
+        metrics: &dyn TextMetrics,
+    ) -> Result<(), EditorError> {
         match done {
             Done::Load(done, Opening::User) => self.loaded(done),
             Done::Load(done, Opening::Restore) => self.restored(done),
@@ -352,8 +371,27 @@ impl App {
                 }
                 Ok(())
             }
+            Done::Found(done) => self
+                .workbench
+                .finish_find(&mut self.tree, &self.buffers, done, metrics)
+                .map(drop),
+            Done::Replaced(done) => self
+                .workbench
+                .finish_replace(&mut self.tree, &mut self.buffers, done, now, metrics)
+                .map(drop),
             Done::Panicked(kind) => self.panicked(kind),
         }
+    }
+
+    /// Queues the find widgets' searches that are due
+    /// ([`Workbench::searches`]), after an event or a result changed a
+    /// buffer, an editor shown or a query (M4.16).
+    fn search(&mut self, now: Instant) -> Result<(), EditorError> {
+        let requests = self.workbench.searches(&mut self.tree, &self.buffers)?;
+        for request in requests {
+            self.request(request, now)?;
+        }
+        Ok(())
     }
 
     /// Does what the workbench asks, at `now`.
@@ -374,6 +412,8 @@ impl App {
             Request::Save(SaveAnswer::Cancel { .. }) | Request::Close(CloseAnswer::Cancel) => {}
             Request::Close(CloseAnswer::Close) => self.shut_down(now),
             Request::SaveFile(id) => self.save(id, SaveMode::Check)?,
+            Request::Find(job) => self.jobs.push(Job::Find(job)),
+            Request::Replace(job) => self.jobs.push(Job::Replace(job)),
             // `Request` may grow (it is `non_exhaustive`); what it holds
             // is not logged, as it may be a file's text.
             _ => warn!("a request of the workbench the binary does not know was dropped"),
@@ -699,6 +739,7 @@ impl App {
             Kind::Save(id) => {
                 self.writing_in_place.remove(&id);
             }
+            Kind::Find(id) | Kind::Replace(id) => self.workbench.forget_job(id),
             Kind::Load(Opening::User) | Kind::ReadDir | Kind::OpenFolder | Kind::Trust => {}
         }
         let text =

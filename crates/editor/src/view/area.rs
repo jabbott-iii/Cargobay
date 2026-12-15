@@ -26,11 +26,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use cargobay_core::geom::{Point, Rect};
 use cargobay_core::input::{InputEvent, Modifiers, ScrollDelta};
-use cargobay_text::{Cursor, LineSpan, Rope, Selection, TextError};
+use cargobay_text::{Assoc, ChangeSet, Cursor, LineSpan, Rope, Selection, TextError};
 use cargobay_ui::draw::{DrawList, PaintContext};
 use cargobay_ui::input::{EventContext, Handled};
 use cargobay_ui::layout::MAX_EXTENT;
@@ -139,6 +140,8 @@ pub(super) type BarRange = (f32, f32, f32);
 pub(super) struct Area {
     text: Rope,
     selection: Selection,
+    /// The ranges painted as matches, in order and apart (M4.16).
+    highlights: Vec<Range<usize>>,
     wrap: bool,
     /// Counts the changes of the text and of the wrap, which the layouts
     /// depend on.
@@ -159,6 +162,7 @@ impl Area {
         Self {
             text,
             selection: Selection::caret(0),
+            highlights: Vec::new(),
             wrap: false,
             revision: 0,
             top: Cell::new(Top::default()),
@@ -179,6 +183,62 @@ impl Area {
 
     pub(super) const fn wrap(&self) -> bool {
         self.wrap
+    }
+
+    pub(super) fn highlights(&self) -> &[Range<usize>] {
+        &self.highlights
+    }
+
+    /// The ranges painted as matches, which the caller checked against the
+    /// text: in order and apart.
+    pub(super) fn set_highlights(&mut self, highlights: Vec<Range<usize>>) {
+        self.highlights = highlights;
+    }
+
+    /// Moves the matches through `changes`, which took the text before to
+    /// the text after, one change set after another. A match whose own
+    /// text a change replaced, deleted or typed into may no longer match,
+    /// so it is dropped; one inside a change, an empty one too, is
+    /// dropped likewise. The rest keep their text: each start goes after
+    /// what was typed there and each end before it, and an empty match
+    /// goes before what was typed at it. The order is kept, as no kept
+    /// match moves past another. O(k log r) for k matches and r changes.
+    ///
+    /// # Errors
+    ///
+    /// [`TextError::ByteOutOfBounds`] from a change set for a text shorter
+    /// than a match reaches, which is a bug; the matches are then dropped.
+    pub(super) fn map_highlights(&mut self, changes: &[ChangeSet]) -> Result<(), TextError> {
+        if self.highlights.is_empty() || changes.is_empty() {
+            return Ok(());
+        }
+        let mut highlights = std::mem::take(&mut self.highlights);
+        for change in changes {
+            let mut edits = change.changes().map(|edit| edit.old).peekable();
+            let mut kept = Vec::with_capacity(highlights.len());
+            for range in highlights {
+                // Both are in order and apart, so an edit that ends at or
+                // before this match's start touches no later match either.
+                while edits.next_if(|edit| edit.end <= range.start).is_some() {}
+                // The first edit left ends past the match's start, so it
+                // touches the match if it starts before the match's end;
+                // the ones after it start later still.
+                if edits.peek().is_some_and(|edit| edit.start < range.end) {
+                    continue;
+                }
+                let (start, end) = if range.is_empty() {
+                    let at = change.map(range.start, Assoc::Before)?;
+                    (at, at)
+                } else {
+                    let start = change.map(range.start, Assoc::After)?;
+                    (start, change.map(range.end, Assoc::Before)?)
+                };
+                kept.push(start..end);
+            }
+            highlights = kept;
+        }
+        self.highlights = highlights;
+        Ok(())
     }
 
     /// The text and the selection, which the caller checked against it.
@@ -735,6 +795,9 @@ impl Area {
         list.push_clip(Rect::new(g.text_x, b.y, g.text_width, b.height));
         let origin = g.text_x - self.left.get();
         for row in rows {
+            self.draw_highlights(row, origin, g, theme, list);
+        }
+        for row in rows {
             self.draw_selection(row, origin, g, theme, list);
         }
         for row in rows {
@@ -783,61 +846,56 @@ impl Area {
         theme: &Theme,
         list: &mut DrawList,
     ) {
-        let layout = &row.layout;
-        let span = layout.span;
-        let last_row = row.row + 1 == layout.rows.len();
-        let Some(spanned) = layout.rows.get(row.row) else {
+        for (x0, x1) in self.selected_parts(row, g) {
+            list.rect(
+                Rect::new(origin + x0, row.y, x1 - x0, g.measures.row),
+                theme.color(Token::TealGlow),
+            );
+        }
+    }
+
+    /// Paints the matches on `row` in `amber-halo`, as the selection is
+    /// painted, but for what the selection covers: the selection is painted
+    /// there in their place, so that text never sits on both (M4.16,
+    /// ADR-0088).
+    fn draw_highlights(
+        &self,
+        row: &ScreenRow,
+        origin: f32,
+        g: &Geometry,
+        theme: &Theme,
+        list: &mut DrawList,
+    ) {
+        let span = row.layout.span;
+        let low = self
+            .highlights
+            .partition_point(|range| range.end < span.start);
+        let high = self
+            .highlights
+            .partition_point(|range| range.start <= span.end());
+        let on = self.highlights.get(low..high.max(low)).unwrap_or(&[]);
+        if on.is_empty() {
             return;
-        };
-        let row_start = span.start + spanned.start;
-        let row_end = if last_row {
-            span.content_end
-        } else {
-            span.start + layout.row_end(row.row)
-        };
-        let mut run: Option<(f32, f32)> = None;
-        let flush = |run: Option<(f32, f32)>, list: &mut DrawList| {
-            if let Some((x0, x1)) = run
-                && x1 > x0
-            {
+        }
+        let selected = self.selected_parts(row, g);
+        for (x0, x1) in parts(row, g, on.iter().cloned()) {
+            for (a, z) in uncovered((x0, x1), &selected) {
                 list.rect(
-                    Rect::new(origin + x0, row.y, x1 - x0, g.measures.row),
-                    theme.color(Token::TealGlow),
+                    Rect::new(origin + a, row.y, z - a, g.measures.row),
+                    theme.color(Token::AmberHalo),
                 );
             }
-        };
-        for cursor in self.cursors_on(&span) {
-            if cursor.is_caret() {
-                continue;
-            }
-            let start = cursor.start().max(row_start);
-            let end = cursor.end().min(row_end);
-            let mut part = (start < end).then(|| {
-                (
-                    layout.caret_x(row.row, start - span.start),
-                    layout.end_x(row.row, end - span.start),
-                )
-            });
-            let breaks = last_row
-                && span.line_break.is_some()
-                && cursor.start() <= span.content_end
-                && cursor.end() > span.content_end;
-            if breaks {
-                let (x0, x1) = part.unwrap_or((spanned.width, spanned.width));
-                part = Some((x0, x1 + g.measures.space));
-            }
-            let Some((x0, x1)) = part else {
-                continue;
-            };
-            run = match run {
-                Some((a, z)) if x0 <= z => Some((a, z.max(x1))),
-                other => {
-                    flush(other, list);
-                    Some((x0, x1))
-                }
-            };
         }
-        flush(run, list);
+    }
+
+    /// Where the selection is on `row`, across from the text's origin.
+    fn selected_parts(&self, row: &ScreenRow, g: &Geometry) -> Vec<(f32, f32)> {
+        let ranges = self
+            .cursors_on(&row.layout.span)
+            .iter()
+            .filter(|cursor| !cursor.is_caret())
+            .map(|cursor| cursor.start()..cursor.end());
+        parts(row, g, ranges)
     }
 
     /// Paints a `teal` bar at each cursor's head on `row`, once at each
@@ -874,6 +932,82 @@ impl Area {
             );
         }
     }
+}
+
+/// The parts of `row` that `ranges`, in order, cover, across from the
+/// text's origin: a covered line break as a space after the line's end,
+/// and parts that touch merged. Empty ranges cover nothing.
+fn parts(
+    row: &ScreenRow,
+    g: &Geometry,
+    ranges: impl Iterator<Item = Range<usize>>,
+) -> Vec<(f32, f32)> {
+    let layout = &row.layout;
+    let span = layout.span;
+    let last_row = row.row + 1 == layout.rows.len();
+    let Some(spanned) = layout.rows.get(row.row) else {
+        return Vec::new();
+    };
+    let row_start = span.start + spanned.start;
+    let row_end = if last_row {
+        span.content_end
+    } else {
+        span.start + layout.row_end(row.row)
+    };
+    let mut found: Vec<(f32, f32)> = Vec::new();
+    let mut run: Option<(f32, f32)> = None;
+    for range in ranges {
+        if range.is_empty() {
+            continue;
+        }
+        let start = range.start.max(row_start);
+        let end = range.end.min(row_end);
+        let mut part = (start < end).then(|| {
+            (
+                layout.caret_x(row.row, start - span.start),
+                layout.end_x(row.row, end - span.start),
+            )
+        });
+        let breaks = last_row
+            && span.line_break.is_some()
+            && range.start <= span.content_end
+            && range.end > span.content_end;
+        if breaks {
+            let (x0, x1) = part.unwrap_or((spanned.width, spanned.width));
+            part = Some((x0, x1 + g.measures.space));
+        }
+        let Some((x0, x1)) = part else {
+            continue;
+        };
+        run = match run {
+            Some((a, z)) if x0 <= z => Some((a, z.max(x1))),
+            other => {
+                found.extend(other.filter(|&(a, z)| z > a));
+                Some((x0, x1))
+            }
+        };
+    }
+    found.extend(run.filter(|&(a, z)| z > a));
+    found
+}
+
+/// The parts of `part` that none of `covers`, in order and apart, covers.
+fn uncovered(part: (f32, f32), covers: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let (mut from, to) = part;
+    let mut left = Vec::new();
+    for &(a, z) in covers {
+        if z <= from || a >= to {
+            continue;
+        }
+        if a > from {
+            left.push((from, a));
+        }
+        from = from.max(z);
+    }
+    if to > from {
+        left.push((from, to));
+    }
+    left
 }
 
 /// What the cursors mark on a line.
@@ -1036,6 +1170,95 @@ mod tests {
         assert_eq!(digits(10), 2);
         assert_eq!(digits(10_000), 5);
         assert_eq!(digits(usize::MAX), 20);
+    }
+
+    /// A list of one range: `[a..b]` would read to clippy as a range meant
+    /// to be a list of its numbers.
+    fn only(range: Range<usize>) -> Vec<Range<usize>> {
+        vec![range]
+    }
+
+    /// An area over `text` painting `highlights`.
+    fn highlighted(text: &str, highlights: Vec<Range<usize>>) -> Area {
+        let mut area = Area::new(Rope::from(text));
+        area.set_highlights(highlights);
+        area
+    }
+
+    #[test]
+    fn matches_move_with_the_edits_and_a_replaced_one_is_dropped() {
+        let text = Rope::from("abc abc abc abc");
+        let mut area = highlighted("abc abc abc abc", vec![0..3, 4..7, 8..11, 12..15]);
+        // Typed at the start of the first, the second replaced, the third
+        // deleted, and typed inside the fourth.
+        let edits = [(0..0, "zz"), (4..7, "x"), (8..11, ""), (13..13, "y")];
+        let changes = ChangeSet::new(&text, edits).expect("valid edits");
+        area.map_highlights(&[changes]).expect("the same length");
+        // "zzabc x  aybc": the first starts after what was typed at its
+        // start, and only it is still the text that matched.
+        assert_eq!(area.highlights(), only(2..5));
+    }
+
+    #[test]
+    fn a_match_next_to_an_edit_keeps_its_text_and_one_an_edit_overlaps_is_dropped() {
+        let text = Rope::from("abc abc abc");
+        let mut area = highlighted("abc abc abc", vec![0..3, 4..7, 8..11]);
+        // Typed at the end of the first, a deletion ending at the second's
+        // start, and one taking the third's first byte.
+        let edits = [(3..3, "!"), (3..4, ""), (7..9, "")];
+        let changes = ChangeSet::new(&text, edits).expect("valid edits");
+        area.map_highlights(&[changes]).expect("the same length");
+        // "abc!abcbc"
+        assert_eq!(area.highlights(), [0..3, 4..7]);
+    }
+
+    #[test]
+    fn matches_move_through_each_change_set_in_turn() {
+        let text = Rope::from("ab ab");
+        let mut area = highlighted("ab ab", vec![0..2, 3..5]);
+        let first = ChangeSet::new(&text, [(2..2, "!")]).expect("valid edits");
+        let after = Rope::from("ab! ab");
+        let second = ChangeSet::new(&after, [(4..6, "")]).expect("valid edits");
+        area.map_highlights(&[first, second])
+            .expect("the same lengths");
+        assert_eq!(area.highlights(), only(0..2), "the second was deleted");
+    }
+
+    #[test]
+    fn an_empty_match_stays_empty_and_a_match_emptied_by_an_edit_is_dropped() {
+        let text = Rope::from("one\ntwo\n");
+        // An empty match at each line's start, as `^` finds them, and `two`.
+        let mut area = highlighted("one\ntwo\n", vec![0..0, 4..4, 4..7, 8..8]);
+        // Typed at the start, `n` replaced, `two` deleted, and the last
+        // line break deleted.
+        let edits = [(0..0, "> "), (1..2, "N"), (4..7, ""), (7..8, "")];
+        let changes = ChangeSet::new(&text, edits).expect("valid edits");
+        area.map_highlights(&[changes]).expect("the same length");
+        // "> oNe\n": the empty match at the start stays before what was
+        // typed there, and the one at the end goes to the new end.
+        assert_eq!(area.highlights(), [0..0, 6..6, 6..6], "`two` is gone");
+    }
+
+    #[test]
+    fn an_empty_match_inside_an_edit_is_dropped() {
+        let text = Rope::from("ab\ncd");
+        let mut area = highlighted("ab\ncd", only(3..3));
+        let changes = ChangeSet::new(&text, [(2..4, "")]).expect("valid edits");
+        area.map_highlights(&[changes]).expect("the same length");
+        assert_eq!(area.highlights(), []);
+    }
+
+    #[test]
+    fn a_change_set_for_a_text_shorter_than_the_matches_reach_is_an_error() {
+        let mut area = highlighted("abc", only(0..3));
+        let shorter = Rope::from("ab");
+        // Typed before the match, so that its end is mapped.
+        let changes = ChangeSet::new(&shorter, [(0..0, "x")]).expect("valid edits");
+        let mapped = area.map_highlights(&[changes]);
+        assert!(
+            matches!(mapped, Err(TextError::ByteOutOfBounds { byte: 3, len: 2 })),
+            "{mapped:?}"
+        );
     }
 
     #[test]

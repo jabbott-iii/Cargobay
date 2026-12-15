@@ -28,9 +28,11 @@
 //! runs its shortcuts through (M4.6, ADR-0064); [`edit`]ing, an editor
 //! over an open buffer of `cargobay_workspace::buffers` that runs the
 //! editing commands on every cursor at once (M4.2, ADR-0065, ADR-0077);
-//! and the [`workbench`]: the shell with the explorer, editor groups side
-//! by side with their tabs, the trust prompt and the save question (M4.13,
-//! ADR-0070). The view's, the registry's, the keymap reader's, the
+//! the [`workbench`]: the shell with the explorer, editor groups side by
+//! side with their tabs, the trust prompt and the save question (M4.13,
+//! ADR-0070); and [`find`] and replace in a file, the jobs of each
+//! group's find widget, which its owner runs on a worker (M4.16,
+//! ADR-0088). The view's, the registry's, the keymap reader's, the
 //! editor's and most of the workbench's errors are [`EditorError`]s; the
 //! shell's, and the workbench's while it builds and updates the shell,
 //! are `ui`'s. The other panels' content comes with their tasks, and the
@@ -49,6 +51,7 @@ struct ReadmeDoctests;
 pub mod command;
 pub mod edit;
 mod error;
+pub mod find;
 pub mod keymap;
 pub mod shell;
 pub mod view;

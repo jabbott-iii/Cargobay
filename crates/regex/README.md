@@ -12,9 +12,9 @@ It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), an IDE
 for Linux, macOS and Windows, written in Rust with no third-party crates.
 Its library uses no other crate (its tests use `core`'s harnesses).
 `syntax`, `workspace` and `editor` may use it, as their rows of the matrix
-allow: `workspace`'s project search does (M4.15); find in a file uses it
-from M4.16, vim mode from M7.4 and the language packs' lexers from
-M13.2.
+allow: `workspace`'s project search does (M4.15), and `editor`'s find
+and replace in a file does through search's `Pattern` (M4.16); vim mode
+is to from M7.4 and the language packs' lexers from M13.2.
 
 Layer 1, OS behavior, formats and pure engines. It may use `core` (its
 tests use `core`'s property, cost and fuzz harnesses), as its row of the

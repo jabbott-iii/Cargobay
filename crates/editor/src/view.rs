@@ -207,9 +207,11 @@
 mod area;
 mod layout;
 
+use std::ops::Range;
+
 use cargobay_core::geom::Point;
 use cargobay_core::input::InputEvent;
-use cargobay_text::{Rope, Selection};
+use cargobay_text::{ChangeSet, Rope, Selection, TextError};
 use cargobay_ui::a11y::{Role, Semantics};
 use cargobay_ui::draw::{DrawList, PaintContext};
 use cargobay_ui::input::{Action, ActionKind, Response};
@@ -441,7 +443,9 @@ impl EditorView {
     }
 
     /// Shows `text` with `selection`, dropping the layouts kept of the old
-    /// text; the position is kept, moved up if the text is shorter.
+    /// text and the [highlights](Self::set_highlights), which were matches
+    /// of the old one; the position is kept, moved up if the text is
+    /// shorter.
     ///
     /// # Errors
     ///
@@ -455,25 +459,107 @@ impl EditorView {
         selection: Selection,
     ) -> Result<(), EditorError> {
         selection.validate(&text)?;
-        self.area_mut(tree)?.set_text(text, selection);
+        let area = self.area_mut(tree)?;
+        area.set_text(text, selection);
+        area.set_highlights(Vec::new());
         Ok(())
     }
 
-    /// Shows `text` with `selection`, as [`set_text`](Self::set_text) does,
-    /// for a selection already checked against `text`, as a `History`
-    /// step's is (M4.2), so that a step with many cursors is not checked
-    /// twice.
+    /// Shows `text`, which `changes` made from the text shown, with
+    /// `selection`, as [`set_text`](Self::set_text) does, for a selection
+    /// already checked against `text`, as a `History` step's is (M4.2), so
+    /// that a step with many cursors is not checked twice. The highlights
+    /// move through `changes`, so that they stay on the text they marked
+    /// until new ones come (M4.16): one whose own text a change replaced,
+    /// deleted or typed into is dropped, as it may no longer match, and
+    /// the rest keep their text, each start after what was typed there and
+    /// each end before it.
     ///
     /// # Errors
     ///
-    /// As for [`text`](Self::text).
+    /// As for [`text`](Self::text). A change set for a text shorter than a
+    /// highlight reaches drops the highlights; it is a bug, and the text is
+    /// still shown.
     pub(crate) fn show(
         &self,
         tree: &mut Tree,
         text: Rope,
         selection: Selection,
+        changes: &[ChangeSet],
     ) -> Result<(), EditorError> {
-        self.area_mut(tree)?.set_text(text, selection);
+        let area = self.area_mut(tree)?;
+        area.set_text(text, selection);
+        if area.map_highlights(changes).is_err() {
+            area.set_highlights(Vec::new());
+        }
+        Ok(())
+    }
+
+    /// The ranges it paints as matches (M4.16): in order and apart.
+    ///
+    /// # Errors
+    ///
+    /// As for [`text`](Self::text).
+    pub fn highlights<'t>(&self, tree: &'t Tree) -> Result<&'t [Range<usize>], EditorError> {
+        self.area(tree).map(Area::highlights)
+    }
+
+    /// Paints `highlights`, byte ranges of the text, as matches: each in
+    /// `amber-halo` behind its text, row by row, a covered line break as a
+    /// space after its line's end, as a selection is painted, but under
+    /// the selection, which is painted in their place where it covers
+    /// them (M4.16, ADR-0088). An empty range paints nothing. An edit
+    /// through the editor drops a range whose own text it replaced,
+    /// deleted or typed into, as it may no longer match, and moves the
+    /// rest with their text; a new text from [`set_text`](Self::set_text)
+    /// drops them all. Checking them costs
+    /// O(k log n) for k ranges in a text of n bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`EditorError::Text`] for the first range, in order, that is
+    /// inverted ([`TextError::InvertedRange`]), ends past the text
+    /// ([`TextError::ByteOutOfBounds`]), has an end inside a character
+    /// ([`TextError::NotCharBoundary`]), or starts before the one before it
+    /// ends ([`TextError::OverlappingEdits`]); as for
+    /// [`text`](Self::text) otherwise. Nothing changes then.
+    pub fn set_highlights(
+        &self,
+        tree: &mut Tree,
+        highlights: Vec<Range<usize>>,
+    ) -> Result<(), EditorError> {
+        let text = self.text(tree)?;
+        let mut end = 0;
+        for range in &highlights {
+            if range.start > range.end {
+                return Err(TextError::InvertedRange {
+                    start: range.start,
+                    end: range.end,
+                }
+                .into());
+            }
+            if range.end > text.len() {
+                return Err(TextError::ByteOutOfBounds {
+                    byte: range.end,
+                    len: text.len(),
+                }
+                .into());
+            }
+            for byte in [range.start, range.end] {
+                if !text.is_char_boundary(byte) {
+                    return Err(TextError::NotCharBoundary { byte }.into());
+                }
+            }
+            if range.start < end {
+                return Err(TextError::OverlappingEdits {
+                    end,
+                    start: range.start,
+                }
+                .into());
+            }
+            end = range.end;
+        }
+        self.area_mut(tree)?.set_highlights(highlights);
         Ok(())
     }
 

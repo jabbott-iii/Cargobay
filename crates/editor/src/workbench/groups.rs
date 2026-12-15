@@ -30,6 +30,7 @@ use crate::EditorError;
 use crate::edit::{Editor, Kept};
 
 use super::EditorSettings;
+use super::find_widget::Find;
 use crate::shell::parts::{Edges, Surface};
 
 /// Each first pane's share of a split of the groups still to place, by
@@ -73,26 +74,32 @@ pub(super) struct Group {
     pub(super) slots: Vec<Slot>,
     /// The place of the editor it shows; 0 when it has none.
     pub(super) active: usize,
+    /// Its find widget (M4.16).
+    pub(super) find: Find,
 }
 
 impl Group {
-    /// The group of `nodes` holding `slots`, showing the one at `active`.
-    pub(super) fn new(nodes: Nodes, slots: Vec<Slot>, active: usize) -> Self {
+    /// The group of `nodes` holding `slots`, showing the one at `active`,
+    /// with `find`, its find widget.
+    pub(super) fn new(nodes: Nodes, slots: Vec<Slot>, active: usize, find: Find) -> Self {
         Self {
             node: nodes.node,
             tabs: nodes.tabs,
             body: nodes.body,
             slots,
             active,
+            find,
         }
     }
 }
 
-/// A group to build: its editors, and the one it shows.
+/// A group to build: its editors, the one it shows, and its find widget,
+/// which keeps its panel and its query.
 #[derive(Debug, Default)]
 pub(super) struct GroupPlan {
     pub(super) slots: Vec<PlannedSlot>,
     pub(super) active: usize,
+    pub(super) find: Find,
 }
 
 /// An editor to place in a group: one that was open, whose view is built

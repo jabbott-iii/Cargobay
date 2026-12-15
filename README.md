@@ -50,10 +50,11 @@ a file's owner or group, and take an answer only for the file and the
 question it was given for, the file tree, read a folder at a time,
 project search of a folder's files and open buffers on worker threads,
 with Visual Studio Code's toggles, and the file finder's index and
-ranking, each folder's session in the user data folder, and the
+ranking, each folder's session in the user data folder, the
 workbench (the explorer,
 tabs, up to four editor groups side by side, the trust prompt and the
-save's question), are built;
+save's question), and find and replace in a file, with the same toggles,
+on worker threads, are built;
 and
 `cargo cb` opens a Linux window and runs the event-driven main loop,
 which waits until something happens and draws only what changed: it shows
@@ -62,6 +63,7 @@ with its activity bar, side and bottom panels, status bar and command
 palette. `cargo cb -- FOLDER` opens a folder in it, untrusted until you
 trust it: its files open from the explorer, are edited and saved with
 Ctrl+S, and its session comes back the next time it opens (M4.3).
+Ctrl+F finds in the file shown, and Ctrl+H replaces (M4.16).
 [`docs/roadmap.md`](docs/roadmap.md) ticks each task as it is done, each
 crate's `README.md` says what it has, and [`diagrams/`](diagrams/) draws
 what is built and what is planned.
