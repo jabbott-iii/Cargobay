@@ -118,6 +118,13 @@ fn paths(found: &[FileResults]) -> Vec<String> {
         .collect()
 }
 
+/// The relative `path`, written with `/`, as a search here spells it:
+/// with `\` where Windows' path rules apply. Decided at run time, as
+/// `workspace` has no platform `cfg` (`AGENTS.md` rule 5).
+fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 #[test]
 fn a_search_finds_each_match_with_its_line_in_the_explorers_order() {
     let scratch = Scratch::new("order");
@@ -131,12 +138,12 @@ fn a_search_finds_each_match_with_its_line_in_the_explorers_order() {
     assert_eq!(
         lines(&found),
         [
-            "src/sub/y.rs:0:5: // a rope",
-            "src/z.rs:0:4: let rope = 1;",
-            "A.txt:1:4: the Rope",
-            "A.txt:2:0: ROPE rope",
-            "A.txt:2:5: ROPE rope",
-            "b.txt:0:0: rope",
+            format!("{}:0:5: // a rope", native("src/sub/y.rs")),
+            format!("{}:0:4: let rope = 1;", native("src/z.rs")),
+            "A.txt:1:4: the Rope".into(),
+            "A.txt:2:0: ROPE rope".into(),
+            "A.txt:2:5: ROPE rope".into(),
+            "b.txt:0:0: rope".into(),
         ]
     );
     let summary = done.summary();
@@ -214,7 +221,7 @@ fn ignored_files_and_folders_are_not_searched_and_cargobayignore_includes_again(
     scratch.file("src/lib.rs", b"needle\n");
     scratch.file(".git/HEAD", b"needle\n");
     let (found, done) = search(&scratch.folder(), &Query::new("needle"));
-    assert_eq!(paths(&found), ["src/lib.rs", "keep.log"]);
+    assert_eq!(paths(&found), ["src/lib.rs", "keep.log"].map(native));
     assert_eq!(done.summary().files, 5, "the two ignore files too");
 }
 
@@ -241,6 +248,7 @@ fn each_folders_ignore_files_apply_however_many_the_walk_has_passed() {
             "d/open.txt",
             "e/open.txt"
         ]
+        .map(native)
     );
     assert!(done.problems().is_empty(), "{:?}", done.problems());
 }
@@ -577,7 +585,7 @@ fn an_ignore_file_that_cannot_be_used_is_a_problem_and_the_rest_is_searched() {
     scratch.file("a.txt", b"needle\n");
     let folder = scratch.folder();
     let (found, done) = search(&folder, &Query::new("needle"));
-    assert_eq!(paths(&found), ["sub/secret.txt", "a.txt"]);
+    assert_eq!(paths(&found), ["sub/secret.txt", "a.txt"].map(native));
     assert_eq!(done.summary().end, End::Finished);
     let problems = done.problems();
     assert_eq!(problems.len(), 1, "{problems:?}");

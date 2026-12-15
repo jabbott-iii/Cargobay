@@ -834,6 +834,13 @@ mod tests {
         root
     }
 
+    /// The relative `path`, written with `/`, as an index read here spells
+    /// it: with `\` where Windows' path rules apply. Decided at run time,
+    /// as `workspace` has no platform `cfg` (`AGENTS.md` rule 5).
+    fn native(path: &str) -> String {
+        path.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
     #[test]
     fn a_read_keeps_its_most_files_bytes_entries_and_depth_and_says_when_it_cut_short() {
         let root = tree("limits");
@@ -860,7 +867,7 @@ mod tests {
             (paths, index.is_truncated())
         };
         let all = usize::MAX;
-        let every: Vec<String> = ["a/1", "b/2", "e/f/g", "c"].map(String::from).into();
+        let every: Vec<String> = ["a/1", "b/2", "e/f/g", "c"].map(native).into();
         let first_three = every[..3].to_vec();
         // Exactly the most files, or bytes (3 + 3 + 5 + 1), is not cut
         // short; one more is, and the last in the explorer's order is left
@@ -871,7 +878,7 @@ mod tests {
         assert_eq!(read(all, 11, all, all), (first_three, true));
         // `e/f` is two folders deep.
         assert_eq!(read(all, all, all, 2), (every, false));
-        let shallow: Vec<String> = ["a/1", "b/2", "c"].map(String::from).into();
+        let shallow: Vec<String> = ["a/1", "b/2", "c"].map(native).into();
         assert_eq!(read(all, all, all, 1), (shallow, true));
         // A folder with one entry more than the most: which entries it
         // keeps is the order the system lists them in.

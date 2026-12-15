@@ -78,6 +78,13 @@ fn paths(index: &FileIndex) -> Vec<String> {
         .collect()
 }
 
+/// The relative `path`, written with `/`, as an index read here spells
+/// it: with `\` where Windows' path rules apply. Decided at run time, as
+/// `workspace` has no platform `cfg` (`AGENTS.md` rule 5).
+fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 /// Makes a symbolic link at `at` to `target`, or says why it cannot.
 fn linked(test: &str, target: &Path, at: &Path) -> bool {
     // `fs::soft_link` is deprecated in favor of one function per system,
@@ -125,6 +132,7 @@ fn the_index_holds_the_included_files_in_the_explorers_order() {
             "B.md",
             "keep.log",
         ]
+        .map(native)
     );
     assert!(!index.is_truncated());
     assert_eq!(index.problems().count(), 0);
@@ -171,6 +179,7 @@ fn each_folders_ignore_files_apply_however_many_the_index_has_passed() {
             "d/.gitignore",
             "e/.gitignore"
         ]
+        .map(native)
     );
     assert_eq!(index.problems().count(), 0);
 }
@@ -186,7 +195,10 @@ fn an_ignore_file_that_cannot_be_used_is_a_problem_of_the_index() {
     let mut finder = Finder::new();
     read(&mut finder, &folder);
     let index = finder.index().expect("read");
-    assert_eq!(paths(index), ["sub/.gitignore", "sub/secret.txt"]);
+    assert_eq!(
+        paths(index),
+        ["sub/.gitignore", "sub/secret.txt"].map(native)
+    );
     let problems: Vec<&WorkspaceError> = index.problems().collect();
     assert_eq!(problems.len(), 1, "{problems:?}");
     let WorkspaceError::TooLarge { path, limit } = problems[0] else {
