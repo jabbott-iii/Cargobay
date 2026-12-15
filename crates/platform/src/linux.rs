@@ -36,10 +36,13 @@
 //!   the tools' own, for [`paths`](crate::paths) and [`dirs`](crate::dirs).
 //! - [`file`](mod@file): a file's metadata and a new file's owner, for
 //!   [`file`](crate::file) (M4.10).
+//! - [`open`]: opening a regular file beneath a folder without following
+//!   a link, and without waiting on a pipe, for [`file`](crate::file)
+//!   (M4.17).
 //!
 //! Everything that needs no X server (the display's rules, the key map,
-//! the modifiers, the translation of events, the resource lookup and the
-//! file metadata) is tested on its own, always. The tests that open windows run only with
+//! the modifiers, the translation of events, the resource lookup, the
+//! file metadata and the opens) is tested on its own, always. The tests that open windows run only with
 //! `CARGOBAY_IT_X11=1` (ADR-0039), under `xvfb-run`.
 
 mod claim;
@@ -49,6 +52,7 @@ mod file;
 mod input;
 mod keymap;
 mod library;
+mod open;
 mod selection;
 mod waker;
 mod window;
@@ -58,6 +62,7 @@ mod xresources;
 pub(crate) use self::file::{
     file_acl, file_metadata, new_file_owner, open_file_metadata, process_owner,
 };
+pub(crate) use self::open::{open_beneath, open_regular};
 pub(crate) use self::waker::Waker;
 pub(crate) use self::window::Window;
 pub(crate) use self::xdg::{android_sdk, rustup_home, user_dirs};

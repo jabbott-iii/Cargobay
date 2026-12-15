@@ -20,7 +20,10 @@
 //! group ([`process_owner`]), which the check of a folder before it is
 //! trusted compares folders' owners and groups with (M4.14, ADR-0077),
 //! and the access control list a file has beside its permission bits
-//! ([`acl`]), which that check also reads (M4.14, ADR-0078).
+//! ([`acl`]), which that check also reads (M4.14, ADR-0078); and opening a
+//! regular file to read without following a link at any name beneath a
+//! folder ([`open_beneath`]) or waiting on a pipe ([`open_regular`] too),
+//! which every read of `workspace` uses (M4.17, ADR-0087, ADR-0089).
 //!
 //! New in Cargobay.
 //!
@@ -54,13 +57,32 @@
 //! file it asked about, and before it acts on the answer, reads the file's
 //! identity again and compares (ADR-0070).
 //!
+//! # Why a read needs its own open
+//!
+//! `workspace` reads files that a folder's other programs can change while
+//! it reads them: ignore files, a folder's settings, and every file a
+//! project search reads. A check of a name followed by an open of the same
+//! name is a race: between the two, another program can put a symbolic
+//! link at the file's name, or at a folder's on the way, so that the open
+//! reads a file outside the folder; or put a pipe there, whose open waits
+//! for a writer that never comes (ADR-0087). [`open_beneath`] closes both:
+//! it opens each folder on the way by its name in the one before it,
+//! refusing a link at any of them, and checks the file's kind in a way
+//! that opens neither a pipe nor a device, then opens it to read without
+//! waiting and checks that the file opened is the one checked, so it
+//! never waits on a pipe and reads nothing but a regular file. The
+//! user's own files, which their dotfile managers often link, are opened
+//! with [`open_regular`] instead, which follows links but never waits.
+//!
 //! # Systems
 //!
 //! Linux reads them with `stat(2)` through `std`, the process's
 //! effective user and group with `geteuid(2)` and `getegid(2)`, which
 //! cannot fail, and access control lists with `getxattr(2)`, which `std`
-//! does not have. Every other system fails with [`Error::Unsupported`] until
-//! macOS (M11.8) and Windows (M12.2) add theirs.
+//! does not have; and opens a file beneath a folder with `openat(2)`, one
+//! name at a time (ADR-0089), which `std` has only in its unstable
+//! `std::fs::Dir`. Every other system fails with [`Error::Unsupported`]
+//! until macOS (M11.8) and Windows (M12.2) add theirs.
 
 use std::fs::File;
 use std::path::Path;
@@ -298,4 +320,90 @@ pub enum Acl {
 ///   and Windows (M12.2).
 pub fn acl(path: &Path) -> Result<Option<Acl>, Error> {
     backend::file_acl(path)
+}
+
+/// Opens to read the regular file at `relative` beneath the folder `root`,
+/// refusing a symbolic link at every name from `root` down to the file,
+/// never waiting on a pipe, and never reading anything but a regular file
+/// (M4.17, ADR-0087, ADR-0089).
+///
+/// `root` is opened by its path, links on the way to it followed: it is
+/// the folder the caller chose, such as a folder's canonical root. Then
+/// each folder of `relative` is opened by its name in the one before it,
+/// without following a link; once open, a folder stays the folder it was,
+/// whatever another program then puts at its name. The file's own name is
+/// opened first only to read its metadata, which opens no pipe or device,
+/// and must be a regular file's. It is then opened to read, again without
+/// following a link and without waiting, and must be the same file: the
+/// first open holds the file meanwhile, so another file cannot take its
+/// number, and equal device and inode numbers mean the same file.
+/// Something another program puts at the name between the two opens is
+/// opened by the second, without waiting and never as the controlling
+/// terminal, and refused before anything is read from it: a device put
+/// there so is opened, which runs its driver's open, though making a
+/// device needs privilege (`CAP_MKNOD`).
+///
+/// The file is opened non-blocking, which changes nothing for a regular
+/// file's reads, and close-on-exec. A file read this way is never one
+/// outside `root` reached through a link, so long as `root` itself is
+/// not changed: a folder moved out of `root` after it was opened is still
+/// read through (rename(2) moves it whole, and no name in it changes).
+///
+/// This blocks on the file system, so call it on a worker, never on the
+/// main thread (`AGENTS.md` rule 6).
+///
+/// # Errors
+///
+/// On Linux:
+///
+/// - [`Error::NotBeneath`] when `relative` is empty, starts at a root, or
+///   holds `.` or `..`.
+/// - [`Error::NotAFolder`] when a name on the way is a symbolic link, or
+///   something else that is not a folder, naming the folders down to it.
+/// - [`Error::NotRegularFile`] when the file is a folder, a pipe, a device,
+///   a socket or a symbolic link, or another program put something else
+///   at its name between the two opens.
+/// - [`Error::Io`] at `open` when `root` cannot be opened (not there, not
+///   a folder), at `openat` when a name cannot be (not there, a folder
+///   that cannot be searched, or a name holding a NUL byte:
+///   [`std::io::ErrorKind::InvalidInput`]), at `open` when the file cannot
+///   be opened to read (not readable, or another program holds a lease on
+///   it: [`std::io::ErrorKind::WouldBlock`]), and at `fstat`. A file or
+///   folder that is not there is [`std::io::ErrorKind::NotFound`].
+///
+/// [`Error::Unsupported`] on every other system, until macOS (M11.8) and
+/// Windows (M12.2).
+pub fn open_beneath(root: &Path, relative: &Path) -> Result<File, Error> {
+    backend::open_beneath(root, relative)
+}
+
+/// Opens to read the regular file at `path`, following symbolic links at
+/// every name, as for the user's own files, which their dotfile managers
+/// often link; never waiting on a pipe, and never reading anything but a
+/// regular file (M4.17, ADR-0087).
+///
+/// As [`open_beneath`] does for the file's own name, it opens the file
+/// first only to read its metadata, which must be a regular file's, then
+/// opens it to read, non-blocking and close-on-exec, and checks that it is
+/// the same file.
+///
+/// This blocks on the file system, so call it on a worker, never on the
+/// main thread (`AGENTS.md` rule 6).
+///
+/// # Errors
+///
+/// On Linux:
+///
+/// - [`Error::NotRegularFile`] when the file is a folder, a pipe, a
+///   device or a socket, or another program put something else at the
+///   name between the two opens.
+/// - [`Error::Io`] at `open` when the file cannot be opened (not there,
+///   a folder on the way cannot be searched, a link leads round in a loop,
+///   or another program holds a lease on it), and at `fstat`. A file that
+///   is not there is [`std::io::ErrorKind::NotFound`].
+///
+/// [`Error::Unsupported`] on every other system, until macOS (M11.8) and
+/// Windows (M12.2).
+pub fn open_regular(path: &Path) -> Result<File, Error> {
+    backend::open_regular(path)
 }

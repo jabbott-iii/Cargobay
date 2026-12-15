@@ -20,7 +20,10 @@
 //! owner and group a new file gets, which a save checks (M4.10, ADR-0068);
 //! and `getxattr`, with which `platform` finds a folder's access control
 //! list for the trust check, and `setxattr`, with which its tests give one
-//! (M4.14, ADR-0078).
+//! (M4.14, ADR-0078); and `openat` with its flags and errors, with which
+//! `platform` opens a file beneath a folder one name at a time without
+//! following a link, and `mkfifo`, with which its tests put a pipe where
+//! a file is to be opened (M4.17, ADR-0089).
 //!
 //! Ported in part from nadir-sys `linux/libc.rs`: the loader, its flags and
 //! its tests, with Cargobay's names and reworded comments (the header
@@ -30,7 +33,8 @@
 //! Nadir's documentation reworded. Nadir's error numbers for ALSA and its
 //! `ioctl` are left out; `poll`, `pipe2`, `write` and their tests are new,
 //! and so, in M4.10, are the users and groups and their tests, and in
-//! M4.14 the extended attributes and theirs.
+//! M4.14 the extended attributes and theirs, and in M4.17 the opens
+//! beneath a folder and theirs.
 //!
 //! Sources: `<dlfcn.h>`, and `<bits/dlfcn.h>` for the flag values;
 //! `<sys/poll.h>` (which `<poll.h>` includes), and `<bits/poll.h>` for the
@@ -51,7 +55,12 @@
 //! `pipe2`, `write` and the locale, and the kernel's generic flags. For
 //! the users, groups and mode bits (M4.10), x86_64's `bits/typesizes.h`
 //! and `bits/stat.h` are its own, and the values here were read from them;
-//! aarch64's were not at hand (verify on aarch64).
+//! aarch64's were not at hand (verify on aarch64). For the opens
+//! (M4.17), `<fcntl.h>` for `openat`, `<bits/fcntl-linux.h>` and the
+//! kernel's `<asm-generic/fcntl.h>` for the flags, `<sys/stat.h>` for
+//! `mkfifo`, and the kernel's errno headers for `ENOTDIR`, `ELOOP` and
+//! `ENXIO`; arm64's kernel gives `O_DIRECTORY` and `O_NOFOLLOW` other
+//! values, taken from its `asm/fcntl.h` (verify on aarch64).
 //!
 //! Only what `cargobay-platform` calls is declared, and nothing `std`
 //! already gives: an `errno` is read with
@@ -213,16 +222,17 @@ unsafe extern "C" {
 // Pipes
 // ---------------------------------------------------------------------------
 
-/// A [`pipe2`] flag: close the descriptor in any program this process
-/// starts with `exec`, so that it leaks into no child.
+/// A [`pipe2`] and [`openat`] flag: close the descriptor in any program
+/// this process starts with `exec`, so that it leaks into no child.
 /// `bits/fcntl-linux.h`: `# define __O_CLOEXEC 02000000` and `# define
 /// O_CLOEXEC __O_CLOEXEC`; the kernel's `asm-generic/fcntl.h`: `#define
 /// O_CLOEXEC (1 << 19)`.
 pub const O_CLOEXEC: c_int = 0o2000000;
 
-/// A [`pipe2`] flag: a read or write that would wait fails at once with
-/// `EAGAIN` (`std::io::ErrorKind::WouldBlock`), so a write to a full pipe
-/// never blocks. `bits/fcntl-linux.h`: `# define O_NONBLOCK 04000`; the
+/// A [`pipe2`] and [`openat`] flag: a read or write that would wait fails
+/// at once with `EAGAIN` (`std::io::ErrorKind::WouldBlock`), so a write to
+/// a full pipe never blocks; and an open of a pipe (a FIFO) returns at
+/// once rather than wait for a writer (fifo(7)). `bits/fcntl-linux.h`: `# define O_NONBLOCK 04000`; the
 /// kernel's `asm-generic/fcntl.h`: `#define O_NONBLOCK (1 << 11)`.
 pub const O_NONBLOCK: c_int = 0o4000;
 
@@ -414,6 +424,140 @@ unsafe extern "C" {
         size: usize,
         flags: c_int,
     ) -> c_int;
+}
+
+// ---------------------------------------------------------------------------
+// Opening a file beneath a folder
+// ---------------------------------------------------------------------------
+
+/// An [`openat`] flag: open for reading only. Its value is 0, so it is the
+/// access mode when no other is given.
+/// `bits/fcntl-linux.h`: `#define O_RDONLY 00`; the kernel's
+/// `asm-generic/fcntl.h`: `#define O_RDONLY 0`.
+pub const O_RDONLY: c_int = 0o0;
+
+/// An [`openat`] flag: a terminal opened is never made the process's
+/// controlling terminal, which an open by a session leader with none
+/// would otherwise do (open(2)).
+/// `bits/fcntl-linux.h`: `# define O_NOCTTY 0400`; the kernel's
+/// `asm-generic/fcntl.h`: `#define O_NOCTTY (1 << 8)`.
+pub const O_NOCTTY: c_int = 0o400;
+
+/// An [`openat`] flag: fail with [`ENOTDIR`] unless the name is a folder.
+/// x86_64's `bits/fcntl-linux.h`: `# define __O_DIRECTORY 0200000` and
+/// `# define O_DIRECTORY __O_DIRECTORY`; the kernel's
+/// `asm-generic/fcntl.h`, which x86_64's `asm/fcntl.h` includes:
+/// `#define O_DIRECTORY (1 << 16)`.
+#[cfg(target_arch = "x86_64")]
+pub const O_DIRECTORY: c_int = 0o200000;
+
+/// An [`openat`] flag: fail with [`ENOTDIR`] unless the name is a folder.
+/// aarch64's `bits/fcntl.h`: `#define __O_DIRECTORY 040000`; the kernel's
+/// arm64 `asm/fcntl.h`: `#define O_DIRECTORY 040000` (verify on aarch64:
+/// its headers were not at hand).
+#[cfg(target_arch = "aarch64")]
+pub const O_DIRECTORY: c_int = 0o40000;
+
+/// An [`openat`] flag: a symbolic link at the name's last part is not
+/// followed. The open fails with [`ELOOP`], unless [`O_PATH`] is given
+/// too, which opens the link itself (open(2)). Links in the folders
+/// before it are followed, which is why [`openat`] is given one name at a
+/// time. x86_64's `bits/fcntl-linux.h`: `# define __O_NOFOLLOW 0400000`
+/// and `# define O_NOFOLLOW __O_NOFOLLOW`; the kernel's
+/// `asm-generic/fcntl.h`: `#define O_NOFOLLOW (1 << 17)`.
+#[cfg(target_arch = "x86_64")]
+pub const O_NOFOLLOW: c_int = 0o400000;
+
+/// An [`openat`] flag: a symbolic link at the name's last part is not
+/// followed (see the x86_64 value's documentation). aarch64's
+/// `bits/fcntl.h`: `#define __O_NOFOLLOW 0100000`; the kernel's arm64
+/// `asm/fcntl.h`: `#define O_NOFOLLOW 0100000` (verify on aarch64: its
+/// headers were not at hand).
+#[cfg(target_arch = "aarch64")]
+pub const O_NOFOLLOW: c_int = 0o100000;
+
+/// An [`openat`] flag: open the name only to look it up and read its
+/// metadata, not to read or write it. The file itself is not opened: a
+/// pipe waits for no writer and a device's driver sees no open, so the
+/// file's kind can be checked first (open(2), Linux 2.6.39 and later).
+/// Only [`O_CLOEXEC`], [`O_DIRECTORY`] and [`O_NOFOLLOW`] count with it.
+/// `bits/fcntl-linux.h`: `# define __O_PATH 010000000` and `# define
+/// O_PATH __O_PATH`; the kernel's `asm-generic/fcntl.h`: `#define O_PATH
+/// (1 << 21)`, the same on arm64.
+pub const O_PATH: c_int = 0o10000000;
+
+/// The error of [`openat`] when a name opened as a folder, or a folder on
+/// the way, is not one: with [`O_DIRECTORY`] and [`O_NOFOLLOW`], a
+/// symbolic link is not one either.
+/// `asm-generic/errno-base.h`: `#define ENOTDIR 20`.
+pub const ENOTDIR: c_int = 20;
+
+/// The error of [`openat`] when the name's last part is a symbolic link
+/// and [`O_NOFOLLOW`] is given without [`O_PATH`].
+/// `asm-generic/errno.h`: `#define ELOOP 40`.
+pub const ELOOP: c_int = 40;
+
+/// The error of [`openat`] when the name is a Unix socket, which cannot be
+/// opened, or a device with no driver (open(2)).
+/// `asm-generic/errno-base.h`: `#define ENXIO 6`.
+pub const ENXIO: c_int = 6;
+
+unsafe extern "C" {
+    /// Opens the name `pathname` in the folder open at `dirfd` with
+    /// `flags` ([`O_RDONLY`], [`O_PATH`], [`O_DIRECTORY`], [`O_NOFOLLOW`],
+    /// [`O_NONBLOCK`], [`O_NOCTTY`], [`O_CLOEXEC`]), and returns the new
+    /// descriptor, or -1 with `errno` set: `ENOENT` when the name is not
+    /// there, [`ENOTDIR`] and [`ELOOP`] as their documentation says,
+    /// [`ENXIO`] for a socket, `EACCES` when a folder cannot be searched,
+    /// and `EWOULDBLOCK` with [`O_NONBLOCK`] when another program holds a
+    /// lease on the file (open(2)). Read `errno` with
+    /// `std::io::Error::last_os_error`. A relative `pathname` is looked up
+    /// in `dirfd`'s folder even if that folder was renamed or a link was
+    /// put at its old name since it was opened.
+    /// `fcntl.h`: `extern int openat (int __fd, const char *__file, int
+    /// __oflag, ...)`, which `__USE_FILE_OFFSET64` renames to `openat64`;
+    /// on these 64-bit targets the two are one function.
+    ///
+    /// The `...` is the new file's mode, read only with `O_CREAT` or
+    /// `O_TMPFILE`, which Cargobay does not pass, so it is called with
+    /// three arguments.
+    ///
+    /// `std` opens a file only by its whole path: its `std::fs::Dir`,
+    /// which opens names in a folder it holds, is unstable in Rust 1.100.0
+    /// (the `dirfd` feature). So it is declared, for opening a file beneath
+    /// a folder without following a link on the way (M4.17, ADR-0087,
+    /// ADR-0089).
+    ///
+    /// The descriptor is ours. Wrap it in `OwnedFd` as soon as the call
+    /// succeeds, which closes it on drop.
+    ///
+    /// # Safety
+    ///
+    /// - `pathname` points to a NUL-terminated string that stays valid
+    ///   during the call.
+    /// - `dirfd` is a descriptor the caller holds open during the call, so
+    ///   that the name cannot be looked up in a folder that took its
+    ///   number.
+    /// - `flags` holds neither `O_CREAT` nor `O_TMPFILE`, so that no mode
+    ///   is read from the arguments not given.
+    pub fn openat(dirfd: c_int, pathname: *const c_char, flags: c_int, ...) -> c_int;
+
+    /// Makes a pipe with a name (a FIFO) at `pathname`, with the
+    /// permission bits `mode` less the process's umask, and returns 0, or
+    /// -1 with `errno` set (mkfifo(3)).
+    /// `sys/stat.h`: `extern int mkfifo (const char *__path, __mode_t
+    /// __mode)`.
+    ///
+    /// Cargobay itself makes no FIFO. It is declared so that
+    /// `cargobay-platform`'s tests can put one where a file is to be
+    /// opened, which nothing in `std` can, and check that the open neither
+    /// waits on it nor reads it (M4.17).
+    ///
+    /// # Safety
+    ///
+    /// `pathname` points to a NUL-terminated string that stays valid
+    /// during the call.
+    pub fn mkfifo(pathname: *const c_char, mode: mode_t) -> c_int;
 }
 
 // ---------------------------------------------------------------------------
@@ -924,6 +1068,151 @@ mod tests {
         };
         assert_eq!(length, 8);
         assert_eq!(read, value);
+    }
+
+    /// The folder `dir` held open to look names up in, as `platform` holds
+    /// a root, with `std`'s `open`: `O_PATH` and `O_DIRECTORY`.
+    fn hold(dir: &Path) -> OwnedFd {
+        use std::os::unix::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(O_PATH | O_DIRECTORY)
+            .open(dir)
+            .expect("hold the folder open")
+            .into()
+    }
+
+    /// Opens `name` in the folder `dir` with `flags`, or gives `errno`.
+    fn open_in(dir: &OwnedFd, name: &CStr, flags: c_int) -> Result<OwnedFd, Option<i32>> {
+        // SAFETY: `name` is a C string that lives through the call, `dir`
+        // is held open by the borrow, and `flags` holds neither `O_CREAT`
+        // nor `O_TMPFILE`, so no mode is read.
+        let fd = unsafe { openat(dir.as_raw_fd(), name.as_ptr(), flags) };
+        if fd < 0 {
+            return Err(io::Error::last_os_error().raw_os_error());
+        }
+        // SAFETY: `openat` succeeded, so `fd` is an open descriptor that
+        // nothing else owns or closes.
+        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    }
+
+    /// Makes a FIFO at `path`, or gives `errno`.
+    fn fifo(path: &CStr) -> Result<(), Option<i32>> {
+        // SAFETY: `path` is a C string that lives through the call.
+        if unsafe { mkfifo(path.as_ptr(), 0o600) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error().raw_os_error())
+        }
+    }
+
+    const FOLDER: c_int = O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+    const READ: c_int = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC;
+
+    #[test]
+    fn openat_opens_a_name_in_the_folder_it_holds_and_reads_it() {
+        let scratch = Scratch::new("openat-read");
+        fs::create_dir(scratch.0.join("a")).expect("make a folder");
+        fs::write(scratch.0.join("a/f"), b"inside").expect("write a file");
+        let root = hold(&scratch.0);
+        let a = open_in(&root, c"a", FOLDER).expect("open the folder by its name");
+        let f = open_in(&a, c"f", READ).expect("open the file by its name");
+        let mut text = String::new();
+        File::from(f).read_to_string(&mut text).expect("read it");
+        assert_eq!(text, "inside");
+        // Missing names are ENOENT.
+        let missing = open_in(&a, c"absent", READ).err().flatten();
+        assert_eq!(
+            missing.map(|errno| io::Error::from_raw_os_error(errno).kind()),
+            Some(ErrorKind::NotFound)
+        );
+    }
+
+    #[test]
+    fn a_folder_held_open_is_read_after_a_link_takes_its_name() {
+        let scratch = Scratch::new("openat-held");
+        fs::create_dir_all(scratch.0.join("root/a")).expect("make a folder");
+        fs::create_dir(scratch.0.join("outside")).expect("make another");
+        fs::write(scratch.0.join("root/a/f"), b"inside").expect("write a file");
+        fs::write(scratch.0.join("outside/f"), b"outside").expect("write another");
+        let root = hold(&scratch.0.join("root"));
+        let a = open_in(&root, c"a", FOLDER).expect("open the folder");
+        // Another program moves the folder away and puts a link at its
+        // name: the descriptor still names the folder it opened.
+        fs::rename(scratch.0.join("root/a"), scratch.0.join("root/moved")).expect("move it");
+        std::os::unix::fs::symlink(scratch.0.join("outside"), scratch.0.join("root/a"))
+            .expect("link the name outside");
+        let mut text = String::new();
+        File::from(open_in(&a, c"f", READ).expect("open the file"))
+            .read_to_string(&mut text)
+            .expect("read it");
+        assert_eq!(text, "inside");
+        // Opened again by its name, the link is refused.
+        assert_eq!(open_in(&root, c"a", FOLDER).err(), Some(Some(ENOTDIR)));
+    }
+
+    #[test]
+    fn o_nofollow_refuses_a_link_and_o_directory_a_file() {
+        let scratch = Scratch::new("openat-links");
+        fs::create_dir(scratch.0.join("a")).expect("make a folder");
+        fs::write(scratch.0.join("f"), b"").expect("write a file");
+        std::os::unix::fs::symlink("a", scratch.0.join("to-a")).expect("link to the folder");
+        std::os::unix::fs::symlink("f", scratch.0.join("to-f")).expect("link to the file");
+        let root = hold(&scratch.0);
+        // A link where a folder is to be is not a folder.
+        assert_eq!(open_in(&root, c"to-a", FOLDER).err(), Some(Some(ENOTDIR)));
+        // Nor is a file.
+        assert_eq!(open_in(&root, c"f", FOLDER).err(), Some(Some(ENOTDIR)));
+        // A link at the name opened for reading is ELOOP.
+        assert_eq!(open_in(&root, c"to-f", READ).err(), Some(Some(ELOOP)));
+        // With `O_PATH` the link itself opens, and says it is one.
+        let link =
+            open_in(&root, c"to-f", O_PATH | O_NOFOLLOW | O_CLOEXEC).expect("open the link itself");
+        let kind = File::from(link)
+            .metadata()
+            .expect("its metadata")
+            .file_type();
+        assert!(kind.is_symlink(), "{kind:?}");
+    }
+
+    #[test]
+    fn a_fifo_opened_with_o_path_or_o_nonblock_does_not_wait() {
+        use std::os::unix::fs::FileTypeExt;
+        let scratch = Scratch::new("openat-fifo");
+        fifo(&scratch.c_path("pipe")).expect("make a FIFO");
+        assert!(
+            fs::symlink_metadata(scratch.0.join("pipe"))
+                .expect("its metadata")
+                .file_type()
+                .is_fifo()
+        );
+        // A second FIFO at the name is EEXIST.
+        let again = fifo(&scratch.c_path("pipe")).err().flatten();
+        assert_eq!(
+            again.map(|errno| io::Error::from_raw_os_error(errno).kind()),
+            Some(ErrorKind::AlreadyExists)
+        );
+        let root = hold(&scratch.0);
+        // No writer ever comes, so an open that waited would never return
+        // and the test would hang: these return at once.
+        let looked =
+            open_in(&root, c"pipe", O_PATH | O_NOFOLLOW | O_CLOEXEC).expect("look at the FIFO");
+        let kind = File::from(looked)
+            .metadata()
+            .expect("its metadata")
+            .file_type();
+        assert!(kind.is_fifo(), "{kind:?}");
+        let opened = open_in(&root, c"pipe", READ).expect("open the FIFO without waiting");
+        assert_eq!(flags(&opened) & O_NONBLOCK, O_NONBLOCK);
+    }
+
+    #[test]
+    fn a_unix_socket_is_not_opened_and_gives_enxio() {
+        let scratch = Scratch::new("openat-socket");
+        let _listener = std::os::unix::net::UnixListener::bind(scratch.0.join("socket"))
+            .expect("make a socket");
+        let root = hold(&scratch.0);
+        assert_eq!(open_in(&root, c"socket", READ).err(), Some(Some(ENXIO)));
     }
 
     #[test]

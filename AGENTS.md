@@ -272,11 +272,8 @@ and the other views come with their tasks.
   next byte a match can start with when a pattern has no literal prefix,
   so a search ignoring case meets its budget (ADR-0086); and
   `cargobay-bench` suites searching and indexing Cargobay's repository
-  and ranking 100,000 paths (M4.15, ADR-0085). A file is still read by
-  name after its check, so a link or a pipe swapped in between the check
-  and the open is followed or waited on, in search and in a folder's
-  ignore and settings files, until M4.17 (ADR-0087). The Search view and
-  the finder come with M4.4, after M4.17. And in `cargobay-editor` find
+  and ranking 100,000 paths (M4.15, ADR-0085). The Search view and
+  the finder come with M4.4. And in `cargobay-editor` find
   and replace in a file, `editor::find` and the workbench's find widget:
   Ctrl+F, or Ctrl+H with the replace row, opens a modeless panel at the
   top right of an editor group, with its query's three toggles (Alt+C,
@@ -290,7 +287,19 @@ and the other views come with their tasks.
   most 10,000 matches, Replace All going on from there when run again,
   and a result for an older version of the buffer dropped; with golden
   scenes of the widget drawn by the binary's `tests/golden.rs` (M4.16,
-  ADR-0088).
+  ADR-0088); and reads that stay inside the folder: in `cargobay-sys`
+  `openat`, its flags and errors, and `mkfifo` for the tests; in
+  `cargobay-platform`, on Linux, `file::open_beneath`, which opens a
+  file beneath a folder one folder at a time from a handle on the root,
+  following no link and refusing anything but a regular file, without
+  waiting on a pipe or a device, and `file::open_regular`, the same
+  refusal for a path whose links are followed; and in
+  `cargobay-workspace` every read but a buffer's load through them: a
+  folder's ignore and settings files and the files a search reads
+  beneath its root, and the trust, session and user settings files with
+  `open_regular`, a link, pipe or other file swapped in between the
+  check and the open refused rather than read; a buffer still loads by
+  its path through `cargobay-text` (M4.17, ADR-0087, ADR-0089).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

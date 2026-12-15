@@ -81,8 +81,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
-use std::io;
 use std::ops::{ControlFlow, Range};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -692,7 +690,7 @@ impl SearchJob {
                         };
                         (source, self.search_text(&buffer.text, left))
                     }
-                    None => match read_text(&root.join(path), self.limits.max_file_bytes) {
+                    None => match read_text(root, &root.join(path), self.limits.max_file_bytes) {
                         Ok(Text::Rope(text)) => (Source::File, self.search_text(&text, left)),
                         Ok(Text::Large) => {
                             summary.large += 1;
@@ -842,26 +840,18 @@ enum Text {
     Gone,
 }
 
-/// Reads the file at `path`, not following a link, if it is at most
-/// `max_bytes` and not binary.
-fn read_text(path: &Path, max_bytes: u64) -> Result<Text, WorkspaceError> {
-    // The size first, so a large file is never read.
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if !metadata.is_file() => return Ok(Text::Gone),
-        Ok(metadata) if metadata.len() > max_bytes => return Ok(Text::Large),
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Text::Gone),
-        Err(source) => {
-            return Err(WorkspaceError::Read {
-                path: path.to_path_buf(),
-                source,
-            });
-        }
-    }
-    let bytes = match read::bounded(path, max_bytes, Links::Refuse) {
+/// Reads the file at `path` beneath `root`, not following a link at any
+/// name on the way, if it is at most `max_bytes` and not binary. Its size
+/// is read from the file opened, so a large file is never read.
+fn read_text(root: &Path, path: &Path, max_bytes: u64) -> Result<Text, WorkspaceError> {
+    let bytes = match read::bounded(path, max_bytes, Links::Beneath(root)) {
         Ok(Some(bytes)) => bytes,
-        Ok(None) | Err(WorkspaceError::NotRegularFile { .. }) => return Ok(Text::Gone),
-        // It grew past the limit after its size was read.
+        // Changed into a link or something else, or a folder on its way
+        // did, since the walk listed it (M4.17, ADR-0087).
+        Ok(None)
+        | Err(WorkspaceError::NotRegularFile { .. } | WorkspaceError::NotBrowsable { .. }) => {
+            return Ok(Text::Gone);
+        }
         Err(WorkspaceError::TooLarge { .. }) => return Ok(Text::Large),
         Err(error) => return Err(error),
     };

@@ -112,13 +112,18 @@ Built, with the roadmap task that built it:
 - `search::Pattern::find_iter_until`, the matches in a rope until a stop
   flag is set, which `cargobay-editor`'s find in a file runs its jobs
   with, so a newer search stops an older one — M4.16 (ADR-0088).
-
-Not safe yet: a file is read by name after its check, so a link or a
-pipe that another program swaps in between the check and the open is
-followed or waited on, until M4.17 (ADR-0087). That holds for search,
-and for a folder's ignore files and its `.cargobay/settings.toml`; the
-user's own settings, the session and the trust store, which follow a
-link at their own name on purpose, can only be made to wait on a pipe.
+- every file read but a buffer's load through `cargobay-platform`'s
+  opens: a folder's files
+  (search's, its ignore files and its `.cargobay/settings.toml`) beneath
+  its root, refusing a symbolic link at every name, so that a link or a
+  pipe that another program swaps in after a file's check is never
+  followed or waited on; the user's own settings, the session and the
+  trust store following links as before, but never waiting on a pipe;
+  and a file past its size limit never read. A buffer still loads by its
+  path through `cargobay-text`, so a link swapped in after its check is
+  followed and a pipe waited on. Off Linux, until M11.8 and M12.2, a
+  file is still read by name after its check — M4.17 (ADR-0087,
+  ADR-0089).
 
 Not yet, with the roadmap task that adds it:
 

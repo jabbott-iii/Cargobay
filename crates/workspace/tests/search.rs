@@ -23,6 +23,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Instant;
@@ -273,6 +274,92 @@ fn links_are_never_followed() {
     }
     let (found, _) = search(&scratch.folder(), &Query::new("needle"));
     assert_eq!(paths(&found), ["mine.txt"]);
+}
+
+/// Puts a link to `target` at `at`, where a file or folder is, then puts
+/// it back, as another program writing in the folder would: `true` if the
+/// link was there for a while.
+fn swap_and_back(at: &Path, target: &Path) -> bool {
+    let aside = at.with_extension("aside");
+    if fs::rename(at, &aside).is_err() {
+        return false;
+    }
+    // `fs::soft_link` is deprecated in favor of one function per system,
+    // which would need a platform `cfg` (`AGENTS.md` rule 5).
+    #[expect(deprecated, reason = "the one link function without a platform cfg")]
+    let linked = fs::soft_link(target, at);
+    if linked.is_ok() {
+        fs::remove_file(at).expect("remove the link");
+    }
+    fs::rename(&aside, at).expect("put it back");
+    linked.is_ok()
+}
+
+#[test]
+fn a_link_swapped_in_while_searching_never_shows_a_file_outside() {
+    let test = "a_link_swapped_in_while_searching_never_shows_a_file_outside";
+    let scratch = Scratch::new("swapped");
+    let outside = Scratch::new("swapped-outside");
+    // Many files in the folder, so that a search is often reading one
+    // while the folder is a link.
+    for n in 0..32 {
+        scratch.file(&format!("dir/{n}.txt"), b"needle inside\n");
+        outside.file(&format!("{n}.txt"), b"needle outside\n");
+    }
+    scratch.file("file.txt", b"needle inside\n");
+    outside.file("file.txt", b"needle outside\n");
+    outside.file("only-outside.txt", b"needle outside\n");
+    // Read by name, as on systems without `platform`'s opens until M11.8
+    // and M12.2, a search can still be sent outside (ADR-0087).
+    if let Err(cargobay_platform::Error::Unsupported { .. }) =
+        cargobay_platform::file::open_beneath(&scratch.0, Path::new("file.txt"))
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "SKIPPED: {test}: this system reads files by name until M11.8 and M12.2"
+        );
+        return;
+    }
+    if !linked(test, &outside.0, &scratch.0.join("probe")) {
+        return;
+    }
+    fs::remove_file(scratch.0.join("probe")).expect("remove the probe");
+    let done = Arc::new(AtomicBool::new(false));
+    // Another program swaps the folder and the file for links outside, and
+    // back, for as long as the searches run (M4.17, ADR-0087).
+    let swapper = {
+        let done = Arc::clone(&done);
+        let (dir, file) = (scratch.0.join("dir"), scratch.0.join("file.txt"));
+        let target = outside.0.clone();
+        thread::spawn(move || {
+            let mut swaps = 0_u32;
+            while !done.load(Ordering::Relaxed) {
+                swaps += u32::from(swap_and_back(&dir, &target));
+                swaps += u32::from(swap_and_back(&file, &target.join("file.txt")));
+            }
+            swaps
+        })
+    };
+    let folder = scratch.folder();
+    let query = Query::new("needle");
+    let mut leaked = Vec::new();
+    for _ in 0..2_000 {
+        let (found, _) = search(&folder, &query);
+        leaked.extend(
+            lines(&found)
+                .into_iter()
+                .filter(|line| line.contains("outside")),
+        );
+    }
+    done.store(true, Ordering::Relaxed);
+    let swaps = swapper.join().expect("the swapper");
+    assert!(swaps > 0, "the folder was never swapped");
+    assert!(
+        leaked.is_empty(),
+        "{} matches outside: {:?}",
+        leaked.len(),
+        &leaked[..leaked.len().min(5)]
+    );
 }
 
 #[test]

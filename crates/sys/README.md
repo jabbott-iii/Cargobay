@@ -44,7 +44,14 @@ Built, with the roadmap task that built it:
   (ADR-0068). `getxattr`, with which `platform` finds a folder's access
   control list for the trust check, `setxattr`, with which its tests give
   a folder one, and the errors `ENODATA`, `EOPNOTSUPP` and `E2BIG`, since
-  `std` reads no extended attribute — M4.14 (ADR-0078).
+  `std` reads no extended attribute — M4.14 (ADR-0078). `openat`, with
+  `O_RDONLY`, `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` and `O_NOCTTY`
+  (`O_DIRECTORY` and `O_NOFOLLOW` with arm64's own values) and the
+  errors `ENOTDIR`, `ELOOP` and `ENXIO`, with which `platform` opens a
+  file beneath a folder one name at a time without following a link,
+  since `std` opens a file only by its whole path; and `mkfifo`, with
+  which its tests put a pipe where a file is to be opened — M4.17
+  (ADR-0089).
 - `linux::evdev`, ported in part from Nadir: the kernel's 118 key codes
   (`linux/input-event-codes.h`) that `cargobay-platform`'s key map gives a
   `Key`, which an X server reports shifted by 8 (ADR-0039) — M2.2.
@@ -79,8 +86,6 @@ Built, with the roadmap task that built it:
 
 Not yet, with the roadmap task that adds it:
 
-- the declarations for opening a file beneath a folder without
-  following a link (ADR-0087) — M4.17.
 - file watching (inotify) — M4.5.
 - `kill` for processes, which start through `std::process` (ADR-0074:
   `unsafe` only where nothing safe does the job), and the PTY's

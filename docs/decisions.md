@@ -7485,7 +7485,7 @@ to its new name.
 
 ## ADR-0087 — A new task, M4.17, stops `workspace`'s reads from following a link or waiting on a pipe swapped in after their check, and M4.4 waits for it; M4.15 is ticked with the race named
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0089 answers M4.17's open question (`openat` one folder at a time), and M4.17 is built
 - **Date:** 2026-12-14
 - **Context:**
   - M4.15's security review, on 2026-12-14, proved two races in
@@ -7662,3 +7662,70 @@ to its new name.
   while typing, on the reference machine; a user asks for find colors of
   their own in a theme; or Replace All's repeats are reported as a
   problem.
+
+## ADR-0089 — M4.17 reaches a file beneath a folder with `openat`, one folder at a time from a handle on the root, which works on every Linux, rather than `openat2`
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Context:**
+  - M4.17 makes `workspace`'s reads refuse a symbolic link at every name
+    beneath a folder's root and never wait on a pipe (ADR-0087). Its
+    `Decide first` line asked how to reach the file without following a
+    link on its path. Linux has two ways:
+    - `openat(2)`, one name at a time, each relative to the folder opened
+      before it, with `O_NOFOLLOW`. Linux has had it since 2.6.16, and
+      `O_PATH`, which opens a folder only to look things up in it, since
+      2.6.39.
+    - `openat2(2)` with `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS`: the
+      whole path in one call, which refuses a link at any name and any
+      way out of the folder. It needs Linux 5.6. glibc has no wrapper for
+      it, so it would be called through the variadic `syscall(2)`.
+  - Cargobay's Linux floor is a distribution with glibc 2.31
+    (`docs/03-platforms.md`). Ubuntu 20.04 has glibc 2.31 and ships Linux
+    5.4, which has no `openat2`. A sandbox whose seccomp filter predates
+    it, as Docker's default profile did before Docker 20.10, refuses it
+    too.
+  - `std` cannot open a file relative to a folder it holds: `std::fs::Dir`
+    exists in Rust 1.100.0 but is unstable (the `dirfd` feature,
+    rust-lang/rust#120426). So `cargobay-sys` declares the call
+    (ADR-0074).
+  - Measured on 2026-12-15 on this repository's 1,769 tracked files, whose
+    paths are 5.4 names deep on average, opening each and reading its
+    metadata, five rounds on a 16-thread machine with a load average of 8
+    to 10: a plain open by path took 2.26 to 4.43 ms for all of them, the
+    `openat` chain 7.34 to 9.82 ms, and `openat2` 2.71 to 5.00 ms. A
+    project search of the repository takes a median of 158 ms against its
+    300 ms budget (M4.15's note of 2026-12-14).
+  - On 2026-12-15 the user was asked to choose among the `openat` chain,
+    `openat2` alone, and `openat2` with the chain as a fallback, and chose
+    the first, the recommended one.
+- **Decision** (the user chose the first of three on 2026-12-15): M4.17
+  reaches a file beneath a folder through `openat`, one folder at a time
+  from a handle on the root, each folder opened with `O_PATH`,
+  `O_DIRECTORY` and `O_NOFOLLOW`, and the file with `O_NOFOLLOW` and
+  `O_NONBLOCK`. Cargobay does not call `openat2`.
+- **Consequences:**
+  - Good: one way to open, which works on every Linux Cargobay supports
+    and in every sandbox that allows `openat`, and which every test run
+    exercises. macOS has `openat` and `O_NOFOLLOW` too, and Windows can
+    open a name relative to a folder it holds, so M11 and M12 can take
+    the same shape.
+  - Bad: a read makes one call for each folder on its path, and closes
+    each. On this repository that is about 5 ms more for a whole project
+    search than a plain open, and about 5 ms more than `openat2` would
+    be. A deeper tree costs more in proportion.
+  - Follow-up, in M4.17: `openat` and its flags in `cargobay-sys`; the
+    open beneath a folder in `platform::file`; `workspace::read::bounded`
+    on it.
+- **Alternatives considered:**
+  - `openat2` alone: one call, as fast as a plain open, and the kernel
+    checks the whole path; but on a Linux older than 5.6, or in a sandbox
+    that refuses it, every read of a folder's files would fail, and
+    raising the floor would change `docs/03-platforms.md`.
+  - `openat2`, falling back to the chain on `ENOSYS` or `EPERM`: the
+    fastest where it can be, and works everywhere, but two ways to open,
+    and tests reach the fallback only by forcing it.
+- **Revisit when:** Cargobay's Linux floor rises to a kernel with
+  `openat2` (5.6 or later); or a project search of a deep tree misses its
+  budget on the reference machine, with the opens' share of the time
+  measured.

@@ -687,8 +687,11 @@ fn state_of(bytes: Option<&[u8]>, path: &Path) -> State {
 /// The bytes of a workspace's settings file at `path`, in `config_dir`,
 /// its folder's `.cargobay/`: `None` if either is missing, and
 /// [`WorkspaceError::Linked`] if either is a symbolic link or `config_dir`
-/// is not a folder. The folder's root is canonical, so the file read is
-/// the folder's own.
+/// is not a folder. The folder's root is canonical, and the file is opened
+/// beneath it without following a link (M4.17), so the file read is the
+/// folder's own: a link another program puts at either name after this
+/// check is [`WorkspaceError::NotBrowsable`] for `.cargobay` and
+/// [`WorkspaceError::NotRegularFile`] for the file.
 fn read_workspace(config_dir: &Path, path: &Path) -> Result<Option<Vec<u8>>, WorkspaceError> {
     for (at, folder) in [(config_dir, true), (path, false)] {
         match std::fs::symlink_metadata(at) {
@@ -707,7 +710,14 @@ fn read_workspace(config_dir: &Path, path: &Path) -> Result<Option<Vec<u8>>, Wor
             }
         }
     }
-    read::bounded(path, MAX_FILE_BYTES, Links::Refuse)
+    // The folder's root holds `.cargobay`: the file is opened beneath it,
+    // so a link put at either name after the checks above is refused too.
+    let Some(root) = config_dir.parent() else {
+        return Err(WorkspaceError::NotBrowsable {
+            path: config_dir.to_path_buf(),
+        });
+    };
+    read::bounded(path, MAX_FILE_BYTES, Links::Beneath(root))
 }
 
 /// A value [`Settings::resolve`] could not use, a table on keys' way that

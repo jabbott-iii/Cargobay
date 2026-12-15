@@ -126,7 +126,12 @@ channel, Ctrl+S saves, and a folder's session is restored when the
 folder opens and saved when the window closes. Project search and the
 file finder's index are built in `workspace` (M4.15, ADR-0085), headless:
 the Search view and the finder that show them, and the binary's jobs that
-run them, are M4.4's. Watching is M4.5's, and recovery M4.9's.
+run them, are M4.4's. Every file `workspace` reads but a buffer is
+opened through `platform::file`: a folder's beneath its root without
+following a link at any name, so another program changing the folder
+cannot make such a read leave it through a link or wait on a pipe
+(M4.17, ADR-0087, ADR-0089); a buffer still loads by its path through
+`text`. Watching is M4.5's, and recovery M4.9's.
 
 ```mermaid
 flowchart TB
@@ -166,13 +171,13 @@ flowchart TB
     wb -->|"the explorer, the editors,<br/>the save question (in place,<br/>a new file or cancel), toasts,<br/>in the window (M4.3)"| user
     files -->|"ReadDirJob: a folder<br/>of the tree (M4.11)"| worker
     disk -->|"a folder's entries,<br/>links not followed<br/>(M4.11)"| worker
-    disk -->|"the ignore files<br/>(M4.7)"| folder
+    disk -->|"the ignore files<br/>(M4.7), opened beneath<br/>the root, no link<br/>followed (M4.17)"| folder
     folder -->|"Ignore: the rules from<br/>the root down to the<br/>folder (M4.11)"| worker
     worker -->|"ReadDirDone: a Listing,<br/>or its error (M4.11)"| files
     wb -->|"open_folder, expand,<br/>collapse (M4.13)"| files
     files -->|"FileTree::rows: the<br/>explorer's rows, ignored<br/>ones dimmed (M4.13)"| wb
     buffers -->|"each open buffer's Rope,<br/>id and version, copied<br/>as a search starts (M4.15)"| search
-    disk -->|"the included files, none<br/>past 16 MiB or binary,<br/>decoded as a load<br/>decodes (M4.15)"| search
+    disk -->|"the included files, none<br/>past 16 MiB or binary,<br/>decoded as a load<br/>decodes (M4.15), opened<br/>beneath the root, no<br/>link followed (M4.17)"| search
     disk -->|"the included files'<br/>paths, links not<br/>followed (M4.15)"| finder
     folder -->|"Ignore: only the folders<br/>on the walk's path (M4.15)"| search
     folder -->|"Ignore: only the folders<br/>on the walk's path (M4.15)"| finder

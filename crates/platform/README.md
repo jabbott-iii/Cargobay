@@ -74,11 +74,20 @@ Built, with the roadmap task that built it:
   trust check reads; on Linux from the length of the extended attribute
   that holds each kind, through `sys`'s `getxattr`, elsewhere
   `Error::Unsupported` — M4.14 (ADR-0078).
+- `file::open_beneath`, which opens a regular file to read beneath a
+  folder, each folder on the way by its name in the one before with
+  `sys`'s `openat`, refusing a symbolic link at every name
+  (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not
+  plain and relative (`Error::NotBeneath`), and which checks the file's
+  kind in a way that opens no pipe or device, then opens it to read
+  without waiting and checks that the file opened is the one checked, so
+  it never waits on a pipe and reads nothing but a regular file; and
+  `file::open_regular`, the same by the path with links followed, for
+  the user's own files; elsewhere `Error::Unsupported` — M4.17
+  (ADR-0087, ADR-0089).
 
 Not yet, with the roadmap task that adds it:
 
-- in `file`, opening a regular file beneath a folder without following
-  a link at any step or waiting on a pipe — M4.17 (ADR-0087).
 - `watch` (inotify) — M4.5.
 - `process` on Linux — M5.7.
 - `pty` on Linux — M5.9.

@@ -20,6 +20,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::io;
+use std::path::PathBuf;
 
 /// What went wrong in `cargobay-platform`.
 ///
@@ -31,8 +32,8 @@ use std::io;
 pub enum Error {
     /// This system does not have this yet: a window, the folders of
     /// [`paths`](crate::paths) and [`dirs`](crate::dirs), or the metadata
-    /// of [`file`](crate::file). Linux has them; macOS gets them in M11.7
-    /// and M11.8, and Windows in M12.1 and M12.2.
+    /// and opens of [`file`](crate::file). Linux has them; macOS gets them
+    /// in M11.7 and M11.8, and Windows in M12.1 and M12.2.
     Unsupported {
         /// What is missing, such as "window".
         what: &'static str,
@@ -107,6 +108,33 @@ pub enum Error {
         /// The function that failed, such as `XCreateGC`.
         call: &'static str,
     },
+    /// Linux: a name on the way to a file opened beneath a folder
+    /// ([`file::open_beneath`](crate::file::open_beneath)) is a symbolic
+    /// link, or something else that is not a folder, so nothing is opened
+    /// through it (M4.17).
+    NotAFolder {
+        /// The names from the folder down to that one, relative to the
+        /// folder.
+        path: PathBuf,
+    },
+    /// Linux: the file to open ([`file::open_beneath`](crate::file::open_beneath),
+    /// [`file::open_regular`](crate::file::open_regular)) is not a
+    /// regular file: a folder, a pipe, a device or a socket, or a symbolic
+    /// link at its own name where links are not followed; or the file
+    /// opened to read is not the one looked at a moment before, because
+    /// another program changed what the name reaches in between (M4.17).
+    NotRegularFile {
+        /// The file, as the open was given it.
+        path: PathBuf,
+    },
+    /// Linux: the path given to [`file::open_beneath`](crate::file::open_beneath)
+    /// is not a plain relative path: it is empty, it starts at a root, or
+    /// it holds `.` or `..`, so it might not lie beneath the folder
+    /// (M4.17).
+    NotBeneath {
+        /// The path given.
+        path: PathBuf,
+    },
     /// A system call failed.
     Io {
         /// The call that failed, such as `poll`.
@@ -170,6 +198,21 @@ impl fmt::Display for Error {
                  request {request_code}.{minor_code}"
             ),
             Self::CallFailed { call } => write!(f, "{call} failed"),
+            Self::NotAFolder { path } => write!(
+                f,
+                "{} is a symbolic link or not a folder, so nothing beneath it is opened",
+                path.display()
+            ),
+            Self::NotRegularFile { path } => write!(
+                f,
+                "{} is not a regular file, or changed into another file while it was opened",
+                path.display()
+            ),
+            Self::NotBeneath { path } => write!(
+                f,
+                "{:?} is not a plain relative path, so it may not lie beneath the folder",
+                path
+            ),
             Self::Io { call, source } => write!(f, "{call}: {source}"),
         }
     }
@@ -189,7 +232,10 @@ impl std::error::Error for Error {
             | Self::WrongThread
             | Self::NoVisual { .. }
             | Self::Refused { .. }
-            | Self::CallFailed { .. } => None,
+            | Self::CallFailed { .. }
+            | Self::NotAFolder { .. }
+            | Self::NotRegularFile { .. }
+            | Self::NotBeneath { .. } => None,
         }
     }
 }
@@ -287,6 +333,26 @@ mod tests {
                 "error 8, request 1.0",
             ),
             (Error::CallFailed { call: "XCreateGC" }, "XCreateGC failed"),
+            (
+                Error::NotAFolder {
+                    path: PathBuf::from("src/linked"),
+                },
+                "src/linked is a symbolic link or not a folder, so nothing beneath it is opened",
+            ),
+            (
+                Error::NotRegularFile {
+                    path: PathBuf::from("src/pipe"),
+                },
+                "src/pipe is not a regular file, or changed into another file while it was \
+                 opened",
+            ),
+            (
+                Error::NotBeneath {
+                    path: PathBuf::from("../outside"),
+                },
+                "\"../outside\" is not a plain relative path, so it may not lie beneath the \
+                 folder",
+            ),
         ];
         for (error, expected) in cases {
             let message = error.to_string();

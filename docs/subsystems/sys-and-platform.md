@@ -24,6 +24,8 @@ crates/sys/src/
 │   │                     # write (async-signal-safe), setlocale (LC_CTYPE);
 │   │                     # geteuid/getegid (safe), uid_t/gid_t/mode_t, S_ISGID, ALLPERMS (M4.10);
 │   │                     # getxattr, setxattr (for platform's tests), ENODATA/EOPNOTSUPP/E2BIG (M4.14);
+│   │                     # openat (O_RDONLY, O_PATH, O_DIRECTORY, O_NOFOLLOW, O_NOCTTY), ENOTDIR/ELOOP/ENXIO,
+│   │                     # mkfifo (for platform's tests) (M4.17; ADR-0089);
 │   │                     # later inotify_* (M4.5), kill (safe, M5.7; ADR-0074),
 │   │                     # posix_openpt/grantpt/unlockpt/ptsname_r, setsid, ioctl TIOCSCTTY (M5.9),
 │   │                     # termios, ioctl TIOCGWINSZ, sigaction (M7.1)
@@ -65,7 +67,12 @@ crates/sys/src/
   terminal's handler is to (M7.1). A self-pipe comes from `pipe2` with
   `O_CLOEXEC | O_NONBLOCK`: `std::io::pipe` cannot make its ends
   non-blocking without `fcntl`, which is variadic, and a socket pair
-  would be a socket of Cargobay's own, against `AGENTS.md` rule 8.
+  would be a socket of Cargobay's own, against `AGENTS.md` rule 8. A
+  file beneath a folder is opened with `openat`, one name at a time
+  (M4.17, ADR-0089): `std` opens a file only by its whole path, and its
+  `std::fs::Dir`, which opens names in a folder it holds, is unstable in
+  Rust 1.100.0; the root's own open, and every metadata read and close,
+  still go through `std`.
 - Every struct gets `const _: () = assert!(size_of::<T>() == N && align_of::<T>() == A);`
   per target, and `offset_of!` for its fields. An opaque type, which only
   the OS looks inside or which is only passed by pointer (`Display`, `_XGC`),
@@ -94,7 +101,7 @@ crates/sys/src/
 | `process` | Low-level spawn helpers `toolchain` builds on, over `std::process::Command` (ADR-0074): pipes, process groups, kill-tree |
 | `watch` | Directory watching (inotify / FSEvents / ReadDirectoryChangesW) |
 | `paths` | `user_dirs()`: `UserDirs`, the config, data, cache and log folders per OS |
-| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078) |
+| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078); `open_beneath(root, relative)`: a regular file opened to read beneath a folder, each folder on the way opened by its name in the one before with `openat(2)` and `O_NOFOLLOW`, the file's own name checked with `O_PATH` first, which opens no pipe or device, then opened with `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, refusing a link at every name (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not plain and relative (`Error::NotBeneath`); `open_regular(path)`: the same two opens by the path, links followed, for the user's own files (M4.17, ADR-0087, ADR-0089) |
 | `dirs` | Standard tool locations: `android_sdk()`, `rustup_home()` |
 
 ### Invariants
@@ -122,8 +129,14 @@ crates/sys/src/
   (ADR-0043).
 - `paths` and `dirs` only find paths: they make no folder. Off Linux they
   fail with `Error::Unsupported` until M11.8 and M12.2.
-- `file` only reads: it makes, changes and opens nothing, and follows
-  links as a save does. Off Linux it fails with `Error::Unsupported`
+- `file` only reads: it makes and changes nothing, and opens a file
+  only to read it (`open_beneath`, `open_regular`), never waiting on a
+  pipe and never reading anything but a regular file: something another
+  program puts at a file's name between its two opens is opened without
+  waiting and refused, unread. Its metadata follows links as a save does;
+  `open_beneath` refuses a link at every name beneath its root, and a
+  folder it opened stays the folder it was, whatever is put at its name
+  later (M4.17). Off Linux it fails with `Error::Unsupported`
   until M11.8 and M12.2. It reports what the system says, so a file can
   change between the check and a save that relies on it (ADR-0068).
 
@@ -169,7 +182,25 @@ crates/sys/src/
   where the file system keeps no ACLs, the errors of a missing file, a
   dangling link, a loop and a NUL byte, and `getxattr`'s answer read from
   each length and error. `sys`'s own tests read a missing attribute, a
-  missing file, and an attribute set and read back. The window tests are
+  missing file, and an attribute set and read back. The opens need no
+  server either (`linux::open`, M4.17, ADR-0087): a file read beneath the
+  root at each depth; a missing file, folder or root not found; a root
+  that is not a folder; a path that is empty, absolute, or holds `.` or
+  `..` refused, and a NUL byte; a link at the file's name, and a link or
+  a file where a folder is, with the folders down to it; a folder, a FIFO
+  (made with `sys`'s `mkfifo`) and a socket at the file's name, the FIFO
+  with no writer, so an open that waited would never return; and, with
+  the open's four steps called one at a time, the folders on the way
+  swapped for links after they were opened (still read inside) and
+  before (refused), and the file swapped after its look for a link, a
+  FIFO, a socket and another regular file (each refused) or removed (not
+  found); the file opened non-blocking and close-on-exec; and the user's
+  own file opened through a link at any name, and refused when swapped
+  for a FIFO or a link to another file after its look. `sys`'s own tests
+  open a name in a folder held open, read a folder held open after a
+  link takes its name, refuse a link with `O_NOFOLLOW` and a file with
+  `O_DIRECTORY`, open a FIFO with `O_PATH` and with `O_NONBLOCK` without
+  waiting, and refuse a socket with `ENXIO`. The window tests are
   `#[cfg(test)]` tests inside
   `platform`'s library, since only its library target may call Xlib,
   and they run only with `CARGOBAY_IT_X11=1`, printing `SKIPPED:`

@@ -3503,7 +3503,7 @@ jabbott.dev, reads as the same design (human review).
   - Note (2026-12-15): the user looked at the two golden scenes' images
     and they were blessed; their references take 200,579 bytes.
 
-- [ ] **M4.17 — platform: opening a file beneath a folder without following links (Linux); workspace: every read uses it**
+- [x] **M4.17 — platform: opening a file beneath a folder without following links (Linux); workspace: every read uses it**
   - Depends: M4.12, M4.15
   - Decide first: whether to reach a file through `openat` one folder at
     a time from a handle on the root, which works on every Linux, or
@@ -3536,6 +3536,43 @@ jabbott.dev, reads as the same design (human review).
     `security-reviewer`
   - Note (2026-12-14): ADR-0087 records this task, added as the user
     chose that day, from M4.15's security review.
+  - Note (2026-12-15): ADR-0089 answers the `Decide first` line with the
+    option the user chose that day, the recommended one: `openat` one
+    folder at a time from a handle on the root, which works on every
+    Linux, over `openat2` alone and `openat2` with that as its fallback.
+  - Note (2026-12-15): built. `cargobay-sys` declares `openat`, its
+    flags and errors, and `mkfifo` for the tests; aarch64's `O_DIRECTORY`
+    and `O_NOFOLLOW` differ from x86_64's, taken from the kernel's
+    `arch/arm64` header and compiled with `cargo check --target
+    aarch64-unknown-linux-musl`, never run there: verify on aarch64.
+    `platform::file::open_beneath` and `open_regular` look at the file's
+    name with `O_PATH`, then open it to read and compare the two by
+    device and inode number while both are open, which is as sound as
+    comparing `FileId` with its birth time, since the look holds the
+    file. In C, opening 1,769 files of a mean depth of 5.4 took 7.3 to
+    9.8 ms one folder at a time against 2.3 to 4.4 ms by path; `cargo
+    xtask bench workspace/search` on the reference machine, under a load
+    average of 12 to 21, gave `repo_literal` 160 ms before and 161 to
+    210 ms after and `repo_regex` 188 ms before and 154 to 185 ms after,
+    within the 300 ms budget. Off Linux, `read::bounded` reads by name,
+    now checking each folder on the way, and the swap test in
+    `tests/search.rs` prints `SKIPPED:`; every workspace test passed with
+    the opens made to return `Unsupported` on Linux.
+  - Note (2026-12-15): the `security-reviewer` reran its probes for 10 s
+    each through `cargobay-workspace`'s public API, swapping by rename
+    and by `RENAME_EXCHANGE`: a file and a folder for links, a file for
+    a FIFO, the ignore files and a folder's settings. None read anything
+    outside the root, and none hung, where the same probes against the
+    code before this task read outside or hung every time. It found
+    risks outside this task's `Do` lines, left for the user to place:
+    buffer loads (`buffers`' load job through `text::file::load`, which
+    opening a file from the explorer and restoring a session use) still
+    open by path after their check, so a link is followed and a FIFO
+    waited on; the root is opened by path for each file, so a program
+    that can write in the folder above it can swap the whole root; the
+    walk lists folders by path, so names, never contents, from outside
+    can enter the file index for a moment; and `SettingsFile::write`
+    saves by path, though nothing calls it yet.
 
 - [ ] **M4.4 — search: find and replace, project search, file finder**
   - Note (2026-12-14): as the user chose that day, this task now also

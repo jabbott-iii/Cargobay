@@ -204,15 +204,31 @@ is authoritative; in short:
   time only while the search is not stopped. So a pattern whose matches
   take time quadratic in a file stops within a chunk, and a folder whose
   ignore rules cost seconds to apply within one entry's lookup.
-- **A read can still be redirected until M4.17.** The walk's listing
-  never enters a link, but a file is read by name after its check
-  (`read::bounded`, M4.7): a link or a pipe that another program swaps
-  in between the check and the open is followed, or waited on. The same
-  holds for a folder's ignore files and its `.cargobay/settings.toml`;
-  the user's own files, which follow a link at their own name on
-  purpose, can only be made to wait on a pipe. M4.17 opens each file
-  beneath a folder held open, refusing a link at every step, and M4.4
-  waits for it (ADR-0087).
+- **No read leaves the folder through a link inside it, or waits on a
+  pipe, but a buffer's load** (M4.17, ADR-0087, ADR-0089). Every file
+  this crate reads but a buffer goes through `read::bounded`, which opens
+  it through `cargobay-platform`'s `file`. A folder's files
+  (what search reads, its ignore files and its
+  `.cargobay/settings.toml`) are opened with `file::open_beneath` from
+  the folder's root: each folder on the way by its name in the one
+  before it, refusing a symbolic link at every name, then the file's own
+  name, checked to be a regular file in a way that opens no pipe or
+  device, then opened to read and checked to be the same file. So a link
+  or a pipe that another program swaps in after the walk listed a file is
+  refused: a link at the file's name, or a pipe, is
+  `WorkspaceError::NotRegularFile`, a link on its way
+  `WorkspaceError::NotBrowsable`, and search counts the file as gone. The
+  user's own files (their settings, the session and the trust store),
+  which dotfile managers often link, are opened with `file::open_regular`,
+  which follows links but never waits on a pipe. A file whose size is
+  past the limit is not read at all. A buffer still loads by its path
+  through `text::file::load`, so a link swapped in after the load's
+  check is followed and a pipe waited on. The root itself is opened by its
+  path for each file, so a program that can write in the folder above
+  the root can still swap the whole root for a link. On systems without
+  these opens (macOS until M11.8, Windows until M12.2) a read still
+  checks a name, and with a folder's files each folder on the way, then
+  opens it by name, as before M4.17.
 - **Results stream, and stale ones are dropped.** Each file's matches go
   to the caller's function as soon as the file is searched, each with its
   line, column and a preview of at most 256 bytes of its line; the caller
@@ -852,6 +868,21 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   selection is restored only where it fits the file. The fuzz target
   `session` (`crates/workspace/tests/fuzz.rs`) reads any bytes as a
   session file (`docs/04-quality.md` → "Fuzz smoke").
+- Reads beneath a folder (M4.17, ADR-0087): unit tests in `read.rs`,
+  each run through both ways of reading (`platform`'s opens and the one
+  by name that other systems keep), read within each limit, refuse a
+  link at the file's name beneath the root and follow it for the user's
+  own files, refuse a link and a file where a folder is on the way with
+  the folders down to it, refuse a path outside the root, up out of it
+  or the root itself, and read a missing root or folder as no file.
+  `search.rs`'s
+  `a_link_swapped_in_while_searching_never_shows_a_file_outside` runs
+  2,000 searches while another thread swaps a folder of 32 files and a
+  file for links outside the folder and back: no match comes from
+  outside. Read by name, as before M4.17, the same test failed in each of
+  six runs, so it prints `SKIPPED:` where `platform` has no opens yet
+  (macOS until M11.8, Windows until M12.2). `cargobay-platform`'s own tests swap each name between each
+  step of an open (`docs/subsystems/sys-and-platform.md` → Tests).
 - The open budget (M4.11): `cargobay-bench`'s `workspace/buffers/open/100mb`
   opens a 100 MB file as a worker and the main loop would
   (`docs/04-quality.md` → "Benchmarks").

@@ -181,7 +181,8 @@ impl Folder {
             return errors;
         };
         for (name, kind) in [(CARGOBAY_IGNORE, Kind::Cargobay), (GIT_IGNORE, Kind::Git)] {
-            match read_file(&base.join(name), limits, ignore.room(&key, kind, limits)) {
+            let room = ignore.room(&key, kind, limits);
+            match read_file(&self.root, &base.join(name), limits, room) {
                 Ok(Some(file)) => ignore.insert(key.clone(), kind, file),
                 Ok(None) => {}
                 Err(error) => errors.push(error),
@@ -194,7 +195,7 @@ impl Folder {
             };
             if is_dir(&git) && is_dir(&git.join("info")) {
                 let room = ignore.room_for_exclude(limits);
-                match read_file(&git.join("info").join("exclude"), limits, room) {
+                match read_file(&self.root, &git.join("info").join("exclude"), limits, room) {
                     Ok(Some(file)) => ignore.set_exclude(file),
                     Ok(None) => {}
                     Err(error) => errors.push(error),
@@ -241,14 +242,16 @@ pub(crate) fn real_dir(root: &Path, dir: &Path) -> Option<PathBuf> {
     Some(path)
 }
 
-/// Reads and parses the ignore file at `path`, not following a link, if
-/// it fits in `room`, the bytes the [`Ignore`] it goes into has left.
+/// Reads and parses the ignore file at `path` beneath `root`, not
+/// following a link at any name on the way, if it fits in `room`, the
+/// bytes the [`Ignore`] it goes into has left.
 fn read_file(
+    root: &Path,
     path: &Path,
     limits: &IgnoreLimits,
     room: u64,
 ) -> Result<Option<IgnoreFile>, WorkspaceError> {
-    let Some(bytes) = read::bounded(path, limits.max_file_bytes, Links::Refuse)? else {
+    let Some(bytes) = read::bounded(path, limits.max_file_bytes, Links::Beneath(root))? else {
         return Ok(None);
     };
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > room {

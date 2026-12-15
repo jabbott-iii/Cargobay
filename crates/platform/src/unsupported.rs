@@ -17,8 +17,9 @@
 //!
 //! New in Cargobay. Opening a window fails with [`Error::Unsupported`], so
 //! no window, and no waker, ever exists here: both types are empty, and
-//! their methods cannot be called. The user's and the tools' folders, and
-//! the file metadata a save checks, fail the same way.
+//! their methods cannot be called. The user's and the tools' folders, the
+//! file metadata a save checks, and the opens of a file that a read uses,
+//! fail the same way.
 
 use core::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -81,6 +82,16 @@ pub(crate) fn process_owner() -> Result<Owner, Error> {
 /// lists, yet.
 pub(crate) fn file_acl(_path: &Path) -> Result<Option<Acl>, Error> {
     Err(unsupported("file metadata"))
+}
+
+/// Fails: this system has no opens beneath a folder yet.
+pub(crate) fn open_beneath(_root: &Path, _relative: &Path) -> Result<std::fs::File, Error> {
+    Err(unsupported("opens beneath a folder"))
+}
+
+/// Fails: this system has no opens of regular files yet.
+pub(crate) fn open_regular(_path: &Path) -> Result<std::fs::File, Error> {
+    Err(unsupported("opens of regular files"))
 }
 
 /// A window that cannot exist.
@@ -214,6 +225,21 @@ mod tests {
         let found = file_acl(here);
         assert!(
             matches!(found, Err(Error::Unsupported { what: "file metadata", os: o }) if o == os),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn files_are_not_opened_and_say_why() {
+        let os = std::env::consts::OS;
+        let found = open_beneath(Path::new("."), Path::new("Cargo.toml"));
+        assert!(
+            matches!(&found, Err(Error::Unsupported { what: "opens beneath a folder", os: o }) if *o == os),
+            "{found:?}"
+        );
+        let found = open_regular(Path::new("Cargo.toml"));
+        assert!(
+            matches!(&found, Err(Error::Unsupported { what: "opens of regular files", os: o }) if *o == os),
             "{found:?}"
         );
     }

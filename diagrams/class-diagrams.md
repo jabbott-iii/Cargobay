@@ -2825,7 +2825,13 @@ made under the inode number of one just deleted (ADR-0070). M4.14 adds
 `file::process_owner`, the process's effective user and group as an
 `Owner`, which `workspace::trust::check` compares folders with (30.1,
 ADR-0077), and `file::acl`, the `Acl` a file has beside its permission
-bits, POSIX, NFSv4 or SMB, read through `getxattr` (ADR-0078). A `Window` holds its system's backend: X11 on Linux
+bits, POSIX, NFSv4 or SMB, read through `getxattr` (ADR-0078). M4.17
+adds `file::open_beneath`, which opens a regular file to read beneath a
+folder, each folder on the way by its name in the one before with
+`openat`, refusing a link at every name, and `file::open_regular`, the
+same by the path with links followed; both check the file's kind before
+they open it to read, so neither waits on a pipe, and give a `std`
+`File`, which `workspace::read` reads (ADR-0087, ADR-0089). A `Window` holds its system's backend: X11 on Linux
 (24.2), and on every other system one whose `open` fails with
 `Error::Unsupported`. A `Window` is neither `Send` nor `Sync`; a `Waker`
 is both. Input events are `core::input::InputEvent`, in logical units.
@@ -2894,6 +2900,8 @@ classDiagram
         +new_file_owner(folder) Result~Owner~
         +process_owner() Result~Owner~
         +acl(path) Result~Option of Acl~
+        +open_beneath(root, relative) Result~File~
+        +open_regular(path) Result~File~
     }
     class Acl["file::Acl"] {
         <<enumeration>>
