@@ -131,7 +131,8 @@ opened through `platform::file`: a folder's beneath its root without
 following a link at any name, so another program changing the folder
 cannot make such a read leave it through a link or wait on a pipe
 (M4.17, ADR-0087, ADR-0089); a buffer still loads by its path through
-`text`. Watching is M4.5's, and recovery M4.9's.
+`text` until M4.19, and the root is opened by its path for each read
+until M4.18 (ADR-0090). Watching is M4.5's, and recovery M4.9's.
 
 ```mermaid
 flowchart TB

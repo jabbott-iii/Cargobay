@@ -121,12 +121,16 @@ Built, with the roadmap task that built it:
   trust store following links as before, but never waiting on a pipe;
   and a file past its size limit never read. A buffer still loads by its
   path through `cargobay-text`, so a link swapped in after its check is
-  followed and a pipe waited on. Off Linux, until M11.8 and M12.2, a
-  file is still read by name after its check — M4.17 (ADR-0087,
-  ADR-0089).
+  followed and a pipe waited on, until M4.19, and the root is opened by
+  its path for each read, until M4.18 (ADR-0090). Off Linux, until
+  M11.8 and M12.2, a file is still read by name after its check — M4.17
+  (ADR-0087, ADR-0089).
 
 Not yet, with the roadmap task that adds it:
 
+- the folder's root held open for every read beneath it — M4.18
+  (ADR-0090).
+- a buffer's load beneath its folder's root — M4.19 (ADR-0090).
 - `watch` — M4.5.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).

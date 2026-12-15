@@ -223,9 +223,10 @@ is authoritative; in short:
   which follows links but never waits on a pipe. A file whose size is
   past the limit is not read at all. A buffer still loads by its path
   through `text::file::load`, so a link swapped in after the load's
-  check is followed and a pipe waited on. The root itself is opened by its
-  path for each file, so a program that can write in the folder above
-  the root can still swap the whole root for a link. On systems without
+  check is followed and a pipe waited on, until M4.19 (ADR-0090). The
+  root itself is opened by its path for each file, so a program that can
+  write in the folder above the root can still swap the whole root for
+  a link, until M4.18 (ADR-0090). On systems without
   these opens (macOS until M11.8, Windows until M12.2) a read still
   checks a name, and with a folder's files each folder on the way, then
   opens it by name, as before M4.17.

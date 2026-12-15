@@ -59,6 +59,12 @@ Built, with the roadmap task that built it:
 
 All of the crate's planned modules exist.
 
+Not yet, with the roadmap task that adds it:
+
+- in `file`, a load from a file already open, so that
+  `cargobay-workspace` can load a buffer from a file it opened beneath
+  its folder — M4.19 (ADR-0090).
+
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 
 ## Usage

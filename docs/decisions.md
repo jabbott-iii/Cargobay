@@ -7729,3 +7729,92 @@ to its new name.
   `openat2` (5.6 or later); or a project search of a deep tree misses its
   budget on the reference machine, with the opens' share of the time
   measured.
+
+## ADR-0090 — Two new tasks close the races M4.17's review found outside it: M4.18 holds a folder's root open for every read beneath it, and M4.19 loads a buffer beneath its folder's root; M4.4 waits for both
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Context:**
+  - M4.17's security review, on 2026-12-15, confirmed that every read
+    through `read::bounded` stays beneath the folder's root on Linux
+    (ADR-0087, ADR-0089). It ran probes for 10 s each through
+    `cargobay-workspace`'s public API, on the reference machine, and
+    found four risks outside M4.17's `Do` lines. None is new, and M4.17
+    makes none worse:
+    - **A buffer's load follows a link and waits on a pipe (High).**
+      `buffers::LoadJob::run` canonicalizes the path, then
+      `text::file::load` checks it with `fs::metadata` and opens it with
+      `File::open`, both by path. The binary loads this way when the
+      explorer opens a file and when a session is restored
+      (`crates/app/src/jobs.rs`). In the review's `load-link` probe,
+      183,333 of 574,598 loads swapped by `RENAME_EXCHANGE`, and 458 of
+      707,667 swapped by rename, gave a buffer the text of a file
+      outside the folder under the inside file's path. In `load-fifo` a
+      worker hung on the third load; four such loads hold every worker.
+    - **The root is opened by its path for every read (Medium).**
+      `platform::file::open_beneath` opens `root` by its path each
+      time, as its documentation says, so a program that can write in
+      the folder above the root can swap the whole root for a link. The
+      review's `root` probe gave 21,828 search matches from outside by
+      rename and 188,437 by `RENAME_EXCHANGE` in 10 s.
+    - **The walk lists folders by path (Low).** `files` and search list
+      a folder with `fs::read_dir` by its path, between two checks that
+      miss a swap and a swap back, so the names, never the contents, of
+      files outside entered the finder's index in 578 of 186,176 runs by
+      `RENAME_EXCHANGE` and 1 of 198,362 by rename.
+    - **`SettingsFile::write` saves by path (Low, latent).** After its
+      read beneath the root, `create_dir_all` and `text::file::save`
+      follow a link at `.cargobay` or at the file's name. Nothing calls
+      it yet.
+  - Holding the root open needs `cargobay-platform` and
+    `cargobay-workspace`; loading a buffer beneath it needs
+    `cargobay-text`, which reads and decodes a file only by its path
+    today, `cargobay-workspace` and the binary, whose two loads need the
+    folder. One task would change four crates, past the three that
+    `CLAUDE.md` names as the sign of a task scoped wrong.
+  - On 2026-12-15 the user answered "Yes, draft it" to adding a roadmap
+    task for the buffer-load and root-swap races, then "Accept it" to
+    this record as drafted, with M4.4 waiting for M4.18 and M4.19.
+- **Decision** (the user accepted it as drafted on 2026-12-15):
+  - **M4.18** (`platform: a folder's root held open; workspace: every
+    read beneath it starts there`) makes every read beneath a folder
+    start from its root as it was when the folder opened. How the root
+    is held is its `Decide first` question.
+  - **M4.19** (`text: a load from an open file; workspace: a buffer
+    loads beneath its folder's root`) opens a buffer's file with
+    `open_beneath` from the held root, and `text` decodes the file
+    opened. Whether saves come too is its `Decide first` question. It
+    depends on M4.18.
+  - **Both are listed before M4.4, and M4.4 depends on both**, as
+    ADR-0087 made it wait for M4.17: the Search view and the finder put
+    search results in the window and open files from them, through the
+    reads and loads these tasks fix.
+  - **The walk's listing by path goes to the backlog**, with a trigger:
+    an agent's context taking the explorer's names or the file index
+    (M9.3), where a name from outside would leave the machine.
+  - **`SettingsFile::write` goes to the backlog**, with a trigger: the
+    first caller of `SettingsFile::write`.
+- **Consequences:**
+  - Good: the High risk, in the binary today, is closed before more of
+    the window loads files. Each task stays within three crates and gets
+    its own review. M4.18 also saves reopening the root for every file
+    a search reads, if the root is held open.
+  - Bad: M4.4 starts two tasks later. A listing can still put a name
+    from outside in the explorer or the index for a moment, until its
+    backlog item is scheduled.
+  - Follow-up: the `security-reviewer` reruns the `root`, `load-link`
+    and `load-fifo` probes for M4.18 and M4.19. Saves are M4.19's
+    question.
+- **Alternatives considered:**
+  - One task for both: four crates, past `CLAUDE.md`'s sign of a task
+    scoped wrong.
+  - Both after M4.4: the Search view and the finder would reach the
+    window with both races open, the order ADR-0087 refused for M4.17.
+  - The backlog only: the High risk is in the binary today, with no
+    trigger left to wait for.
+  - The walk's listing in M4.18: `std` lists a folder only by its path,
+    so it needs `fdopendir` and `readdir` with `struct dirent64`'s
+    layout in `cargobay-sys`, or `/proc/self/fd`, for names only.
+- **Revisit when:** a probe or report shows a read or a load leaving its
+  folder after M4.18 and M4.19; or M9.3 is about to take the explorer's
+  names or the file index into an agent's context.

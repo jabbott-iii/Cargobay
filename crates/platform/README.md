@@ -88,6 +88,9 @@ Built, with the roadmap task that built it:
 
 Not yet, with the roadmap task that adds it:
 
+- a folder's root held open, which `file::open_beneath` starts from
+  rather than opening the root by its path each time — M4.18
+  (ADR-0090).
 - `watch` (inotify) — M4.5.
 - `process` on Linux — M5.7.
 - `pty` on Linux — M5.9.

@@ -263,8 +263,10 @@ Saving follows ADR-0025.
 - **Loading** (`load`):
   - follows links, as `std` does;
   - only a regular file loads. A directory, FIFO, socket or device is
-    `NotRegularFile`, checked from metadata before opening, so a FIFO never
-    blocks;
+    `NotRegularFile`, checked from metadata before opening, so a FIFO
+    there never blocks; one put at the path between the check and the
+    open still blocks the open, until M4.19 adds a load from a file
+    already open (ADR-0090);
   - reads 64 KiB blocks into a `Decoder`.
 
   `Loaded` has the text, the format (`None` exactly when bytes were

@@ -273,10 +273,11 @@ and the other views come with their tasks.
   so a search ignoring case meets its budget (ADR-0086); and
   `cargobay-bench` suites searching and indexing Cargobay's repository
   and ranking 100,000 paths (M4.15, ADR-0085). The Search view and
-  the finder come with M4.4. And in `cargobay-editor` find
-  and replace in a file, `editor::find` and the workbench's find widget:
-  Ctrl+F, or Ctrl+H with the replace row, opens a modeless panel at the
-  top right of an editor group, with its query's three toggles (Alt+C,
+  the finder come with M4.4, after M4.18 and M4.19 (ADR-0090). And in
+  `cargobay-editor` find and replace in a file, `editor::find` and the
+  workbench's find widget: Ctrl+F, or Ctrl+H with the replace row, opens
+  a modeless panel at the top right of an editor group, with its query's
+  three toggles (Alt+C,
   Alt+W and Alt+R); every match painted in `amber-halo` and the current
   one selected; Enter, Shift+Enter, F3 and Shift+F3 stepping through them,
   wrapping; Replace (Ctrl+Shift+1) and Replace All (Ctrl+Alt+Enter),
@@ -299,7 +300,9 @@ and the other views come with their tasks.
   beneath its root, and the trust, session and user settings files with
   `open_regular`, a link, pipe or other file swapped in between the
   check and the open refused rather than read; a buffer still loads by
-  its path through `cargobay-text` (M4.17, ADR-0087, ADR-0089).
+  its path through `cargobay-text`, until M4.19, and the root is opened
+  by its path for each read, until M4.18 (M4.17, ADR-0087, ADR-0089,
+  ADR-0090).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

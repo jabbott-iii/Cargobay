@@ -3574,11 +3574,79 @@ jabbott.dev, reads as the same design (human review).
     can enter the file index for a moment; and `SettingsFile::write`
     saves by path, though nothing calls it yet.
 
+- [ ] **M4.18 — platform: a folder's root held open; workspace: every read beneath it starts there**
+  - Depends: M4.17
+  - Decide first: how the root is held: `Folder` holds the root open,
+    an `O_PATH` descriptor opened once when the folder opens, that every
+    read beneath it starts from, so a folder moved or swapped after it
+    opened is still the one read, at one descriptor a folder; or
+    `Folder` keeps the root's `FileId` and each read compares the root
+    it opens by path with it, so a swapped root's reads are refused,
+    with no descriptor held.
+  - Do: per ADR-0090:
+    - in `cargobay-platform`, `file`: the root as the answer chooses, and
+      `open_beneath` starting from it, with `Unsupported` on other
+      systems until M11 and M12;
+    - in `cargobay-workspace`, `Folder::open` takes the root that way,
+      and `read::bounded`'s `Links::Beneath` reads from it: ignore files,
+      a folder's `.cargobay/settings.toml` and search;
+    - `docs/subsystems/sys-and-platform.md`, `docs/subsystems/editor.md`,
+      the two crates' READMEs, and the diagrams that draw them.
+  - Accept:
+    - A test swaps the root for a link to another folder after
+      `Folder::open` and while searches run: no read comes from the
+      other folder.
+    - The security review's `root` probe, rerun for 10 s, reads nothing
+      outside the root.
+    - `cargo xtask bench workspace/search` stays within the 300 ms budget
+      on the reference machine.
+    - Every caller of `read::bounded` keeps its tests passing unchanged.
+  - Verify: `cargo test -p cargobay-platform -p cargobay-workspace`;
+    `cargo xtask unsafe-audit`; the `security-reviewer`
+  - Note (2026-12-15): ADR-0090 records this task, added as the user
+    chose that day, from M4.17's security review.
+
+- [ ] **M4.19 — text: a load from an open file; workspace: a buffer loads beneath its folder's root**
+  - Depends: M4.18
+  - Decide first: whether saves come too: a save's temporary file made
+    and renamed into place through the folder held open, which needs
+    `renameat` and more in `cargobay-sys` and `text::file`'s save from a
+    folder handle; or saves keep writing by path, as ADR-0069's atomic
+    save does, and get a task of their own.
+  - Do: per ADR-0090:
+    - in `cargobay-text`, `file`: a load from a `File` already open,
+      `load` keeping its path and sharing the reading and decoding;
+    - in `cargobay-workspace`, `buffers`: a load of a folder's file
+      canonicalizes its path, then opens it with `open_beneath` from the
+      folder's held root (M4.18), a file outside it refused; a load of no
+      folder's file opens with `open_regular`;
+    - in `cargobay`, the explorer's opens and a session's restore load
+      through the folder (`jobs.rs`);
+    - `docs/subsystems/text-and-formats.md`, `docs/subsystems/editor.md`,
+      the three crates' READMEs, and the diagrams that draw them.
+  - Accept:
+    - Tests swap the file for a link, a folder on its path for a link,
+      and the file for a pipe, between a load's check and its open: each
+      load is refused and returns, and none loads text from outside.
+    - The security review's `load-link` and `load-fifo` probes, rerun for
+      10 s each, load nothing from outside and never hang.
+    - `cargo xtask bench workspace/buffers/open/100mb` stays within its
+      budget on the reference machine.
+    - Every caller of `LoadJob` keeps its tests passing unchanged.
+  - Verify: `cargo test -p cargobay-text -p cargobay-workspace -p
+    cargobay`; the `security-reviewer`
+  - Note (2026-12-15): ADR-0090 records this task, added as the user
+    chose that day, from M4.17's security review.
+
 - [ ] **M4.4 — search: find and replace, project search, file finder**
   - Note (2026-12-14): as the user chose that day, this task now also
     depends on M4.17, so no search result reaches the window while a
     read can follow a link or wait on a pipe swapped in after its check
     (ADR-0087).
+  - Note (2026-12-15): as the user chose that day, this task now also
+    depends on M4.18 and M4.19, so no search result reaches the window
+    while the folder's root can be swapped, and no file opens from one
+    through a load that can follow a link or wait on a pipe (ADR-0090).
   - Note (2026-12-14): ADR-0085 splits this task, as the user chose that
     day: M4.15 builds `workspace::search`, the finder's index and its
     ranking, and the bench suites that measure the project search
@@ -3594,7 +3662,7 @@ jabbott.dev, reads as the same design (human review).
     make. `find_iter` can be quadratic for some patterns (`.*b|a`), so a
     search of a large file belongs on a worker, never the main thread
     (`AGENTS.md` rule 6).
-  - Depends: M4.8, M4.3, M4.15, M4.16, M4.17
+  - Depends: M4.8, M4.3, M4.15, M4.16, M4.17, M4.18, M4.19
   - Do: find/replace in a file; `search` and the project search panel on
     workers, with streaming results; the fuzzy file finder and its index in
     `files`.
@@ -4473,6 +4541,8 @@ the release checklist is complete.
 | Cargobay as an MCP server for outside agents | A concrete agent integration needs it (ADR-0009) |
 | Agent tools (run tests, search) with per-call approval | CAP v1 proposals prove too limiting |
 | A bound on the glob work of one `Ignore::is_ignored`, in `IgnoreLimits`: a hostile 256 KiB `.gitignore` costs about 200 ms an entry in M4.7's matcher, and M4.15's walks only stop between entries (ADR-0087) | M4.5's watcher or the explorer must apply ignore rules where nothing can stop them, or a user reports a folder that lists slowly |
+| A folder listed through a descriptor held open (`fdopendir` and `readdir`, or `/proc/self/fd`) rather than by its path: the walk's `fs::read_dir` misses a folder swapped for a link and back between its two checks, so the names, never the contents, of files outside can enter the explorer or the file index for a moment (ADR-0090) | An agent's context takes the explorer's names or the file index (M9.3), where a name from outside would leave the machine |
+| `SettingsFile::write` saving beneath the folder's root: after its read beneath the root, its `create_dir_all` and save follow a link swapped in at `.cargobay` or at the file's name (ADR-0090) | The first caller of `SettingsFile::write` |
 | Plugins that run programs, through `toolchain` with consent | A plugin needs what only a program can give, and the API cannot (ADR-0061) |
 | OS sandboxing for agents (seccomp/landlock, macOS sandbox) | Agents from third parties become common |
 | Play Console and App Store Connect uploads | The owner ships an app through Cargobay |
