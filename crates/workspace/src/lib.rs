@@ -35,14 +35,19 @@
 //!   would split a hard link or change the file's owner or group (M4.11,
 //!   ADR-0068, ADR-0069);
 //! - [`files`]: a folder's file tree, read a folder at a time by jobs,
-//!   each entry with its ignore state (M4.11);
+//!   each entry with its ignore state (M4.11), and the file finder's
+//!   index of every file the ignore rules include, with its ranking for
+//!   a query (M4.15, ADR-0085);
+//! - [`search`]: project search of the files the ignore rules include and
+//!   of open buffers' unsaved text, with Visual Studio Code's toggles,
+//!   streaming each file's matches to its caller (M4.15, ADR-0085);
 //! - [`session`]: the editors, splits, selections and scroll a folder had,
 //!   one file a folder in the user data folder (M4.11, ADR-0068).
 //!
 //! Everything here that reads or writes a file blocks, so call it on a
-//! worker, never on the main thread (`AGENTS.md` rule 6); `buffers` and
-//! `files` hand out jobs for that. The rest of the crate lands with M4.4
-//! (`search`, and the file finder's index in `files`) and M4.5 (`watch`).
+//! worker, never on the main thread (`AGENTS.md` rule 6); `buffers`,
+//! `files` and `search` hand out jobs for that. The rest of the crate,
+//! `watch`, lands with M4.5.
 
 // rustdoc does not apply the workspace `unsafe_code = "deny"` to doc tests,
 // so this forbids `unsafe` in them, README examples included (ADR-0036).
@@ -57,6 +62,7 @@ struct ReadmeDoctests;
 pub mod buffers;
 pub mod files;
 pub mod folder;
+pub mod search;
 pub mod session;
 pub mod settings;
 pub mod trust;

@@ -265,6 +265,33 @@ impl<'h, I: Iterator<Item = &'h str>> Haystack<'h, I> {
         self.i = target;
         self.load();
     }
+
+    /// Moves to the first place, from the position on in its chunk, whose
+    /// byte `starts` holds, or else to the end of the chunk, from where the
+    /// next chunk is read (ADR-0086). Nothing moves if the position's own
+    /// byte is in it. `starts` holds only bytes that start a character
+    /// ([`Hir::first_bytes`](crate::hir::Hir::first_bytes)), so the place
+    /// is a character boundary; were it not, nothing moves.
+    pub(crate) fn skip_to_byte(&mut self, starts: &[bool; 256]) {
+        let Some(chunk) = self.chunks.get(self.k).copied() else {
+            return;
+        };
+        let rest = chunk.as_bytes().get(self.i..).unwrap_or(&[]);
+        let found = rest
+            .iter()
+            .position(|&byte| starts[usize::from(byte)])
+            .unwrap_or(rest.len());
+        let target = self.i + found;
+        if found == 0 || !chunk.is_char_boundary(target) {
+            return;
+        }
+        self.pos += found;
+        self.prev = chunk
+            .get(..target)
+            .and_then(|before| before.chars().next_back());
+        self.i = target;
+        self.load();
+    }
 }
 
 #[cfg(test)]
@@ -349,6 +376,48 @@ mod tests {
         assert_eq!(haystack.pos(), 6);
         haystack.seek(2).unwrap();
         assert_eq!((haystack.prev(), haystack.cur()), (Some('b'), Some('c')));
+    }
+
+    #[test]
+    fn skipping_to_a_byte_stops_at_it_or_at_the_chunk_end() {
+        let mut starts = [false; 256];
+        starts[usize::from(b'r')] = true;
+        starts[0xC3] = true;
+        let mut haystack = Haystack::new(["xyzr", "ééq", "abc"].into_iter());
+        haystack.skip_to_byte(&starts);
+        assert_eq!(
+            (haystack.pos(), haystack.prev(), haystack.cur()),
+            (3, Some('z'), Some('r'))
+        );
+        // At a byte it holds: nothing moves.
+        haystack.skip_to_byte(&starts);
+        assert_eq!(haystack.pos(), 3);
+        haystack.advance();
+        // At the next chunk's start, which holds `é`.
+        haystack.skip_to_byte(&starts);
+        assert_eq!((haystack.pos(), haystack.cur()), (4, Some('é')));
+        haystack.advance();
+        haystack.advance();
+        // Nothing in the rest of `ééq`: to its end, the start of `abc`.
+        haystack.skip_to_byte(&starts);
+        assert_eq!(
+            (haystack.pos(), haystack.prev(), haystack.cur()),
+            (9, Some('q'), Some('a'))
+        );
+        haystack.skip_to_byte(&starts);
+        assert_eq!(
+            (haystack.pos(), haystack.prev(), haystack.cur()),
+            (12, Some('c'), None)
+        );
+    }
+
+    #[test]
+    fn skipping_to_a_continuation_byte_moves_nothing() {
+        let mut starts = [false; 256];
+        starts[0xA9] = true;
+        let mut haystack = Haystack::new(["xé"].into_iter());
+        haystack.skip_to_byte(&starts);
+        assert_eq!((haystack.pos(), haystack.cur()), (0, Some('x')));
     }
 
     #[test]

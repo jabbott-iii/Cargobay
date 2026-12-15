@@ -14,9 +14,11 @@
 
 //! [`Hir`]: a parsed pattern, with its flags applied, and what a search can
 //! learn from it before it runs: the literal every match starts with
-//! ([`Hir::prefix`]) and whether every match starts where the text does
-//! ([`Hir::is_anchored`]).
+//! ([`Hir::prefix`]), the bytes every match starts with
+//! ([`Hir::first_bytes`]), and whether every match starts where the text
+//! does ([`Hir::is_anchored`]).
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::class::Class;
@@ -132,6 +134,20 @@ impl Hir {
         prefix
     }
 
+    /// The bytes a match's first character can start with, as a table by
+    /// byte; `None` when the pattern can match the empty string, which can
+    /// start anywhere. Every byte in it starts a character in UTF-8: an
+    /// ASCII byte or a lead byte, never a continuation byte, so a search
+    /// that skips to one lands on a character boundary (M4.15, ADR-0086).
+    ///
+    /// It may hold bytes no match starts with, since a class's ranges are
+    /// taken whole, but never leaves out one a match starts with.
+    pub(crate) fn first_bytes(&self) -> Option<[bool; 256]> {
+        let mut bytes = [false; 256];
+        let can_be_empty = first_bytes(self, &mut bytes, &mut HashSet::new());
+        (!can_be_empty).then_some(bytes)
+    }
+
     /// Whether the pattern can match the empty string.
     pub(crate) fn can_be_empty(&self) -> bool {
         match self {
@@ -153,6 +169,58 @@ impl Hir {
             Self::Concat(items) => items.first().is_some_and(Self::is_anchored),
             Self::Alternate(items) => items.iter().all(Self::is_anchored),
             Self::Empty | Self::Literal(_) | Self::Class(_) | Self::Look(_) => false,
+        }
+    }
+}
+
+/// Marks in `bytes` the bytes a match of `hir` can start with, and returns
+/// whether `hir` can match the empty string, so that what follows it can
+/// start the match too. Assertions match no text, so they are passed
+/// over: the search still checks them where it stops.
+///
+/// A class the pattern shares in several places, as the parser shares
+/// `\pL` each time it is written, is marked once: `marked` holds those
+/// already marked, as the compiler's interning holds them, so a pattern of
+/// many copies costs no more here than in the compiler.
+fn first_bytes(hir: &Hir, bytes: &mut [bool; 256], marked: &mut HashSet<*const Class>) -> bool {
+    match hir {
+        Hir::Empty | Hir::Look(_) => true,
+        Hir::Literal(c) => {
+            mark(bytes, *c, *c);
+            false
+        }
+        Hir::Class(class) => {
+            if marked.insert(Rc::as_ptr(class)) {
+                for &(first, last) in class.ranges() {
+                    mark(bytes, first, last);
+                }
+            }
+            false
+        }
+        Hir::Capture { sub, .. } => first_bytes(sub, bytes, marked),
+        Hir::Repeat { sub, min, .. } => first_bytes(sub, bytes, marked) || *min == 0,
+        Hir::Concat(items) => items.iter().all(|item| first_bytes(item, bytes, marked)),
+        Hir::Alternate(items) => {
+            // Every branch marks its bytes, even after one that can match
+            // the empty string.
+            let mut empty = false;
+            for item in items {
+                empty |= first_bytes(item, bytes, marked);
+            }
+            empty
+        }
+    }
+}
+
+/// Marks in `bytes` the first byte, in UTF-8, of every character from
+/// `first` to `last`. A first byte grows with the character, so these are
+/// the bytes from `first`'s to `last`'s, less those that never start a
+/// character: continuation bytes and the overlong leads `0xC0` and `0xC1`.
+fn mark(bytes: &mut [bool; 256], first: char, last: char) {
+    let lead = |c: char| c.encode_utf8(&mut [0; 4]).as_bytes()[0];
+    for byte in lead(first)..=lead(last) {
+        if !(0x80..=0xC1).contains(&byte) {
+            bytes[usize::from(byte)] = true;
         }
     }
 }
@@ -221,6 +289,86 @@ mod tests {
         let mut expected = "a".repeat(MAX_PREFIX - 2);
         expected.push('é');
         assert_eq!(Hir::Concat(items).prefix(), expected);
+    }
+
+    /// The bytes marked in a [`Hir::first_bytes`] table.
+    fn marked(table: Option<[bool; 256]>) -> Option<Vec<u8>> {
+        table.map(|table| (0..=255u8).filter(|&b| table[usize::from(b)]).collect())
+    }
+
+    #[test]
+    fn first_bytes_are_those_a_match_can_start_with() {
+        let class =
+            |ranges: &[(char, char)]| Hir::Class(Rc::new(Class::from_ranges(ranges.to_vec())));
+        // `(?i)r`'s class, then a literal: only the class starts a match.
+        let rope = Hir::Concat(vec![class(&[('R', 'R'), ('r', 'r')]), Hir::Literal('o')]);
+        assert_eq!(marked(rope.first_bytes()), Some(vec![b'R', b'r']));
+        // `(?i)k` holds the Kelvin sign, U+212A, which starts with `0xE2`.
+        let k = class(&[('K', 'K'), ('k', 'k'), ('\u{212A}', '\u{212A}')]);
+        assert_eq!(marked(k.first_bytes()), Some(vec![b'K', b'k', 0xE2]));
+        // An assertion is passed over; an optional part adds what follows.
+        let optional = Hir::Repeat {
+            sub: Box::new(Hir::Literal('a')),
+            min: 0,
+            max: Some(1),
+            greedy: true,
+        };
+        let items = vec![Hir::Look(Look::WordBoundary), optional, Hir::Literal('é')];
+        assert_eq!(
+            marked(Hir::Concat(items).first_bytes()),
+            Some(vec![b'a', 0xC3])
+        );
+        // Each branch of an alternation.
+        let either = Hir::Alternate(vec![Hir::Literal('x'), Hir::Literal('😀')]);
+        assert_eq!(marked(either.first_bytes()), Some(vec![b'x', 0xF0]));
+        // Every branch, even after one that matches the empty string, as
+        // in `(?:a*|b)c`, which matches `bc`.
+        let any_a = Hir::Repeat {
+            sub: Box::new(Hir::Literal('a')),
+            min: 0,
+            max: None,
+            greedy: true,
+        };
+        let either = Hir::Alternate(vec![any_a, Hir::Literal('b')]);
+        let items = vec![either, Hir::Literal('c')];
+        assert_eq!(
+            marked(Hir::Concat(items).first_bytes()),
+            Some(vec![b'a', b'b', b'c'])
+        );
+    }
+
+    #[test]
+    fn first_bytes_of_a_range_skip_bytes_that_never_start_a_character() {
+        let all = Hir::Class(Rc::new(Class::any()));
+        let bytes = marked(all.first_bytes()).unwrap();
+        let expected: Vec<u8> = (0..=0x7F).chain(0xC2..=0xF4).collect();
+        assert_eq!(bytes, expected);
+        let wide = Hir::Class(Rc::new(Class::range('\u{7F}', '\u{800}')));
+        assert_eq!(
+            marked(wide.first_bytes()),
+            Some((0x7F..=0x7F).chain(0xC2..=0xE0).collect())
+        );
+    }
+
+    #[test]
+    fn a_pattern_that_can_match_nothing_has_no_first_bytes() {
+        assert_eq!(Hir::Empty.first_bytes(), None);
+        assert_eq!(Hir::Look(Look::StartLine).first_bytes(), None);
+        let star = Hir::Repeat {
+            sub: Box::new(Hir::Literal('a')),
+            min: 0,
+            max: None,
+            greedy: true,
+        };
+        assert_eq!(star.first_bytes(), None);
+        let either = Hir::Alternate(vec![Hir::Literal('a'), Hir::Empty]);
+        assert_eq!(either.first_bytes(), None);
+        // One that cannot is not changed by an empty group around it.
+        let group = Hir::Capture {
+            index: 1,
+            sub: Box::new(Hir::Literal('a')),
+        };
+        assert_eq!(marked(group.first_bytes()), Some(vec![b'a']));
     }
 
     #[test]

@@ -162,8 +162,12 @@ pub(crate) fn search<'h, I: Iterator<Item = &'h str>>(
             if matched || (program.anchored && haystack.pos() > start) {
                 break;
             }
-            if !program.prefix.is_empty() && !program.anchored {
-                haystack.skip_to(&program.prefix);
+            if !program.anchored {
+                if !program.prefix.is_empty() {
+                    haystack.skip_to(&program.prefix);
+                } else if let Some(starts) = &program.starts {
+                    haystack.skip_to_byte(starts);
+                }
             }
         }
         let (at, prev, cur, next) = (

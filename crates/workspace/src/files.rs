@@ -51,18 +51,57 @@
 //!
 //! [`FileTree::rows`] flattens what is open into the rows an explorer
 //! shows, depth first.
+//!
+//! # The file finder
+//!
+//! The finder lists every file of the folder, not only what is shown, and
+//! ranks them as the user types (M4.15, ADR-0085). [`Finder::read`] gives
+//! an [`IndexJob`] that walks the folder's files the ignore rules include,
+//! never through a symbolic link, up to [`MAX_INDEXED`] of them, into a
+//! [`FileIndex`]. [`Finder::rank`] gives a [`RankJob`] over the shared
+//! index for a query, and [`Finder::finish_rank`] keeps only the result of
+//! the latest query, so a slow ranking never shows after a newer one. Both
+//! jobs run on workers: the main thread never matches a large list
+//! (`AGENTS.md` rule 6). How a path is ranked is in [`FileIndex::rank`].
+//!
+//! The walk reads each folder as the explorer reads it, in the same order,
+//! with the same checks, and holds only the ignore files of the folders on
+//! its path, so that each path is judged as the explorer judges it and the
+//! budget of [`IgnoreLimits::max_total_bytes`] applies to one path at a
+//! time. Like the explorer, it keeps at most [`MAX_ENTRIES`] entries of one
+//! folder, and it goes at most [`MAX_WALK_DEPTH`] folders deep; past
+//! either, the list is cut short. Its owner can stop it between any two
+//! entries, a folder's listing included, so a folder whose ignore rules
+//! are costly to apply holds a worker only until the next search or read
+//! (`docs/subsystems/editor.md`).
+
+mod finder;
+
+pub use finder::{
+    FileIndex, Finder, IndexDone, IndexJob, MAX_INDEXED, MAX_INDEXED_BYTES, RankDone, RankJob,
+    Ranked, Ranking,
+};
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::ops::ControlFlow;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
 use crate::WorkspaceError;
 use crate::folder::{self, Folder, Ignore, IgnoreLimits};
 
 /// The most entries one folder's [`Listing`] keeps: 10,000.
 pub const MAX_ENTRIES: usize = 10_000;
+
+/// The most folders, one inside the next, that project search and the
+/// finder's index go into below the root: 256. A deeper folder is left
+/// out, and the list is cut short. Walking a tree costs more for each
+/// level, about its depth cubed in all, so the limit keeps a hostile tree's
+/// cost bounded; Linux's `PATH_MAX` of 4,096 bytes allows some 2,000.
+pub const MAX_WALK_DEPTH: usize = 256;
 
 /// What an [`Entry`] is, read without following a symbolic link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -396,7 +435,7 @@ fn list(
         return (Err(error), Vec::new());
     };
     let (ignore, problems) = ignore_in(folder, dir, limits);
-    let listing = read_entries(&base, dir, &ignore, max);
+    let listing = read_entries(&base, dir, &ignore, max, None);
     // Looked at again: a folder on the way that became a link while it was
     // listed may have shown another folder's names.
     if folder::real_dir(folder.root(), dir).is_none() {
@@ -419,12 +458,14 @@ fn ignore_in(folder: &Folder, dir: &Path, limits: &IgnoreLimits) -> (Ignore, Vec
 }
 
 /// The sorted entries of the folder at `base`, which is `dir` under the
-/// root, at most `max` of them.
+/// root, at most `max` of them. It stops early, with the entries read so
+/// far, once `stop` is set.
 fn read_entries(
     base: &Path,
     dir: &Path,
     ignore: &Ignore,
     max: usize,
+    stop: Option<&AtomicBool>,
 ) -> Result<Listing, WorkspaceError> {
     let read = |source| WorkspaceError::Read {
         path: base.to_path_buf(),
@@ -436,6 +477,10 @@ fn read_entries(
         let entry = entry.map_err(read)?;
         if entries.len() == max {
             truncated = true;
+            break;
+        }
+        // A flag only: `Relaxed` is enough, the next look sees it.
+        if stop.is_some_and(|stop| stop.load(AtomicOrdering::Relaxed)) {
             break;
         }
         let file_type = entry.file_type().map_err(read)?;
@@ -458,6 +503,181 @@ fn read_entries(
     }
     entries.sort_by(order);
     Ok(Listing { entries, truncated })
+}
+
+/// What a [`walk`] reached, for its caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Step<'a> {
+    /// A folder the walk is about to read, relative to the root.
+    Folder(&'a Path),
+    /// A regular file the ignore rules include, relative to the root.
+    File(&'a Path),
+}
+
+/// What a [`walk`] met besides the files it gave.
+#[derive(Debug, Default)]
+pub(crate) struct Walked {
+    /// The ignore files that could not be used, and the folders that could
+    /// not be read or were not folders reached without a link when read.
+    pub(crate) problems: Vec<WorkspaceError>,
+    /// Whether a folder had more entries than the walk keeps, of which it
+    /// kept that many, or a folder was deeper than it goes, or the walk
+    /// held as many entries as it holds at once.
+    pub(crate) truncated: bool,
+    /// Whether the caller or the owner stopped the walk.
+    pub(crate) stopped: bool,
+}
+
+/// How far a [`walk`] goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Reach {
+    /// The most entries of one folder it keeps.
+    pub(crate) entries: usize,
+    /// The most folders, one inside the next, it goes into below the root.
+    pub(crate) depth: usize,
+    /// The most entries it holds at once, still to take, in all the
+    /// folders on its path: a folder listed past them is cut short.
+    pub(crate) held: usize,
+}
+
+impl Reach {
+    /// The explorer's [`MAX_ENTRIES`] a folder, [`MAX_WALK_DEPTH`], and
+    /// 100,000 entries held, some 25 MB with names of 200 bytes, so that a
+    /// deep tree of full folders cannot hold 256 of them at once.
+    pub(crate) const DEFAULT: Self = Self {
+        entries: MAX_ENTRIES,
+        depth: MAX_WALK_DEPTH,
+        held: 100_000,
+    };
+}
+
+/// A folder the walk is in, and its entries still to take.
+struct Frame {
+    dir: PathBuf,
+    entries: std::vec::IntoIter<Entry>,
+}
+
+/// Walks the regular files of `folder` that its ignore rules include,
+/// depth first in the explorer's order (folders first), never into an
+/// ignored folder or through a symbolic link, calling `visit` for each
+/// folder before it is read and for each file, within `reach`. A `Break`
+/// from `visit` stops the walk, and so does `stop`, which it looks at
+/// before each entry, a folder's listing included.
+///
+/// It blocks on the file system, so call it on a worker.
+pub(crate) fn walk(
+    folder: &Folder,
+    limits: &IgnoreLimits,
+    reach: Reach,
+    stop: &AtomicBool,
+    mut visit: impl FnMut(Step<'_>) -> ControlFlow<()>,
+) -> Walked {
+    let mut walked = Walked::default();
+    let mut ignore = Ignore::new();
+    let mut stack = Vec::new();
+    if visit(Step::Folder(Path::new(""))).is_break() {
+        walked.stopped = true;
+        return walked;
+    }
+    let most = reach.entries.min(reach.held);
+    if let Some(frame) = enter(
+        folder,
+        PathBuf::new(),
+        &mut ignore,
+        limits,
+        most,
+        stop,
+        &mut walked,
+    ) {
+        stack.push(frame);
+    }
+    loop {
+        // A flag only: `Relaxed` is enough, the next look sees it.
+        if stop.load(AtomicOrdering::Relaxed) {
+            walked.stopped = true;
+            break;
+        }
+        // The entries of the top folder are this many folders below the
+        // root.
+        let depth = stack.len();
+        let Some(frame) = stack.last_mut() else {
+            break;
+        };
+        let Some(entry) = frame.entries.next() else {
+            if let Some(done) = stack.pop() {
+                ignore.forget(&done.dir);
+            }
+            continue;
+        };
+        if entry.ignored {
+            continue;
+        }
+        if entry.kind == EntryKind::Folder && depth > reach.depth {
+            walked.truncated = true;
+            continue;
+        }
+        let path = frame.dir.join(&entry.name);
+        let flow = match entry.kind {
+            EntryKind::Folder => visit(Step::Folder(&path)),
+            EntryKind::File => visit(Step::File(&path)),
+            EntryKind::Link | EntryKind::Other => ControlFlow::Continue(()),
+        };
+        if flow.is_break() {
+            walked.stopped = true;
+            break;
+        }
+        if entry.kind != EntryKind::Folder {
+            continue;
+        }
+        let held: usize = stack.iter().map(|frame| frame.entries.len()).sum();
+        let most = reach.entries.min(reach.held.saturating_sub(held));
+        if let Some(frame) = enter(folder, path, &mut ignore, limits, most, stop, &mut walked) {
+            stack.push(frame);
+        }
+    }
+    walked
+}
+
+/// Reads the ignore files of the folder `dir` into `ignore`, then lists
+/// at most `most` of its entries, as [`FileTree`] lists a folder: `None`,
+/// with the problem kept, when it cannot be read or is not a folder reached
+/// without a link, before the listing or after it.
+fn enter(
+    folder: &Folder,
+    dir: PathBuf,
+    ignore: &mut Ignore,
+    limits: &IgnoreLimits,
+    most: usize,
+    stop: &AtomicBool,
+    walked: &mut Walked,
+) -> Option<Frame> {
+    walked
+        .problems
+        .extend(folder.read_ignore_files(&dir, ignore, limits));
+    let listing = match folder::real_dir(folder.root(), &dir) {
+        Some(base) => read_entries(&base, &dir, ignore, most, Some(stop)),
+        None => Err(WorkspaceError::NotBrowsable { path: dir.clone() }),
+    };
+    // Looked at again, as `list` does: a folder on the way that became a
+    // link while it was listed may have shown another folder's names.
+    let listing = listing.and_then(|listing| match folder::real_dir(folder.root(), &dir) {
+        Some(_) => Ok(listing),
+        None => Err(WorkspaceError::NotBrowsable { path: dir.clone() }),
+    });
+    match listing {
+        Ok(listing) => {
+            walked.truncated |= listing.truncated;
+            Some(Frame {
+                dir,
+                entries: listing.entries.into_iter(),
+            })
+        }
+        Err(error) => {
+            walked.problems.push(error);
+            ignore.forget(&dir);
+            None
+        }
+    }
 }
 
 /// Folders first, then by name ignoring ASCII case, then by bytes.
@@ -484,6 +704,32 @@ mod tests {
             kind,
             ignored: false,
         }
+    }
+
+    #[test]
+    fn a_listing_stops_between_entries_once_told() {
+        let base = std::env::temp_dir()
+            .join("cargobay-workspace-files-unit")
+            .join(std::process::id().to_string());
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        for name in ["a", "b", "c"] {
+            fs::write(base.join(name), b"").unwrap();
+        }
+        let ignore = Ignore::new();
+        let names = |stop: Option<&AtomicBool>| -> Vec<OsString> {
+            let listing = read_entries(&base, Path::new(""), &ignore, MAX_ENTRIES, stop).unwrap();
+            assert!(!listing.truncated);
+            listing
+                .entries
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect()
+        };
+        assert_eq!(names(None), ["a", "b", "c"]);
+        assert_eq!(names(Some(&AtomicBool::new(false))), ["a", "b", "c"]);
+        assert!(names(Some(&AtomicBool::new(true))).is_empty());
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

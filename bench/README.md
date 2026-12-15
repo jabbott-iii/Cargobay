@@ -96,11 +96,22 @@ Built, with the roadmap task that built it:
   `finish_load`), read-only as a large file, against the open budget of
   1 s. Recorded in the baseline on the reference machine, median about
   336 ms — M4.11 (ADR-0068).
+- `suites::workspace`, project search and the file finder (M4.15,
+  ADR-0085, ADR-0086): `workspace/search/repo_literal` and `repo_regex`
+  search the repository the binary was built from, warm, for `rope` and
+  the regular expression `struct \w+`, each ignoring case, against the
+  budget of 300 ms; `workspace/files/index_repo` reads the finder's index
+  of the repository; and `workspace/files/rank_100k` ranks 100,000
+  made-up paths for `c7m3f42`. On the reference machine, with little
+  else running, their medians were 158 ms, 163 ms, 30.9 ms and 8.28 ms
+  on 2026-12-14; the ranking took 6.93 ms once it stopped counting each
+  path's characters twice, measured while other programs loaded the
+  machine. Not yet recorded in the baseline, which wants a quiet machine
+  — M4.15.
 
 Not yet, with the roadmap task that adds it:
 
-- suites for project search (M4.4), predictive
-  text and its latency (M9.4), plugin scripts through Lunaferra (M15.1),
+- suites for predictive text and its latency (M9.4), plugin scripts through Lunaferra (M15.1),
   plugins (M15.5), and the performance pass (M14.3).
 
 Tasks and their state are in [`docs/roadmap.md`](../docs/roadmap.md).

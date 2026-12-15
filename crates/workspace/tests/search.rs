@@ -1,0 +1,511 @@
+// Copyright 2026 Joseph Anthony Abbott III
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! `workspace::search`, headless, on real trees: which files a search
+//! reads (ignored ones, links, binary and large files left out), what it
+//! finds and in what order, the match limit, stopping, open buffers'
+//! unsaved text and stale results dropped (M4.15, ADR-0085).
+
+use std::fs;
+use std::io::{self, Write as _};
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Instant;
+
+use cargobay_text::{Group, Place, Selection, Transaction};
+use cargobay_workspace::WorkspaceError;
+use cargobay_workspace::buffers::{BufferId, Buffers};
+use cargobay_workspace::folder::Folder;
+use cargobay_workspace::search::{
+    End, FileResults, MAX_MATCHES, ProjectSearch, Query, SearchDone, SearchJob, SearchLimits,
+    Source,
+};
+
+/// A fresh scratch folder for one test, removed when the test passes.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("cargobay-workspace-search")
+            .join(format!("{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("make the scratch folder");
+        Scratch(dir)
+    }
+
+    /// Writes `bytes` at `path` under the folder, making its folders.
+    fn file(&self, path: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.0.join(path);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+        fs::write(&path, bytes).expect("write");
+        path
+    }
+
+    fn folder(&self) -> Folder {
+        Folder::open(&self.0).expect("open the folder")
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !thread::panicking() {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+/// Runs `job` on another thread, as a worker would, keeping every file's
+/// results.
+fn run(job: SearchJob) -> (Vec<FileResults>, SearchDone) {
+    thread::spawn(move || {
+        let mut found = Vec::new();
+        let done = job.run(|results| {
+            found.push(results);
+            ControlFlow::Continue(())
+        });
+        (found, done)
+    })
+    .join()
+    .expect("the worker")
+}
+
+/// Searches `folder` for `query`, with no buffer open.
+fn search(folder: &Folder, query: &Query) -> (Vec<FileResults>, SearchDone) {
+    let pattern = query.compile().expect("a valid query");
+    run(ProjectSearch::new().start(folder, pattern, &Buffers::new()))
+}
+
+/// Each match as `path:line:column: preview`.
+fn lines(found: &[FileResults]) -> Vec<String> {
+    found
+        .iter()
+        .flat_map(|results| {
+            results.matches().iter().map(|m| {
+                format!(
+                    "{}:{}:{}: {}",
+                    results.path().display(),
+                    m.line,
+                    m.column,
+                    m.preview
+                )
+            })
+        })
+        .collect()
+}
+
+/// The files searched, in order.
+fn paths(found: &[FileResults]) -> Vec<String> {
+    found
+        .iter()
+        .map(|results| results.path().display().to_string())
+        .collect()
+}
+
+#[test]
+fn a_search_finds_each_match_with_its_line_in_the_explorers_order() {
+    let scratch = Scratch::new("order");
+    scratch.file("b.txt", b"rope\n");
+    scratch.file("A.txt", b"one\nthe Rope\r\nROPE rope\n");
+    scratch.file("src/z.rs", b"let rope = 1;\n");
+    scratch.file("src/sub/y.rs", b"// a rope\n");
+    scratch.file("none.txt", b"nothing here\n");
+    let (found, done) = search(&scratch.folder(), &Query::new("rope"));
+    // Folders first, depth first; names without case.
+    assert_eq!(
+        lines(&found),
+        [
+            "src/sub/y.rs:0:5: // a rope",
+            "src/z.rs:0:4: let rope = 1;",
+            "A.txt:1:4: the Rope",
+            "A.txt:2:0: ROPE rope",
+            "A.txt:2:5: ROPE rope",
+            "b.txt:0:0: rope",
+        ]
+    );
+    let summary = done.summary();
+    assert_eq!(summary.end, End::Finished);
+    assert_eq!(
+        (summary.files, summary.files_with_matches, summary.matches),
+        (5, 4, 6)
+    );
+    assert!(found.iter().all(|results| results.source() == Source::File));
+    assert!(done.problems().is_empty(), "{:?}", done.problems());
+}
+
+#[test]
+fn each_toggle_changes_what_is_found() {
+    let scratch = Scratch::new("toggles");
+    scratch.file(
+        "a.rs",
+        b"fn Rope() {}\nfn ropes() {}\nlet r = rope.len();\n",
+    );
+    let folder = scratch.folder();
+    let found = |text: &str, match_case: bool, whole_word: bool, regex: bool| {
+        let mut query = Query::new(text);
+        query.match_case = match_case;
+        query.whole_word = whole_word;
+        query.regex = regex;
+        let (found, _) = search(&folder, &query);
+        found
+            .iter()
+            .flat_map(|results| {
+                results
+                    .matches()
+                    .iter()
+                    .map(|m| (m.range.start, m.range.end))
+            })
+            .collect::<Vec<_>>()
+    };
+    let none = Vec::<(usize, usize)>::new();
+    assert_eq!(
+        found("rope", false, false, false),
+        [(3, 7), (16, 20), (35, 39)]
+    );
+    assert_eq!(found("rope", true, false, false), [(16, 20), (35, 39)]);
+    assert_eq!(found("rope", false, true, false), [(3, 7), (35, 39)]);
+    assert_eq!(found("rope", true, true, false), [(35, 39)]);
+    assert_eq!(found(r"fn \w+", false, false, true), [(0, 7), (13, 21)]);
+    assert_eq!(found(r"FN \w+", true, false, true), none);
+    assert_eq!(found(r"FN \w+", false, false, true), [(0, 7), (13, 21)]);
+    assert_eq!(
+        found(r"r\w+", false, true, true),
+        [(3, 7), (16, 21), (35, 39)]
+    );
+    assert_eq!(found(r"r\w+", true, true, true), [(16, 21), (35, 39)]);
+    // `.` and `(` are literal unless the query is a regular expression.
+    assert_eq!(found("o.e", false, false, false), none);
+    assert_eq!(
+        found("o.e", false, false, true),
+        [(4, 7), (17, 20), (36, 39)]
+    );
+    assert_eq!(found("e.len", false, false, false), [(38, 43)]);
+    assert_eq!(found("pe.l", false, false, false), [(37, 41)]);
+    assert_eq!(found("pe.l", false, true, false), none);
+    assert_eq!(found("Rope(", true, false, false), [(3, 8)]);
+}
+
+#[test]
+fn ignored_files_and_folders_are_not_searched_and_cargobayignore_includes_again() {
+    let scratch = Scratch::new("ignored");
+    scratch.file(".gitignore", b"target/\n*.log\nkeep.log\n");
+    scratch.file(".cargobayignore", b"!keep.log\n");
+    scratch.file("target/debug/out.txt", b"needle\n");
+    scratch.file("build.log", b"needle\n");
+    scratch.file("keep.log", b"needle\n");
+    scratch.file("src/.gitignore", b"gen.rs\n");
+    scratch.file("src/gen.rs", b"needle\n");
+    scratch.file("src/lib.rs", b"needle\n");
+    scratch.file(".git/HEAD", b"needle\n");
+    let (found, done) = search(&scratch.folder(), &Query::new("needle"));
+    assert_eq!(paths(&found), ["src/lib.rs", "keep.log"]);
+    assert_eq!(done.summary().files, 5, "the two ignore files too");
+}
+
+#[test]
+fn each_folders_ignore_files_apply_however_many_the_walk_has_passed() {
+    // Five folders, each with a `.gitignore` of 250 KiB: more than the
+    // 1 MiB one `Ignore` holds together, so a walk that kept them all
+    // would stop applying the last folder's.
+    let scratch = Scratch::new("budget");
+    let mut big = "# padding\n".repeat(25_000);
+    big.push_str("secret.txt\n");
+    for name in ["a", "b", "c", "d", "e"] {
+        scratch.file(&format!("{name}/.gitignore"), big.as_bytes());
+        scratch.file(&format!("{name}/secret.txt"), b"needle\n");
+        scratch.file(&format!("{name}/open.txt"), b"needle\n");
+    }
+    let (found, done) = search(&scratch.folder(), &Query::new("needle"));
+    assert_eq!(
+        paths(&found),
+        [
+            "a/open.txt",
+            "b/open.txt",
+            "c/open.txt",
+            "d/open.txt",
+            "e/open.txt"
+        ]
+    );
+    assert!(done.problems().is_empty(), "{:?}", done.problems());
+}
+
+/// Makes a symbolic link at `at` to `target`, or says why it cannot.
+fn linked(test: &str, target: &Path, at: &Path) -> bool {
+    // `fs::soft_link` is deprecated in favor of one function per system,
+    // which would need a platform `cfg` (`AGENTS.md` rule 5).
+    #[allow(deprecated)]
+    match fs::soft_link(target, at) {
+        Ok(()) => true,
+        Err(reason) => {
+            let _ = writeln!(io::stderr(), "SKIPPED: {test}: no link: {reason}");
+            false
+        }
+    }
+}
+
+#[test]
+fn links_are_never_followed() {
+    let test = "links_are_never_followed";
+    let scratch = Scratch::new("links");
+    let outside = Scratch::new("links-outside");
+    let secret = outside.file("secret.txt", b"needle\n");
+    outside.file("dir/inner.txt", b"needle\n");
+    scratch.file("mine.txt", b"needle\n");
+    if !linked(test, &secret, &scratch.0.join("file-link.txt"))
+        || !linked(test, &outside.0.join("dir"), &scratch.0.join("dir-link"))
+    {
+        return;
+    }
+    let (found, _) = search(&scratch.folder(), &Query::new("needle"));
+    assert_eq!(paths(&found), ["mine.txt"]);
+}
+
+#[test]
+fn binary_files_are_skipped_and_utf16_with_its_mark_is_read() {
+    let scratch = Scratch::new("binary");
+    scratch.file("image.bin", b"needle\0\x01\x02");
+    let mut late = b"needle".to_vec();
+    late.resize(8 * 1024, b'\n');
+    late.push(0);
+    scratch.file("late-nul.txt", &late);
+    let mut utf16 = vec![0xFF, 0xFE];
+    for unit in "x needle".encode_utf16() {
+        utf16.extend_from_slice(&unit.to_le_bytes());
+    }
+    scratch.file("wide.txt", &utf16);
+    let (found, done) = search(&scratch.folder(), &Query::new("needle"));
+    assert_eq!(
+        lines(&found),
+        ["late-nul.txt:0:0: needle", "wide.txt:0:2: x needle"]
+    );
+    assert_eq!(done.summary().binary, 1);
+}
+
+#[test]
+fn a_file_past_the_size_limit_is_skipped_unread() {
+    let scratch = Scratch::new("large");
+    scratch.file("at.txt", b"needle\n");
+    scratch.file("past.txt", b"needle\n\n");
+    let mut search = ProjectSearch::new();
+    let pattern = Query::new("needle").compile().expect("valid");
+    let mut limits = SearchLimits::DEFAULT;
+    limits.max_file_bytes = 7;
+    let job = search
+        .start(&scratch.folder(), pattern, &Buffers::new())
+        .with_limits(limits);
+    let (found, done) = run(job);
+    assert_eq!(paths(&found), ["at.txt"]);
+    assert_eq!((done.summary().large, done.summary().files), (1, 1));
+    assert_eq!(SearchLimits::DEFAULT.max_file_bytes, 16 * 1024 * 1024);
+}
+
+#[test]
+fn the_search_keeps_ten_thousand_matches_and_stops_at_the_next() {
+    let scratch = Scratch::new("limit");
+    let row = "x ".repeat(100) + "\n";
+    let exact = row.repeat(MAX_MATCHES / 100);
+    scratch.file("a.txt", exact.as_bytes());
+    let folder = scratch.folder();
+    let (found, done) = search(&folder, &Query::new("x"));
+    assert_eq!(done.summary().matches, MAX_MATCHES);
+    assert_eq!(done.summary().end, End::Finished);
+    assert_eq!(found[0].matches().len(), MAX_MATCHES);
+    // One more, in another file.
+    scratch.file("b.txt", b"x\n");
+    let (found, done) = search(&folder, &Query::new("x"));
+    assert_eq!(done.summary().matches, MAX_MATCHES);
+    assert_eq!(done.summary().end, End::MatchLimit);
+    assert_eq!(paths(&found), ["a.txt"]);
+    // Or in the same one.
+    fs::remove_file(scratch.0.join("b.txt")).expect("remove");
+    scratch.file("a.txt", (exact + "x").as_bytes());
+    let (found, done) = search(&folder, &Query::new("x"));
+    assert_eq!(done.summary().end, End::MatchLimit);
+    assert_eq!(found[0].matches().len(), MAX_MATCHES);
+}
+
+#[test]
+fn the_caller_stops_the_search_by_breaking() {
+    let scratch = Scratch::new("break");
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        scratch.file(name, b"needle\n");
+    }
+    let pattern = Query::new("needle").compile().expect("valid");
+    let job = ProjectSearch::new().start(&scratch.folder(), pattern, &Buffers::new());
+    let mut seen = Vec::new();
+    let done = job.run(|results| {
+        seen.push(results.path().to_path_buf());
+        ControlFlow::Break(())
+    });
+    assert_eq!(seen, [PathBuf::from("a.txt")]);
+    assert_eq!(done.summary().end, End::Stopped);
+    assert_eq!(done.summary().files, 1);
+}
+
+#[test]
+fn the_owner_stops_the_search_and_a_new_one_stops_the_one_before() {
+    let scratch = Scratch::new("stop");
+    scratch.file("a.txt", b"needle\n");
+    let folder = scratch.folder();
+    let buffers = Buffers::new();
+    let mut search = ProjectSearch::new();
+    let first = search.start(
+        &folder,
+        Query::new("needle").compile().expect("valid"),
+        &buffers,
+    );
+    let second = search.start(
+        &folder,
+        Query::new("needle").compile().expect("valid"),
+        &buffers,
+    );
+    let (found, done) = run(first);
+    assert!(found.is_empty());
+    assert_eq!(done.summary().end, End::Stopped);
+    assert!(!search.finish(&done), "not the current search");
+    search.stop();
+    let (found, done) = run(second);
+    assert!(found.is_empty());
+    assert_eq!(done.summary().end, End::Stopped);
+    assert!(search.finish(&done));
+}
+
+#[test]
+fn an_older_searchs_results_are_dropped() {
+    let scratch = Scratch::new("stale");
+    scratch.file("a.txt", b"needle\n");
+    let folder = scratch.folder();
+    let buffers = Buffers::new();
+    let mut search = ProjectSearch::new();
+    let pattern = Query::new("needle").compile().expect("valid");
+    let (older, older_done) = run(search.start(&folder, pattern.clone(), &buffers));
+    assert_eq!(paths(&older), ["a.txt"]);
+    assert!(search.accepts(&older[0], &buffers));
+    // A new search makes the older one's results and summary stale.
+    let (newer, newer_done) = run(search.start(&folder, pattern, &buffers));
+    assert!(!search.accepts(&older[0], &buffers));
+    assert!(!search.finish(&older_done));
+    assert!(search.is_running());
+    assert!(search.accepts(&newer[0], &buffers));
+    assert!(search.finish(&newer_done));
+    assert!(!search.is_running());
+    // Clearing the query makes every result stale.
+    search.clear();
+    assert_eq!(search.current(), None);
+    assert!(!search.accepts(&newer[0], &buffers));
+}
+
+/// Opens `path` into `buffers`, running the load on another thread.
+fn open(buffers: &mut Buffers, path: &Path) -> BufferId {
+    let job = buffers.open(path);
+    let done = thread::spawn(move || job.run()).join().expect("the worker");
+    buffers.finish_load(done).expect("loads").id
+}
+
+/// Types `typed` at the end of the buffer's text, through its history.
+fn append(buffers: &mut Buffers, id: BufferId, typed: &str) {
+    let buffer = buffers.get_mut(id).expect("open");
+    let (text, history) = buffer.edit().expect("editable");
+    let selection = Selection::caret(text.len());
+    let transaction = Transaction::change_each(text, &selection, |cursor| {
+        Some((cursor.head..cursor.head, typed, Place::End))
+    })
+    .expect("a transaction");
+    history
+        .commit(text, transaction, &selection, Instant::now(), Group::New)
+        .expect("a commit");
+}
+
+#[test]
+fn an_open_buffer_is_searched_in_its_unsaved_text_and_its_old_results_are_dropped() {
+    let scratch = Scratch::new("buffer");
+    let path = scratch.file("open.txt", b"saved text\n");
+    scratch.file("closed.txt", b"needle on disk\n");
+    let folder = scratch.folder();
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path);
+    append(&mut buffers, id, "an unsaved needle\n");
+    let version = buffers.get(id).expect("open").version();
+    let mut search = ProjectSearch::new();
+    let job = search.start(
+        &folder,
+        Query::new("needle").compile().expect("valid"),
+        &buffers,
+    );
+    let (found, _) = run(job);
+    assert_eq!(
+        lines(&found),
+        [
+            "closed.txt:0:0: needle on disk",
+            "open.txt:1:11: an unsaved needle"
+        ]
+    );
+    let buffer_results = &found[1];
+    assert_eq!(buffer_results.source(), Source::Buffer { id, version });
+    assert!(search.accepts(buffer_results, &buffers));
+    assert!(search.accepts(&found[0], &buffers));
+    // An edit makes the buffer's results stale; the file's stay.
+    append(&mut buffers, id, "more\n");
+    assert!(!search.accepts(buffer_results, &buffers));
+    assert!(search.accepts(&found[0], &buffers));
+    // So does closing it.
+    buffers.close(id);
+    assert!(!search.accepts(buffer_results, &buffers));
+}
+
+#[test]
+fn an_empty_query_searches_nothing() {
+    let scratch = Scratch::new("empty");
+    scratch.file("a.txt", b"anything\n");
+    let (found, done) = search(&scratch.folder(), &Query::new(""));
+    assert!(found.is_empty());
+    assert_eq!(done.summary().files, 0);
+    assert_eq!(done.summary().end, End::Finished);
+}
+
+#[test]
+fn an_ignore_file_that_cannot_be_used_is_a_problem_and_the_rest_is_searched() {
+    let scratch = Scratch::new("problem");
+    // One byte past the 256 KiB an ignore file may have: its rules are not
+    // used, so the file it names is searched.
+    let mut big = "secret.txt\n".repeat(30_000).into_bytes();
+    big.resize(256 * 1024 + 1, b'\n');
+    scratch.file("sub/.gitignore", &big);
+    scratch.file("sub/secret.txt", b"needle\n");
+    scratch.file("a.txt", b"needle\n");
+    let folder = scratch.folder();
+    let (found, done) = search(&folder, &Query::new("needle"));
+    assert_eq!(paths(&found), ["sub/secret.txt", "a.txt"]);
+    assert_eq!(done.summary().end, End::Finished);
+    let problems = done.problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let WorkspaceError::TooLarge { path, limit } = &problems[0] else {
+        panic!("not too large: {problems:?}");
+    };
+    assert_eq!(
+        (path.as_path(), *limit),
+        (
+            folder.root().join("sub").join(".gitignore").as_path(),
+            256 * 1024
+        )
+    );
+}
+
+#[test]
+fn a_query_error_names_the_pattern_problem() {
+    let mut query = Query::new("(");
+    query.regex = true;
+    assert!(matches!(query.compile(), Err(WorkspaceError::Query { .. })));
+}

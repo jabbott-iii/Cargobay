@@ -3352,7 +3352,180 @@ jabbott.dev, reads as the same design (human review).
   - Verify: `cargo test -p cargobay-regex`;
     `cargo xtask fuzz-smoke --target regex --secs 60`
 
+- [x] **M4.15 — workspace: project search and the file finder's index**
+  - Depends: M4.8, M4.11
+  - Do: per ADR-0085 and `docs/subsystems/editor.md`:
+    - in `cargobay-workspace`, `search`: a query (literal and ignoring
+      case by default; match case, whole word and regular expression in
+      `cargobay-regex`'s syntax), compiled once and shared with M4.16;
+      a job that walks the folder's files the ignore rules include,
+      never through a link, folders first in the explorer's order,
+      keeping only the ignore files of the folders on its path; skips
+      files over 16 MiB and binary files; searches a file open in a
+      buffer in the buffer's text, with its id and version; hands each
+      file's matches (line, range and a preview of the line) to its
+      caller, who can stop it; stops at 10,000 matches; and the owner's
+      side, which stops the search before and tells current results from
+      stale ones;
+    - in `cargobay-workspace`, `files`: the finder's index, up to 100,000
+      files read by a job, and a fuzzy ranking of its paths for a query,
+      a job over the shared index whose result names its query, so an
+      older one is dropped;
+    - in `cargobay-bench`, suites that search Cargobay's repository
+      warm, read its index, and rank 100,000 paths;
+    - `docs/subsystems/editor.md`, `crates/workspace/README.md`, the
+      bench's README and the diagrams that draw `workspace`.
+  - Accept:
+    - Tests cover each toggle and their combinations, whole word's
+      edges, ignored files and folders, a `.cargobayignore` including
+      again, links never followed, a binary file, a UTF-16 file with its
+      byte-order mark, a file one byte past the limit, the 10,000th
+      match, a stop from the caller, an open buffer's unsaved text, and a
+      result for an older buffer version or an older search dropped.
+    - The index keeps 100,000 files and says the list is cut short past
+      that; the ranking prefers matches in the file name, at word starts
+      and in runs, and a result for an older query is dropped.
+    - The search suite finds every match in Cargobay's repository within
+      300 ms, warm, on the reference machine.
+  - Verify: `cargo test -p cargobay-workspace -p cargobay-bench`;
+    `cargo xtask bench workspace/search`; `cargo xtask bench
+    workspace/files`; and, from ADR-0086, `cargo test -p cargobay-regex`
+  - Note (2026-12-14): ADR-0085 records this task, split from M4.4 as the
+    user chose that day, with the answers to four questions on how a
+    query reads, which files a search reads, trust, and where the finder
+    matches.
+  - Note (2026-12-14): the first search suite took 688 ms against the
+    300 ms budget: ignoring case leaves `cargobay-regex` no literal
+    prefix to skip to, so its VM stepped every character. The user chose
+    that day what ADR-0086 records, which this task also builds: the VM
+    skips to a byte that can start a match. So `cargobay-regex` joins
+    this task's crates, and `cargo test -p cargobay-regex` its checks.
+  - Note (2026-12-14): the `security-reviewer` found two races in
+    `read::bounded`, which every read of `workspace` has shared since
+    M4.7. A link or a pipe swapped in between its check and its open is
+    followed or waited on: both for search, a folder's ignore files and
+    its `.cargobay/settings.toml`, and only the pipe's wait for the
+    user's own files, which follow a link on purpose. As the user chose that day, M4.17 closes them
+    for every caller, M4.4 waits for it, and this task is ticked with
+    the race named (ADR-0087). Its other findings are fixed here:
+    - search and the index read stop between any two entries, a
+      folder's listing included, and a ranking stops once a newer query
+      makes it stale;
+    - the walks keep the explorer's 10,000 entries a folder
+      (`files::MAX_ENTRIES`), go at most 256 folders deep
+      (`files::MAX_WALK_DEPTH`), and hold at most 100,000 entries at
+      once in the folders on their path;
+    - the index holds at most 16 MiB of paths
+      (`files::MAX_INDEXED_BYTES`), 168 bytes a file at 100,000 files;
+    - a ranking reads no path past 4,096 bytes;
+    - search looks at its stop after every match, and the regular
+      expression reads a file a chunk at a time only while the search
+      is not stopped;
+    - `cargobay-regex` marks a shared class's first bytes once;
+    - the `Debug` of `LineMatch` shows a preview's length, not its text.
+  - Note (2026-12-14): the review's probes, rerun on the fixed code in
+    release builds on the reference machine under load (other programs
+    held a load average of 16 to 31, so the times are high), gave these:
+    - a chain of folders 1,000 deep took 0.42 s to index (17.8 s
+      before), and 1.06 s with an ignore file in each folder (132.7 s);
+    - a read of a folder whose `.gitignore` costs about 200 ms an entry,
+      stopped at 100 ms, returned at 291 ms; a search of it, at 263 ms;
+    - a whole word search with a quadratic regular expression, stopped at
+      100 ms, returned at 101 ms (after 25 s before, reporting
+      `Finished`);
+    - ranking 16,578 paths of 1,012 bytes, as many as 16 MiB holds, took
+      0.50 s for 7 characters, 1.27 s for 20 and 7.9 s for 128.
+  - Note (2026-12-15): the reviewer's second pass found three more gaps,
+    fixed here: one slow match held a stopped search (`.{1000}z` over
+    1 MiB of `a`, stopped at 100 ms, returned after 21.8 s, now 130 ms);
+    a stale ranking still sorted what it had scored (now it returns
+    nothing, 105 ms after going stale with a 128-character query on
+    1,012-byte paths, which is one batch of 256); and a walk held every
+    ancestor's remaining entries (24 MB at 32 levels of 3,000 files,
+    and now at most 100,000 entries, 25.5 MB at 48 levels). These were
+    measured under a load average of 21.
+  - Note (2026-12-15): ADR-0086's skip shortened the yardstick of
+    `cargobay-regex`'s test `a_long_literal_prefix_costs_no_more_than_the_vm`,
+    a search without a prefix, from about 100 ms to 0.8 ms, under what
+    `check_ratio` needs; with the machine loaded it measured 5.9 times
+    against its limit of 5. As the user agreed that day, it searches
+    1,024 chunks instead of 64, with the same patterns and limit.
+  - Note (2026-12-14): `cargo xtask bench workspace` on the reference
+    machine, with a load average of 1.5, gave medians of 158 ms for
+    `workspace/search/repo_literal` and 163 ms for `repo_regex`, within
+    the 300 ms budget, 30.9 ms for `workspace/files/index_repo` and
+    8.28 ms for `rank_100k`; a run just before it, with the machine
+    busier, gave 179, 180, 32.2 and 9.05 ms. `rank_100k` took 6.93 ms
+    once the ranking stopped counting each path's characters twice,
+    measured under a load average of 15 from programs outside Cargobay.
+    The suites are not yet in `bench/baseline.json`: a quiet run of
+    `cargo xtask bench workspace --save --machine …` records them.
+
+- [ ] **M4.16 — editor: find and replace in a file**
+  - Depends: M4.15, M4.13
+  - Do: per ADR-0085: the find widget over an editor (Ctrl+F, and
+    Ctrl+H with replace), with the three toggles of M4.15's query,
+    every match highlighted and the current one selected, next and
+    previous, replace one and replace all as one undo step, and a
+    replacement that expands `$1`, `${name}` and `$$` with the regular
+    expression toggle on; a search of a large buffer on a worker, through
+    a `workbench::Request` the binary runs, its result dropped for an
+    older version; golden scenes of the widget drawn by the binary's
+    `tests/golden.rs`.
+  - Accept: each toggle, each key and replace all's single undo step
+    have tests; a result for an older buffer version is dropped; the
+    widget's golden scenes match.
+  - Verify: `cargo test -p cargobay-editor -p cargobay`; `cargo xtask
+    golden`
+  - Note (2026-12-14): ADR-0085 records this task, split from M4.4 as the
+    user chose that day.
+
+- [ ] **M4.17 — platform: opening a file beneath a folder without following links (Linux); workspace: every read uses it**
+  - Depends: M4.12, M4.15
+  - Decide first: whether to reach a file through `openat` one folder at
+    a time from a handle on the root, which works on every Linux, or
+    through `openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS`,
+    one call that needs Linux 5.6 or later.
+  - Do: per ADR-0087:
+    - in `cargobay-sys`, the declarations and constants the opens need,
+      each citing its header (`/add-ffi-binding`);
+    - in `cargobay-platform`, `file`: an open of a regular file beneath
+      a folder that refuses a link at any step and never waits on a pipe
+      or a device, then checks the opened file's kind and its
+      `FileId`, with `Unsupported` on other systems until M11 and M12;
+    - in `cargobay-workspace`, `read::bounded` on it for every caller:
+      ignore files, settings, the session, the trust store and search;
+      `Links::Follow` keeps following a link at the file's own name for
+      the user's own files, as today;
+    - `docs/subsystems/sys-and-platform.md`, `docs/subsystems/editor.md`,
+      the three crates' READMEs, and the diagrams that draw them.
+  - Accept:
+    - Tests swap a file for a link, a folder on the path for a link, and
+      a file for a pipe, between the check and the open, at each step
+      the code allows a test to reach: each read refuses with
+      `NotRegularFile` or `NotBrowsable` and returns, and none reads
+      outside the root.
+    - The security review's probes, rerun for 10 s each, read nothing
+      outside the root, and the pipe probe ends without a hang.
+    - Every caller of `read::bounded` keeps its tests passing unchanged.
+  - Verify: `cargo test -p cargobay-sys -p cargobay-platform -p
+    cargobay-workspace`; `cargo xtask unsafe-audit`; the
+    `security-reviewer`
+  - Note (2026-12-14): ADR-0087 records this task, added as the user
+    chose that day, from M4.15's security review.
+
 - [ ] **M4.4 — search: find and replace, project search, file finder**
+  - Note (2026-12-14): as the user chose that day, this task now also
+    depends on M4.17, so no search result reaches the window while a
+    read can follow a link or wait on a pipe swapped in after its check
+    (ADR-0087).
+  - Note (2026-12-14): ADR-0085 splits this task, as the user chose that
+    day: M4.15 builds `workspace::search`, the finder's index and its
+    ranking, and the bench suites that measure the project search
+    budget; M4.16 builds find and replace in a file. This task keeps the
+    Search view, the fuzzy file finder, and the binary's jobs for both,
+    with streamed results, so it now depends on M4.15 and M4.16, and its
+    `cargo xtask bench search` runs M4.15's suites.
   - Note (from M4.8): `cargobay-regex` searches a rope's chunks in place
     (`Regex::find_iter_in_chunks`, `captures_in_chunks`), with offsets
     into the whole text, and a `Regex` is plain data that a worker thread
@@ -3361,7 +3534,7 @@ jabbott.dev, reads as the same design (human review).
     make. `find_iter` can be quadratic for some patterns (`.*b|a`), so a
     search of a large file belongs on a worker, never the main thread
     (`AGENTS.md` rule 6).
-  - Depends: M4.8, M4.3
+  - Depends: M4.8, M4.3, M4.15, M4.16, M4.17
   - Do: find/replace in a file; `search` and the project search panel on
     workers, with streaming results; the fuzzy file finder and its index in
     `files`.
@@ -4239,6 +4412,7 @@ the release checklist is complete.
 | `.vimrc` importer for simple `map` lines | Users ask to bring mappings (ADR-0006) |
 | Cargobay as an MCP server for outside agents | A concrete agent integration needs it (ADR-0009) |
 | Agent tools (run tests, search) with per-call approval | CAP v1 proposals prove too limiting |
+| A bound on the glob work of one `Ignore::is_ignored`, in `IgnoreLimits`: a hostile 256 KiB `.gitignore` costs about 200 ms an entry in M4.7's matcher, and M4.15's walks only stop between entries (ADR-0087) | M4.5's watcher or the explorer must apply ignore rules where nothing can stop them, or a user reports a folder that lists slowly |
 | Plugins that run programs, through `toolchain` with consent | A plugin needs what only a program can give, and the API cannot (ADR-0061) |
 | OS sandboxing for agents (seccomp/landlock, macOS sandbox) | Agents from third parties become common |
 | Play Console and App Store Connect uploads | The owner ships an app through Cargobay |

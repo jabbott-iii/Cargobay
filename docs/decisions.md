@@ -7298,3 +7298,284 @@ to its new name.
   give (such as `XID_Start` or `Emoji`); a user's pattern hits a limit in
   normal use; or vim mode needs syntax the engine refuses.
 
+
+## ADR-0085 — M4.4 splits in three: M4.15 builds project search and the file finder's index in `workspace`, M4.16 find and replace in a file, and M4.4 keeps the Search view, the finder and the binary's wiring; queries read as Visual Studio Code's do; search skips ignored, binary and large files and works before trust; the finder matches on workers
+
+- **Status:** Accepted; ADR-0087 adds that the walk's listing never
+  enters a link, but until M4.17 a read can follow a link or wait on a
+  pipe swapped in after its check
+- **Date:** 2026-12-14
+- **Context:**
+  - M4.4 (`search: find and replace, project search, file finder`) has
+    no `Decide first` line, but reading the code on 2026-12-14 to start
+    it showed that it reaches four crates: `workspace` for the search and
+    the finder's index (`docs/subsystems/editor.md` puts the index in
+    `files`), `editor` for find and replace, the Search view and the
+    finder, the `cargobay` binary for the jobs on its workers, and
+    `cargobay-bench` for the budget of `docs/00-overview.md` (project
+    search of Cargobay's repository in at most 300 ms, warm). `CLAUDE.md`
+    asks that a change past three crates be raised.
+  - The spec says only "project search on workers with `cargobay-regex`;
+    streaming results" and "fuzzy file finder index". It does not say
+    how a query reads, which files a search reads, whether search waits
+    for trust (ADR-0014), or where the finder matches. `cargobay-regex`
+    reads Rust's `regex` syntax (ADR-0084), and the default keymap
+    already binds Visual Studio Code's Linux keys (ADR-0065).
+  - `files::FileTree` reads one folder at a time for the explorer; a
+    search and a finder need every file the ignore rules include. An
+    `Ignore` holds at most 1 MiB of ignore files (ADR-0067), so a walk
+    that kept every folder's files would stop applying them partway
+    through a large project.
+  - On 2026-12-14 the user chose the recommended option of each of four
+    questions: "Split in three", "VS Code's defaults", "Skip ignored,
+    untrusted OK" and "On workers, fresh index".
+- **Decision** (the user chose all four on 2026-12-14):
+  - **The split** (ADR-0024). Two new tasks are listed before M4.4 and
+    done first:
+    - **M4.15** (`workspace: project search and the file finder's
+      index`), in `workspace` and `cargobay-bench`, headless:
+      `workspace::search` and the finder's index and ranking in
+      `workspace::files`, with `cargobay-bench` suites that measure them
+      on Cargobay's repository.
+    - **M4.16** (`editor: find and replace in a file`), in `editor`, with
+      the binary's wiring for a search of a large buffer on a worker and
+      its golden scenes.
+    - **M4.4** keeps the part that finishes what it promised: the Search
+      view, the finder, and the binary's jobs for both, with results
+      streamed to the main loop. It depends on M4.15 and M4.16.
+  - **A query reads as Visual Studio Code's does** (M4.15 builds it,
+    M4.16 and M4.4 use it). The text is found literally, ignoring case,
+    by default. Three toggles change that: match case, whole word, and
+    regular expression, in `cargobay-regex`'s syntax (ADR-0084). Whole
+    word keeps a match only where neither of its edges falls between two
+    word characters (`\w`); matches are taken from the left, none
+    overlapping, and one that fails is skipped, as Visual Studio Code
+    does. With the regular expression toggle on, a replacement expands
+    `$1`, `${name}` and `$$` as Rust's `regex` crate expands them; with
+    it off, the replacement is literal (M4.16).
+  - **Which files project search reads** (M4.15). It walks the folder's
+    files that the ignore rules include, as the explorer marks them,
+    never through a symbolic link, folders first and each folder's names
+    in the explorer's order. It skips a file over 16 MiB
+    (`buffers::LARGE_FILE_BYTES`) and a binary file, one with a NUL byte
+    in its first 8 KiB and no UTF-16 byte-order mark (a test like Git's),
+    and reads the rest as a buffer loads them (`text::encoding`). It
+    stops at 10,000 matches and says so. A file open in a buffer is
+    searched in the buffer's text, so unsaved edits count, and its
+    results carry the buffer's id and version, so that results for an
+    older version are dropped. Search reads and never runs anything, so
+    it works in a folder the user has not trusted; trust guards running
+    code (ADR-0014).
+  - **The walk keeps the ignore files of the folders on its path** only:
+    a folder's files are dropped when the walk leaves it, so the 1 MiB
+    budget applies to one path at a time, and every path is judged as the
+    explorer judges it.
+  - **The finder matches on workers** (M4.15 builds it, M4.4 runs it). A
+    worker walks the folder when the finder opens, since nothing watches
+    the folder until M4.5, and keeps up to 100,000 files, then says the
+    list is cut short. Each query is a job over the shared index, with a
+    number; a result for an older number is dropped. The main thread
+    never matches a large list (`AGENTS.md` rule 6).
+  - **Results stream.** A search job hands each file's matches to its
+    caller as it finds them, and the caller can stop it; the binary
+    (M4.4) sends them to the main loop, which takes at most
+    `MAX_RESULTS_PER_TURN` a turn (ADR-0082). A new search stops the one
+    before it.
+- **Consequences:**
+  - Good: three reviews, each within three crates: M4.15 headless and
+    measurable on its own, M4.16 and M4.4 each `editor` with the binary.
+    Users of Visual Studio Code find the toggles, the defaults and the
+    keys they know. A search of an untrusted folder shows what is in it
+    before the user decides to trust it.
+  - Good: a large file, a binary file or a hostile pattern cannot hold a
+    search: the pattern is bounded by `Limits` (ADR-0084), each file by
+    16 MiB, and the results by 10,000 matches; the walk never follows a
+    link out of the folder.
+  - Bad: the roadmap gains two tasks, and M4.4 waits for both. A match in
+    an ignored file, a file over 16 MiB or a binary file is not found
+    until a later task adds a way to include them. A file the walk
+    reaches as an ignored folder's descendant is never searched, even if
+    it is open.
+  - Bad: the finder's list can be out of date while it is open, until
+    M4.5's watcher; reopening it reads the folder again.
+  - Follow-up: M4.15 records the suites' times on the reference machine
+    in its notes; M4.16 builds the find widget and the replacement's
+    expansion; M4.4 builds the views and the jobs.
+- **Alternatives considered:**
+  - Two tasks, one headless (M4.15) and M4.4 with everything in `editor`
+    and the binary: one larger review of the views and the wiring.
+  - M4.4 whole, across four crates: the largest review, past
+    `CLAUDE.md`'s limit.
+  - Regular expressions by default: a literal search of `foo(` would
+    need escaping or a toggle.
+  - Search only in trusted folders: safer in principle, but reading files
+    is what the explorer already does before trust.
+  - Searching ignored files too, with the same limits: slower in a folder
+    with build output such as `target/`.
+  - Matching the finder's list on the main thread with the palette's
+    matcher: less code, but a large folder could cost a frame a
+    keystroke.
+- **Revisit when:** the search suite on the reference machine passes
+  300 ms; a user needs to search ignored or binary files; M4.5's watcher
+  lands, so the finder's index can follow changes instead of reading the
+  folder again; or a folder's files pass 100,000 in normal use.
+
+## ADR-0086 — `cargobay-regex` skips to a byte that can start a match when its pattern has no literal prefix, so project search ignoring case meets its budget
+
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Context:**
+  - M4.15's search suite took 688 ms (median) to search Cargobay's
+    repository for `rope` as a new query reads it, ignoring case, on the
+    reference machine, against the budget of 300 ms, warm
+    (`docs/00-overview.md`, ADR-0085). Of the 15.5 MB of text it read,
+    reading took 17 ms, decoding 33 ms and walking the folder 27 ms; the
+    Pike VM took 524 ms, stepping every character at about 30 MB/s.
+  - ADR-0084's engine skips ahead only to a literal prefix
+    (`Hir::prefix`), with `str::find`, when no match is in progress.
+    Ignoring case turns each letter into a class (`r` becomes `[Rr]`),
+    so `(?i)rope` has no prefix; the same search with match case took
+    14 ms.
+  - On 2026-12-14 the user chose the recommended of four options: "First-
+    byte skip in regex", over splitting each search across the workers,
+    both, or an accepted exception to the budget.
+- **Decision** (the user chose it on 2026-12-14):
+  - When a pattern has no literal prefix and cannot match the empty
+    string, compiling it works out the bytes a match's first character
+    can start with (`Hir::first_bytes`): the first byte in UTF-8 of each
+    character a match can start with, assertions passed over, a class's
+    ranges taken whole, so the table may hold bytes no match starts with
+    but never leaves one out. It holds only bytes that start a
+    character, never continuation bytes.
+  - When no match is in progress, the VM moves to the next byte in the
+    table, within the chunk it is in, or to the chunk's end, as it moves
+    to a prefix today, and goes on from there.
+  - A table that holds more than 64 of the 128 ASCII bytes, as `.`'s
+    does, is not used: a search would stop at nearly every byte. Over
+    15 MB of Cargobay's text, `.+x` searched 5% slower with one, and
+    `\w+`, whose table holds 63, 25% faster.
+  - The API and the matches are unchanged.
+- **Consequences:**
+  - Good: on the reference machine the search suite now takes 151 ms
+    for `rope` and 164 ms for `struct \w+`, both ignoring case. Over the
+    same 15 MB, against the engine before, `(?i)rope` went from 518 to
+    65 ms, `(?i)struct \w+` from 577 to 81 ms, `\s+$` from 659 to
+    327 ms, and `[a-z]+_[a-z]+` from 640 to 471 ms, each with the same
+    matches; `.+x` and `[^\n]` stayed within 1%.
+  - Good: every search through the engine gains, M4.16's find in a file
+    and vim mode's (M7.4) among them.
+  - Bad: a program holds a 256-byte table more, and M4.15 changes a
+    third crate, which the `security-reviewer` looks at with the rest.
+    A pattern that can start with almost any character, or can match
+    the empty string, still runs at about 30 MB/s.
+- **Alternatives considered:**
+  - Splitting each search across the workers: about four times faster
+    for every pattern on the reference machine, but a search would hold
+    every worker, so loads and saves would wait behind it.
+  - Both: the most code and review.
+  - An accepted exception to the budget, as ADR-0066 made for typing at
+    10,000 carets: no code, but the default search would take more than
+    twice its budget.
+  - A first character set searched by `memchr`-like code for up to three
+    bytes: faster for one or two bytes, but no faster than the table for
+    a class, and more code.
+- **Revisit when:** a search that matters runs a pattern whose table is
+  not used, such as one starting with `.` or `\w`, and is too slow; or
+  the search suite passes 300 ms again on the reference machine.
+
+## ADR-0087 — A new task, M4.17, stops `workspace`'s reads from following a link or waiting on a pipe swapped in after their check, and M4.4 waits for it; M4.15 is ticked with the race named
+
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Context:**
+  - M4.15's security review, on 2026-12-14, proved two races in
+    `read::bounded`, the reader that every file read of
+    `cargobay-workspace` shares: ignore files, settings, the session and
+    the trust store since M4.7, and project search since M4.15. It
+    checks a file with `symlink_metadata`, then opens it by name with
+    `File::open`, which follows a symbolic link and waits on a pipe.
+    - A link swapped in for the file between the check and the open, or
+      for a folder on its path after the walk listed it, makes search
+      read a file outside the folder, shown as a project file. In the
+      review's probe, 877 of 727,117 searches did so through the file's
+      own name. Swapping a folder gave 27,829 results from outside over
+      8,888 searches.
+    - A pipe (a FIFO) swapped in the same way holds a worker in the open
+      for good, where no stop reaches it.
+    - Both need another program writing in the folder while it is read:
+      a shared folder, a sync client, a container mount, or a program
+      run from the project.
+  - `std` gives no way to close them on every OS. The file needs an open
+    that refuses a link and never waits on a pipe (`O_NOFOLLOW` and
+    `O_NONBLOCK` on Linux), checked against the identity taken before it
+    (`platform::file::FileId`, ADR-0070). The folders on its path need
+    opens relative to a folder held open (`openat`, or `openat2` with
+    `RESOLVE_BENEATH` on Linux 5.6 and later). Those are declarations in
+    `cargobay-sys` and wrappers in `cargobay-platform`, two crates past
+    M4.15's three, and they change every caller of `read::bounded`, not
+    only search.
+  - The review's other findings are fixed in M4.15 itself, within
+    ADR-0085's limits:
+    - Search and the finder's index stop between any two entries, a
+      folder's listing included.
+    - A ranking stops once a newer query makes it stale.
+    - Their walks keep the explorer's 10,000 entries a folder, go at
+      most 256 folders deep, and hold at most 100,000 entries at once in
+      the folders on their path.
+    - The index holds at most 16 MiB of paths.
+    - Search looks at its stop after every match, those whole word
+      skips included, and the regular expression reads a file a chunk at
+      a time only while the search is not stopped.
+    - `cargobay-regex` marks a shared class's first bytes once.
+    - The `Debug` of a search's results shows where each match is, not
+      its text.
+  - One cost stays: a hostile `.gitignore` costs about 200 ms an entry
+    to apply, in M4.7's glob matcher. A walk now stops between entries,
+    so a stop waits for at most one entry's lookup.
+  - On 2026-12-14 the user chose the recommended option of each of two
+    questions:
+    - "New task, gate M4.4", over fixing the file's own name in M4.15
+      (five crates, with the folders on the path left open) and holding
+      M4.15 unticked until the whole fix;
+    - for the glob cost, "Backlog with a trigger", over a task now or no
+      record.
+- **Decision** (the user chose both on 2026-12-14):
+  - **M4.17** (`platform: opening a file beneath a folder without
+    following links (Linux); workspace: every read uses it`) makes
+    `read::bounded` refuse a link and never wait on a pipe for every
+    caller. It opens the file without following a link and without
+    blocking, then checks that the opened file is the one checked. It
+    reaches the file through folders held open from the root, so that
+    no folder on the path can be swapped for a link. It is listed before
+    M4.4.
+  - **M4.4 depends on M4.17**, so no search result reaches the window
+    before the race is closed.
+  - **M4.15 is ticked with the race named.** The walk's listing never
+    enters a link. Until M4.17, a read it makes can follow a link or
+    wait on a pipe swapped in after its check.
+  - **The glob matcher's cost** goes to the backlog, with a trigger: a
+    bound on the work of one `Ignore::is_ignored` in `IgnoreLimits`.
+- **Consequences:**
+  - Good: one fix, in the one reader, for every caller. The new `sys`
+    and `platform` code gets its own review. Nothing in the window shows
+    search results before it lands.
+  - Bad: until M4.17, a program that can write in a folder while it is
+    searched can make search read a file outside it, or hold a worker on
+    a pipe. A folder's ignore files and its `.cargobay/settings.toml`,
+    which refuse a link (`Links::Refuse`), have been open to both since
+    M4.7. The user's own settings, the session and the trust store follow
+    a link at their own name on purpose (`Links::Follow`), so only the
+    pipe's wait applies to them, in the user's own folders. M4.4 waits
+    for one more task.
+  - Follow-up: M4.17, with the `security-reviewer`; the backlog row on
+    the glob matcher's cost; the macOS and Windows opens with their
+    ports (M11, M12).
+- **Alternatives considered:**
+  - Fixing the file's own name in M4.15, with std's
+    `OpenOptionsExt::custom_flags` and no new `unsafe`: it closes the
+    pipe and the swapped file, but a swapped folder on the path stays
+    open, and M4.15 spreads to five crates.
+  - Holding M4.15 unticked until the whole fix: nothing is lost, but
+    finished work waits on a task of a different kind.
+- **Revisit when:** M4.17 lands; or code outside `workspace` reads files
+  from a folder the user does not control before it does.

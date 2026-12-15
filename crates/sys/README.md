@@ -79,6 +79,8 @@ Built, with the roadmap task that built it:
 
 Not yet, with the roadmap task that adds it:
 
+- the declarations for opening a file beneath a folder without
+  following a link (ADR-0087) — M4.17.
 - file watching (inotify) — M4.5.
 - `kill` for processes, which start through `std::process` (ADR-0074:
   `unsafe` only where nothing safe does the job), and the PTY's

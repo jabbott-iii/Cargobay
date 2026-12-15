@@ -10,8 +10,8 @@ documents, and its settings are TOML read with `cargobay-codec`.
 
 Layer 2, services. It may use `core`, `platform`, `codec`, `text` and
 `regex`, as its row of the dependency matrix in
-[`docs/01-architecture.md`](../../docs/01-architecture.md) says; it uses
-`core`, `platform`, `codec` and `text` so far.
+[`docs/01-architecture.md`](../../docs/01-architecture.md) says, and it
+uses each of them.
 
 ## Status
 
@@ -92,10 +92,33 @@ Built, with the roadmap task that built it:
   folder, named from the folder's canonical path, which the file holds
   and loading checks; read within limits, never panicking, with the fuzz
   target `session` — M4.11 (ADR-0068).
+- `search`: project search, a job a worker runs over the folder's files
+  that the ignore rules include, never through a link, in the explorer's
+  order, with queries read as Visual Studio Code reads them (literal and
+  ignoring case unless match case, whole word or regular expression is
+  on); it skips files over 16 MiB and binary files, searches an open
+  buffer's unsaved text, hands each file's matches to its caller as it
+  goes, stops at 10,000 matches or when told, and drops results of an
+  older search or an older buffer version; the walk holds only the
+  ignore files on its path, keeps the explorer's 10,000 entries a
+  folder, goes at most 256 folders deep, holds at most 100,000 entries
+  at once, and can be stopped between any two entries, or within a
+  chunk of a file's text — M4.15 (ADR-0085).
+- the file finder's index in `files`: every file the ignore rules
+  include, at most 100,000 and 16 MiB of paths, read by a job the next
+  read stops, and a ranking of it for each query, run by another that a
+  newer query stops, which prefers the file's name, word starts and
+  runs, keeping only the latest query's — M4.15 (ADR-0085).
+
+Not safe yet: a file is read by name after its check, so a link or a
+pipe that another program swaps in between the check and the open is
+followed or waited on, until M4.17 (ADR-0087). That holds for search,
+and for a folder's ignore files and its `.cargobay/settings.toml`; the
+user's own settings, the session and the trust store, which follow a
+link at their own name on purpose, can only be made to wait on a pipe.
 
 Not yet, with the roadmap task that adds it:
 
-- `search`, and the file finder's index in `files` — M4.4.
 - `watch` — M4.5.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
@@ -169,6 +192,39 @@ assert_eq!(saved, Some("version = 1\n\n# mine\n[editor]\ntab_size = 2\n"));
 let settings = Settings::resolve(&schema, Some(&user), None);
 assert_eq!(settings.source("editor.tab_size"), Some(Source::User));
 # Ok::<(), cargobay_workspace::WorkspaceError>(())
+```
+
+A project search, run in place here and on a worker in the binary. Each
+file's matches reach the caller's function as the search finds them; the
+owner keeps only those `ProjectSearch::accepts`.
+
+```rust
+use std::ops::ControlFlow;
+use cargobay_workspace::buffers::Buffers;
+use cargobay_workspace::folder::Folder;
+use cargobay_workspace::search::{End, ProjectSearch, Query};
+
+let dir = std::env::temp_dir().join(format!("cargobay-readme-search-{}", std::process::id()));
+std::fs::create_dir_all(&dir)?;
+std::fs::write(dir.join("notes.md"), "a rope\nRopes\n")?;
+
+let mut query = Query::new("rope");
+query.whole_word = true;
+let buffers = Buffers::new();
+let mut search = ProjectSearch::new();
+let job = search.start(&Folder::open(&dir)?, query.compile()?, &buffers);
+let mut found = Vec::new();
+let done = job.run(|results| {
+    if search.accepts(&results, &buffers) {
+        found.extend(results.matches().iter().map(|m| (m.line, m.column)));
+    }
+    ControlFlow::Continue(())
+});
+assert_eq!(found, [(0, 2)]); // `Ropes` is not the whole word
+assert!(search.finish(&done));
+assert_eq!(done.summary().end, End::Finished);
+std::fs::remove_dir_all(&dir)?;
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## Documentation

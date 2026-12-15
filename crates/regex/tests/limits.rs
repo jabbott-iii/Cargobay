@@ -247,6 +247,27 @@ fn a_class_escape_is_built_once_however_often_it_is_written() {
 }
 
 #[test]
+fn a_class_shared_by_many_branches_is_looked_at_once_for_its_first_bytes() {
+    // Each branch's copy of the class marked its ranges again when the
+    // compiler found the bytes a match can start with: in a test build,
+    // `(?:\w|\w|...)` took 89 times as long to compile as `(?:xx|xx|...)`.
+    // Each pattern is about 60,000 bytes, the plain one of literals as long
+    // as the class escape.
+    let branches = |unit: &str| {
+        let count = 60_000 / (unit.len() + 1);
+        format!("(?:{})", vec![unit; count].join("|"))
+    };
+    for unit in [r"\w", r"\pL"] {
+        costs_as_little_as(
+            &format!("(?:{unit}|{unit}|...)"),
+            &branches(&"x".repeat(unit.len())),
+            &branches(unit),
+            Ok(()),
+        );
+    }
+}
+
+#[test]
 fn making_classes_is_bounded_by_the_size_limit() {
     // Each class written with `\w` and another item is made anew from
     // `\w`'s 817 ranges, though `[\wx]` comes to `\w` itself: about 640 of
@@ -358,7 +379,11 @@ fn a_long_literal_prefix_costs_no_more_than_the_vm() {
     let literal = "a".repeat(1_000);
     let with_prefix = Regex::new(&literal).unwrap();
     let without = Regex::new(&format!("[a]{}", &literal[1..])).unwrap();
-    let chunks = vec!["b".repeat(3_000); 64];
+    // 1,024 chunks: since ADR-0086 the search without a prefix skips to the
+    // bytes a match can start with, so over 64 chunks it took under a
+    // millisecond, too short a yardstick on a busy machine. The ratio does
+    // not depend on how many chunks there are.
+    let chunks = vec!["b".repeat(3_000); 1_024];
     let search = |regex: &Regex| regex.find_in_chunks(chunks.iter().map(String::as_str), 0);
     assert_eq!(search(&with_prefix), Ok(None));
     assert_eq!(search(&without), Ok(None));

@@ -11,7 +11,7 @@ knows which frontend is drawing. `workspace` is the project model under it.
 | `folder` | Workspace roots, `.cargobay/` directory, `.cargobayignore` and `.gitignore` matching |
 | `trust` | Trust state per folder (ADR-0014), stored in user data |
 | `settings` | Defaults → user `settings.toml` → workspace `.cargobay/settings.toml`; unknown keys preserved; invalid values fall back with a warning |
-| `files` | File tree model, fuzzy file finder index (M4.4) |
+| `files` | File tree model, fuzzy file finder index (M4.15) |
 | `watch` | Debounced file events from `platform`, with a polling fallback |
 | `search` | Project search on workers with `cargobay-regex`; streaming results |
 | `buffers` | Open buffers keyed by canonical path, loaded and saved on workers; external-change detection and reload/merge prompts (M4.5) |
@@ -162,6 +162,89 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
   of editors (64 groups and 1,024 editors at most), each editor's path,
   cursors (1,024 at most), primary cursor and scroll. It is read as
   untrusted input, within its limits, never panicking.
+
+Also built (M4.15, ADR-0085, ADR-0086, ADR-0087): `search`, and the file finder's
+index and ranking in `files`, headless; the Search view, the finder and
+the binary's jobs come with M4.4, and find and replace in a file with
+M4.16. Their rustdoc is authoritative; in short:
+
+- **A query reads as Visual Studio Code's does.** Its text is found
+  literally and ignoring case unless the user turns on match case, whole
+  word or regular expression (`cargobay-regex`'s syntax, Rust's `regex`
+  crate's, ADR-0084, with `^` and `$` at each line's ends). Whole word
+  keeps a match only where neither edge falls between two `\w`
+  characters; matches are taken from the left, none overlapping, and one
+  that fails is skipped, so `cat` finds `a cat` and `cat()` but not
+  `concat`. `Query::compile` makes the `Pattern` that search and M4.16's
+  find in a file share; a pattern the regex refuses is
+  `WorkspaceError::Query`.
+- **A search walks what the explorer includes.** `SearchJob::run`, on a
+  worker, walks the folder's regular files that the ignore rules include,
+  depth first and folders first in the explorer's order, never into an
+  ignored folder or through a symbolic link, each folder checked before
+  and after it is listed as the file tree checks it. It holds only the
+  ignore files of the folders on its path, dropping a folder's when it
+  leaves it, so the 1 MiB budget of one `Ignore` applies to one path at a
+  time. It skips a file over 16 MiB without reading it, and a binary
+  file, one with a NUL byte in its first 8 KiB that does not start with a
+  UTF-16 byte-order mark; it reads the rest as a buffer loads them
+  (`text::encoding::decode`), so offsets match the file opened in an
+  editor. It reads and runs nothing, so it works before the folder is
+  trusted.
+- **A walk is bounded and can be stopped.** Like the explorer, it keeps
+  at most 10,000 entries of one folder (`files::MAX_ENTRIES`); it goes at
+  most 256 folders deep (`files::MAX_WALK_DEPTH`), since walking a tree
+  costs about its depth cubed; and it holds at most 100,000 entries at
+  once, still to take, in the folders on its path, about 25 MB. Past any
+  of these it says it cut the list short. Its owner can stop it between
+  any two entries, a folder's listing included. A search looks at its
+  stop after every match of the regular expression, those whole word
+  skips included, and the regular expression reads a file a chunk at a
+  time only while the search is not stopped. So a pattern whose matches
+  take time quadratic in a file stops within a chunk, and a folder whose
+  ignore rules cost seconds to apply within one entry's lookup.
+- **A read can still be redirected until M4.17.** The walk's listing
+  never enters a link, but a file is read by name after its check
+  (`read::bounded`, M4.7): a link or a pipe that another program swaps
+  in between the check and the open is followed, or waited on. The same
+  holds for a folder's ignore files and its `.cargobay/settings.toml`;
+  the user's own files, which follow a link at their own name on
+  purpose, can only be made to wait on a pipe. M4.17 opens each file
+  beneath a folder held open, refusing a link at every step, and M4.4
+  waits for it (ADR-0087).
+- **Results stream, and stale ones are dropped.** Each file's matches go
+  to the caller's function as soon as the file is searched, each with its
+  line, column and a preview of at most 256 bytes of its line; the caller
+  stops the search by returning `Break`. A search keeps at most 10,000
+  matches and then says it stopped there (`End::MatchLimit`). The `Debug`
+  of a result shows where each match is and its preview's length, never
+  the file's text. A file open
+  in a buffer is searched in the buffer's text, unsaved edits included,
+  and its results carry the buffer's id and version. The owner's
+  `ProjectSearch` starts a search, which stops the one before, and
+  `accepts` keeps only the latest search's results, and a buffer's only
+  while the buffer is at the version searched.
+- **The finder lists every file and ranks on workers.** `Finder::read`
+  gives an `IndexJob` that walks the folder as a search does, keeping at
+  most 100,000 files and 16 MiB of their paths
+  (`files::MAX_INDEXED_BYTES`), and says when it cut the list short. A
+  new read, or `Finder::stop_read` when the finder closes, stops the one
+  running. `Finder::rank` gives a `RankJob` over the shared index for one
+  query, which gives up with nothing once a newer query makes it stale,
+  and
+  `finish_rank` keeps only the latest query's ranking. A path matches
+  when it holds the query's characters in order, ignoring case and white
+  space; it scores more for characters at the start of a name or a word,
+  for runs, and for characters in the file's own name, and the best 1,000
+  are listed with the ranges they matched. A path past 1,024 characters,
+  or a query past 128, matches nothing, so scoring one path costs at most
+  their product.
+- **Its budget is measured.** `cargo xtask bench workspace/search`
+  searches Cargobay's own repository, warm, for `docs/00-overview.md`'s
+  300 ms budget, and `workspace/files` reads its index and ranks a made-up
+  index of 100,000 paths. Searching ignoring case without a literal
+  prefix met the budget only once `cargobay-regex` learned to skip to a
+  byte that can start a match (ADR-0086).
 
 ## `cargobay-editor`
 

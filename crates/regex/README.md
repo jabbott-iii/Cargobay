@@ -12,8 +12,9 @@ It is part of [Cargobay](https://github.com/jabbott-iii/Cargobay), an IDE
 for Linux, macOS and Windows, written in Rust with no third-party crates.
 Its library uses no other crate (its tests use `core`'s harnesses).
 `syntax`, `workspace` and `editor` may use it, as their rows of the matrix
-allow, and none does yet: search uses it from M4.4, vim mode from M7.4 and
-the language packs' lexers from M13.2.
+allow: `workspace`'s project search does (M4.15); find in a file uses it
+from M4.16, vim mode from M7.4 and the language packs' lexers from
+M13.2.
 
 Layer 1, OS behavior, formats and pure engines. It may use `core` (its
 tests use `core`'s property, cost and fuzz harnesses), as its row of the
@@ -33,6 +34,10 @@ Built, with the roadmap task that built it:
   groups, by index or by name; the flags `i`, `m`, `s`, `U` and `x`; and a
   literal prefix of up to 64 bytes found with `str::find` before the VM
   runs — M4.8 (ADR-0084).
+- Without a literal prefix, a skip to the next byte a match can start
+  with, when the pattern cannot match the empty string and at most 64
+  ASCII bytes can start it, as `(?i)rope` or `(?i)struct \w+` — M4.15
+  (ADR-0086).
 - Unicode classes: `\d`, `\s`, `\w`, `\b`, `\p{..}` and `\P{..}` with
   general categories, scripts (`\p{Greek}` by Script_Extensions,
   `\p{sc=Greek}` by Script), `Any`, `ASCII` and `Assigned`; bracket

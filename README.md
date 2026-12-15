@@ -17,8 +17,8 @@ selections, undo tree, encodings and atomic save, a regular expression
 engine that runs in time linear in the text for every pattern, with
 Unicode classes and case folding, a fuzzer for the
 parsers, a benchmark harness with the text engine's suites, the
-glyph atlas's, the command palette's, the editor view's, and opening a
-100 MB file, and a
+glyph atlas's, the command palette's, the editor view's, opening a
+100 MB file, and searching Cargobay's own repository, and a
 Linux window over X11, with its events, a waker, presenting what
 changed and the clipboard, on hand-written libc and X11 declarations, the
 XDG folders, the file metadata a save checks (links, owner and group), a
@@ -47,8 +47,11 @@ folder, layered settings, checked and
 written back with their comments kept, open buffers, loaded and saved on
 worker threads, which ask before a save would split a hard link or change
 a file's owner or group, and take an answer only for the file and the
-question it was given for, the file tree, read a folder at a time, each
-folder's session in the user data folder, and the workbench (the explorer,
+question it was given for, the file tree, read a folder at a time,
+project search of a folder's files and open buffers on worker threads,
+with Visual Studio Code's toggles, and the file finder's index and
+ranking, each folder's session in the user data folder, and the
+workbench (the explorer,
 tabs, up to four editor groups side by side, the trust prompt and the
 save's question), are built;
 and

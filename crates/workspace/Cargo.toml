@@ -16,12 +16,14 @@ categories.workspace = true
 # trust files and write the settings back, and `text::file` to save them.
 # Buffers (M4.11) load and save through `text::file`, and read a file's
 # links, owner and group through `platform::file` before a save replaces
-# it (ADR-0069); the session file is TOML through `codec`.
+# it (ADR-0069); the session file is TOML through `codec`. Project search
+# (M4.15, ADR-0085) matches its queries with `regex`.
 [dependencies]
 cargobay-core.workspace = true
 cargobay-platform.workspace = true
 cargobay-codec.workspace = true
 cargobay-text.workspace = true
+cargobay-regex.workspace = true
 
 [lints]
 workspace = true

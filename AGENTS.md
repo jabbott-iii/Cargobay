@@ -250,7 +250,32 @@ language features and the other views come with their tasks.
   that `cargo xtask ucd` generates from five Unicode 18.0.0 files in
   `crates/regex/ucd/18.0.0/`; with a conformance table, a differential
   test against a backtracker, cost-growth tests of pathological patterns
-  and the fuzz target `regex` (M4.8, ADR-0084).
+  and the fuzz target `regex` (M4.8, ADR-0084); and in
+  `cargobay-workspace` project search and the file finder's index,
+  headless: `search`, a `Query` read as Visual Studio Code reads one
+  (literal and ignoring case unless match case, whole word or regular
+  expression is on) compiled once into a `Pattern`, and a job a worker
+  runs over the folder's files the ignore rules include, never through a
+  link, in the explorer's order, holding only the ignore files on its
+  path, 10,000 entries a folder, 256 folders deep and 100,000 entries
+  held at most, stopped between any two entries or within a chunk of
+  text, skipping files over 16 MiB and binary ones,
+  searching an open
+  buffer's unsaved text with its id and version, handing each file's
+  matches to its caller as it goes and stopping at 10,000 or when told,
+  with `ProjectSearch` dropping an older search's results and an older
+  buffer version's; and in `files` the finder's `FileIndex` of at most
+  100,000 files and 16 MiB of paths, read by a job, and its ranking for
+  a query, run by another that a newer query stops, the latest query's
+  kept; in `cargobay-regex` a skip to the
+  next byte a match can start with when a pattern has no literal prefix,
+  so a search ignoring case meets its budget (ADR-0086); and
+  `cargobay-bench` suites searching and indexing Cargobay's repository
+  and ranking 100,000 paths (M4.15, ADR-0085). A file is still read by
+  name after its check, so a link or a pipe swapped in between the check
+  and the open is followed or waited on, in search and in a folder's
+  ignore and settings files, until M4.17 (ADR-0087). The Search view and
+  the finder come with M4.4, after M4.17.
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

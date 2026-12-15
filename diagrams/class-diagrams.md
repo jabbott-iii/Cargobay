@@ -59,7 +59,9 @@ with `core::color::Color`, and the fuzz targets' result lines with
 `ui`'s `Palette` and `Row` with `gui`'s `FontMetrics` (M3.3), and
 `editor`'s `EditorView`, which `gui`'s `Painter` paints into `gfx`'s
 `Framebuffer`s (M4.1, section 29.2), and `workspace`'s `Buffers`, which
-open its 100 MB file (M4.11, section 30.2), and `cargobay-sys` no
+open its 100 MB file (M4.11, section 30.2), and its `ProjectSearch`,
+`Finder` and `FileIndex`, which search, index and rank (M4.15, sections
+30.5 and 30.6), and `cargobay-sys` no
 workspace crate (section 23). `cargobay-editor` reads keymaps with `codec::toml`
 within its own `keymap::Limits`, wrapping a `codec::CodecError` in its
 `EditorError` (M4.6, section 29.3). From M4.13 its editors edit
@@ -71,7 +73,8 @@ out a `Session`, wrapping a `WorkspaceError` in its `EditorError`
 paths and log, `codec::toml`, and `text`'s `Rope` and `file::save`
 (M4.7), and, from M4.11, `core`'s SHA-256, `text`'s `History`,
 `Selection` and the rest of `file`, and `platform::file`'s `Metadata`
-and `Owner` (section 30).
+and `Owner`, and, from M4.15, `regex`'s `Regex` and `text::encoding`
+(section 30).
 `cargobay-platform` uses `core`'s geometry and input types and `sys`'s
 Linux declarations (section 24), `cargobay-gfx` `core`'s geometry and
 colors (section 25), and `cargobay-gui` `platform`'s window, `gfx`'s
@@ -6356,14 +6359,16 @@ classDiagram
   character `ui::widgets::is_hidden` names as U+FFFD, but keeps the flags
   of England, Scotland and Wales whole.
 
-## 30. workspace: folders, ignore files, trust, settings, buffers, the file tree and sessions
+## 30. workspace: folders, ignore files, trust, settings, buffers, the file tree, sessions, search and the finder
 
 `cargobay-workspace` has the folders, ignore files, trust and settings of
-M4.7 (30.1), and the buffers (30.2), the file tree model (30.3) and the
-sessions (30.4) of M4.11 (ADR-0068, ADR-0069). Everything in it that
-reads or writes a file blocks, so its caller runs that on a worker,
-never on the main thread (`AGENTS.md` rule 6); `buffers` and `files` hand
-out jobs for that, and keep only what the jobs bring back.
+M4.7 (30.1), the buffers (30.2), the file tree model (30.3) and the
+sessions (30.4) of M4.11 (ADR-0068, ADR-0069), and the project search
+(30.5) and the file finder's index (30.6) of M4.15 (ADR-0085). Everything
+in it that reads or writes a file blocks, so its caller runs that on a
+worker, never on the main thread (`AGENTS.md` rule 6); `buffers`, `files`
+and `search` hand out jobs for that, and keep only what the jobs bring
+back.
 `WorkspaceError` is in section 31.
 
 ### 30.1 Folders, ignore files, trust and settings
@@ -7061,6 +7066,283 @@ classDiagram
   loaded, and saves it when the window closes, both on its worker
   threads (M4.3, ADR-0082).
 
+### 30.5 Project search
+
+`search` (M4.15, ADR-0085) turns the `Query` the user types, its text and
+its three toggles, into a `Pattern` with `Query::compile`, which holds the
+`regex::Regex` it compiled; `Pattern::find_iter` gives the matches in a
+rope, whole word applied, which search and M4.16's find in a file share.
+The owner keeps a `ProjectSearch`: `start` stops the search before it and
+gives a `SearchJob` for the folder, holding a copy of each open buffer's
+rope, its id and version; a worker's `SearchJob::run` hands each file's
+`FileResults` to the caller's function as it goes, and returns a
+`SearchDone`. `accepts` keeps only the current search's results, and a
+buffer's only while it is at the version searched (`Source`).
+
+```mermaid
+classDiagram
+    direction LR
+    class SearchMod["workspace::search"] {
+        <<module>>
+        +MAX_MATCHES: usize
+        +BINARY_PROBE_BYTES: usize
+        +MAX_PREVIEW_BYTES: usize
+    }
+    class Query["workspace::search::Query"] {
+        +text: String
+        +match_case: bool
+        +whole_word: bool
+        +regex: bool
+        +new(text) Query
+        +compile() Result~Pattern~
+    }
+    class Pattern["workspace::search::Pattern"] {
+        -query: Query
+        -regex: Regex
+        +query() Query
+        +regex() Regex
+        +is_empty() bool
+        +find_iter(text) Matches
+    }
+    class Matches["workspace::search::Matches"] {
+        -text: Rope
+        -whole_word: bool
+        -inner: Option~FindIter~
+    }
+    class ProjectSearch["workspace::search::ProjectSearch"] {
+        -next: u64
+        -current: Option~SearchId~
+        -stop: Option~Arc~AtomicBool~~
+        +new() ProjectSearch
+        +start(folder, pattern, buffers) SearchJob
+        +stop()
+        +clear()
+        +current() Option~SearchId~
+        +is_running() bool
+        +accepts(results, buffers) bool
+        +finish(done) bool
+    }
+    class SearchJob["workspace::search::SearchJob"] {
+        -search: SearchId
+        -folder: Folder
+        -pattern: Pattern
+        -buffers: map of PathBuf to BufferText
+        -stop: Arc~AtomicBool~
+        -limits: SearchLimits
+        +search() SearchId
+        +with_limits(limits) SearchJob
+        +run(found) SearchDone
+    }
+    class BufferText["workspace::search::BufferText"] {
+        -id: BufferId
+        -version: Version
+        -text: Rope
+    }
+    class SearchLimits["workspace::search::SearchLimits"] {
+        +max_file_bytes: u64
+        +max_matches: usize
+        +DEFAULT: SearchLimits
+    }
+    class SearchId["workspace::search::SearchId"]
+    class FileResults["workspace::search::FileResults"] {
+        -search: SearchId
+        -path: PathBuf
+        -source: Source
+        -matches: Vec~LineMatch~
+        +search() SearchId
+        +path() Path
+        +source() Source
+        +matches() slice of LineMatch
+        +into_matches() Vec~LineMatch~
+    }
+    class Source["workspace::search::Source"] {
+        <<enumeration>>
+        File
+        Buffer
+    }
+    class LineMatch["workspace::search::LineMatch"] {
+        +range: Range~usize~
+        +line: usize
+        +column: usize
+        +preview: String
+        +preview_range: Range~usize~
+    }
+    class SearchDone["workspace::search::SearchDone"] {
+        -search: SearchId
+        -summary: SearchSummary
+        -problems: Vec~WorkspaceError~
+        +search() SearchId
+        +summary() SearchSummary
+        +problems() slice of WorkspaceError
+    }
+    class SearchSummary["workspace::search::SearchSummary"] {
+        +files: usize
+        +files_with_matches: usize
+        +matches: usize
+        +large: usize
+        +binary: usize
+        +truncated: bool
+        +end: End
+    }
+    class End["workspace::search::End"] {
+        <<enumeration>>
+        Finished
+        Stopped
+        MatchLimit
+    }
+    class Regex["regex::Regex"]
+    class Folder["workspace::folder::Folder"]
+    class Buffers["workspace::buffers::Buffers"]
+
+    Query ..> Pattern : compile makes
+    Pattern *-- Query
+    Pattern *-- Regex
+    Pattern ..> Matches : find_iter gives
+    ProjectSearch ..> SearchJob : start makes
+    ProjectSearch ..> Buffers : start copies, accepts asks
+    ProjectSearch ..> FileResults : accepts
+    ProjectSearch ..> SearchDone : finish
+    SearchJob *-- Folder : a clone
+    SearchJob *-- Pattern
+    SearchJob *-- "0..*" BufferText
+    SearchJob *-- SearchLimits
+    SearchJob ..> FileResults : run hands out
+    SearchJob ..> SearchDone : run returns
+    FileResults *-- Source
+    FileResults *-- "0..*" LineMatch
+    FileResults *-- SearchId
+    SearchDone *-- SearchSummary
+    SearchSummary *-- End
+```
+
+- `run` walks the files the ignore rules include, as the explorer orders
+  them, through the same walk as the finder (30.6), never through a link;
+  it skips a file over `max_file_bytes` unread and a binary one, and
+  counts each in `SearchSummary`. A stop from the owner or a `Break` from
+  the caller ends it as `End::Stopped`, and the match limit as
+  `End::MatchLimit`.
+
+### 30.6 The file finder's index
+
+`files` also holds the file finder's index (M4.15, ADR-0085). The owner
+keeps a `Finder`: `read` gives an `IndexJob` that walks the folder's
+files the ignore rules include, at most `MAX_INDEXED` (100,000) and
+`MAX_INDEXED_BYTES` (16 MiB) of paths, within `Reach` (the explorer's
+10,000 entries a folder, 256 folders deep, 100,000 entries held at
+once), into a `FileIndex`, which `finish_read` keeps unless a later read
+replaced it or `stop_read` stopped it. `rank` gives a `RankJob` over the
+shared index for one query, which gives up with nothing once `latest`
+names a newer one, and `finish_rank` keeps its `Ranking` only for the
+latest query. `FileIndex::rank` scores each path that holds the query's
+characters in order, with a private `Matcher`, and lists the best 1,000
+as `Ranked`s.
+
+```mermaid
+classDiagram
+    direction LR
+    class FinderMod["workspace::files"] {
+        <<module>>
+        +MAX_INDEXED: usize
+        +MAX_INDEXED_BYTES: usize
+        +MAX_WALK_DEPTH: usize
+    }
+    class Finder["workspace::files::Finder"] {
+        -next_request: u64
+        -reading: Option~u64~
+        -stop: Option~Arc~AtomicBool~~
+        -index: Option~Arc~FileIndex~~
+        -latest: Arc~AtomicU64~
+        +new() Finder
+        +read(folder) IndexJob
+        +stop_read()
+        +finish_read(done) bool
+        +index() Option~FileIndex~
+        +is_reading() bool
+        +rank(query) Option~RankJob~
+        +finish_rank(done) Option~Ranking~
+    }
+    class IndexJob["workspace::files::IndexJob"] {
+        -folder: Folder
+        -request: u64
+        -limits: IgnoreLimits
+        -reach: Reach
+        -max_files: usize
+        -max_bytes: usize
+        -stop: Arc~AtomicBool~
+        +run() IndexDone
+    }
+    class Reach["workspace::files::Reach"] {
+        -entries: usize
+        -depth: usize
+        -held: usize
+        -DEFAULT: Reach
+    }
+    class IndexDone["workspace::files::IndexDone"] {
+        -request: u64
+        -index: FileIndex
+        +index() FileIndex
+    }
+    class FileIndex["workspace::files::FileIndex"] {
+        -paths: Vec~PathBuf~
+        -truncated: bool
+        -problems: Vec~Arc~WorkspaceError~~
+        +new(paths) FileIndex
+        +paths() slice of PathBuf
+        +len() usize
+        +is_empty() bool
+        +is_truncated() bool
+        +problems() Iterator of WorkspaceError
+        +rank(query) Ranking
+    }
+    class RankJob["workspace::files::RankJob"] {
+        -index: Arc~FileIndex~
+        -query: String
+        -request: u64
+        -latest: Arc~AtomicU64~
+        +query() str
+        +run() RankDone
+    }
+    class RankDone["workspace::files::RankDone"] {
+        -request: u64
+        -ranking: Ranking
+        +ranking() Ranking
+    }
+    class Ranking["workspace::files::Ranking"] {
+        +matches: Vec~Ranked~
+        +total: usize
+    }
+    class Ranked["workspace::files::Ranked"] {
+        +path: PathBuf
+        +score: u32
+        +matched: Vec~Range~usize~~
+    }
+    class Matcher["workspace::files::finder::Matcher"]
+    class Folder["workspace::folder::Folder"]
+    class IgnoreLimits["workspace::folder::IgnoreLimits"]
+
+    Finder ..> IndexJob : read makes
+    Finder ..> IndexDone : finish_read takes
+    Finder o-- "0..1" FileIndex : shared
+    Finder ..> RankJob : rank makes
+    Finder ..> RankDone : finish_rank takes
+    IndexJob *-- Folder : a clone
+    IndexJob *-- IgnoreLimits
+    IndexJob *-- Reach
+    IndexJob ..> IndexDone : run returns
+    IndexDone *-- FileIndex
+    RankJob o-- FileIndex : shared
+    RankJob ..> RankDone : run returns
+    RankDone *-- Ranking
+    FileIndex ..> Ranking : rank makes
+    FileIndex ..> Matcher : rank scores with
+    Ranking *-- "0..1000" Ranked
+```
+
+- A read holds only the ignore files of the folders on its path, so each
+  path is judged as the explorer judges it and the 1 MiB budget of one
+  `Ignore` applies to one path at a time; search's walk (30.5) is the
+  same.
+
 ## 31. Error enums across crates
 
 Each crate has its own error enum that implements `Display` and
@@ -7099,7 +7381,9 @@ names a buffer that is not open (`NoBuffer`), read-only
 (`ReadOnlyBuffer`, with its `buffers::ReadOnly`) or already saving
 (`SaveInFlight`), a folder the file tree does not read (`NotBrowsable`),
 and a session file that is not a session (`BadSessionFile`) or holds
-another folder's (`OtherFolder`) (30.2 to 30.4). M4.14 adds
+another folder's (`OtherFolder`) (30.2 to 30.4). M4.15 wraps the
+`regex::RegexError` of a search pattern the regex refuses in `Query`
+(30.5). M4.14 adds
 `TrustRefused`, with the `trust::Refusal` of a folder that is never
 trusted (30.1). `xtask`
 turns a `CoreError` into the text of `Error::Usage`. The boxes list only
@@ -7259,7 +7543,9 @@ classDiagram
         NotBrowsable
         BadSessionFile
         OtherFolder
+        Query
     }
+    class RegexError["regex::RegexError"]
     class IconError["gui::icon::IconError"]
     class TtfErrorKind["font::ttf::ErrorKind"]
     class OutlineErrorKind["font::outline::ErrorKind"]
@@ -7344,6 +7630,7 @@ classDiagram
     WorkspaceError *-- CodecError : Toml, Edit
     WorkspaceError *-- TextError : Save, Load
     WorkspaceError *-- IoError : Read, CreateFolder
+    WorkspaceError *-- RegexError : Query
     WorkspaceError o-- WorkspaceError : Unwritable
 ```
 
@@ -7435,7 +7722,7 @@ The main files these diagrams were drawn from:
   `settings.rs`, for section 32
 - `crates/workspace/src/lib.rs`, `error.rs`, `folder.rs`,
   `folder/glob.rs`, `trust.rs`, `settings.rs`, `buffers.rs`, `files.rs`,
-  `session.rs`
+  `files/finder.rs`, `search.rs`, `session.rs`
 - `crates/codec/Cargo.toml`, `crates/text/Cargo.toml`,
   `crates/platform/Cargo.toml`, `crates/gfx/Cargo.toml`,
   `crates/font/Cargo.toml`, `crates/gui/Cargo.toml`,

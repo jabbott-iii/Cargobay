@@ -165,6 +165,7 @@ dependencies = [
  "cargobay-codec",
  "cargobay-core",
  "cargobay-platform",
+ "cargobay-regex",
  "cargobay-text",
 ]
 

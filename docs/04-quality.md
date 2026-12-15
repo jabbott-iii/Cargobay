@@ -446,10 +446,15 @@ The design is ADR-0027's; the engine's rustdoc
   Down and typing) on each of M1.1's crafted 100 MB lines (M4.2,
   ADR-0065); and opening a 100 MB file of short lines into a buffer, as a
   worker and the main loop do, against the open budget of 1 s
-  (`workspace/buffers/open/100mb`, M4.11). The `editor` and `workspace`
-  suites' rustdoc describes the files. Highlighting a 10k-line file, project search, and
-  startup come with their tasks, which record them with `--save` on the
-  reference machine (ADR-0035).
+  (`workspace/buffers/open/100mb`, M4.11); and project search of
+  Cargobay's own repository, warm, against the budget of 300 ms, for a
+  word ignoring case and for a regular expression, reading the finder's
+  index of the repository, and ranking a made-up index of 100,000 paths
+  (`workspace/search/repo_literal`, `repo_regex`,
+  `workspace/files/index_repo`, `rank_100k`, M4.15). The `editor` and
+  `workspace` suites' rustdoc describes the files. Highlighting a
+  10k-line file and startup come with their tasks, which record them
+  with `--save` on the reference machine (ADR-0035).
 - A change that slows a suite by more than 10% against the baseline must
   say so and why. Repeat a run that marks a suite before reading it as a
   slowdown: the text suites' baseline was recorded from a whole run, and a

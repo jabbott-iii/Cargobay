@@ -77,6 +77,8 @@ Built, with the roadmap task that built it:
 
 Not yet, with the roadmap task that adds it:
 
+- in `file`, opening a regular file beneath a folder without following
+  a link at any step or waiting on a pipe — M4.17 (ADR-0087).
 - `watch` (inotify) — M4.5.
 - `process` on Linux — M5.7.
 - `pty` on Linux — M5.9.

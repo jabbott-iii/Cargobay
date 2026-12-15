@@ -15,7 +15,7 @@
 //! The error type for `cargobay-workspace`.
 //!
 //! New in Cargobay (M4.7, ADR-0067), with the errors of buffers, the file
-//! tree and sessions from M4.11.
+//! tree and sessions from M4.11, and of search queries from M4.15.
 
 use std::error::Error;
 use std::fmt;
@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 use cargobay_codec::CodecError;
 use cargobay_core::path::{self, PathError};
+use cargobay_regex::RegexError;
 use cargobay_text::TextError;
 
 use crate::trust::Refusal;
@@ -32,7 +33,8 @@ use crate::trust::Refusal;
 /// Errors produced by `cargobay-workspace`: opening a [folder](crate::folder),
 /// reading its ignore files, the [trust store](crate::trust), the
 /// [settings](crate::settings), [buffers](crate::buffers), the
-/// [file tree](crate::files) and [sessions](crate::session).
+/// [file tree](crate::files), [sessions](crate::session) and
+/// [search](crate::search).
 ///
 /// A call that returns one changes nothing in memory, and a file it would
 /// have written is as it was, except as [`WorkspaceError::Save`] says.
@@ -279,6 +281,13 @@ pub enum WorkspaceError {
         /// The folder the session was asked for.
         folder: PathBuf,
     },
+    /// A search's regular expression that `cargobay-regex` refused: it is
+    /// malformed, uses syntax the engine does not have, or passes one of its
+    /// limits ([`search::Query::compile`](crate::search::Query::compile)).
+    Query {
+        /// Why, with the offset in the pattern where it went wrong.
+        source: RegexError,
+    },
 }
 
 impl fmt::Display for WorkspaceError {
@@ -420,6 +429,7 @@ impl fmt::Display for WorkspaceError {
                 path::display(path),
                 path::display(folder)
             ),
+            Self::Query { source } => write!(f, "the search pattern is not valid: {source}"),
         }
     }
 }
@@ -432,6 +442,7 @@ impl Error for WorkspaceError {
             Self::Toml { source, .. } | Self::Edit { source, .. } => Some(source),
             Self::Save { source, .. } | Self::Load { source, .. } => Some(source),
             Self::Unwritable { reason, .. } => Some(reason.as_ref()),
+            Self::Query { source } => Some(source),
             _ => None,
         }
     }

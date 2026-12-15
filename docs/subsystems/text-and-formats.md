@@ -962,7 +962,8 @@ Tests: the hand-made vectors and the property tests are in
   the difference).
 - Unicode classes for general categories and scripts used by language
   packs; case-insensitive matching with simple case folding.
-- Literal prefix acceleration for search.
+- Literal prefix acceleration for search, and a skip to the bytes a match
+  can start with when there is no prefix (M4.15, ADR-0086).
 
 Built in M4.8 as described here, with the syntax, input and Unicode data of
 ADR-0084 (patterns in the syntax of Rust's `regex` crate, leftmost-first;
@@ -1062,6 +1063,23 @@ steps a character at a time, not calling `find` where the rest of the
 chunk is shorter than the prefix. The cap keeps those last bytes few: a
 prefix of thousands of bytes made each chunk cost time quadratic in its
 length. A pattern anchored with `\A` tries only its start.
+
+A pattern with no literal prefix that cannot match the empty string may
+still have few bytes a match can start with: `(?i)rope` starts only with
+`R` or `r`, and `struct \w+` ignoring case only with `S` or `s` (M4.15,
+ADR-0086, which project search needed for its 300 ms budget). The
+compiler keeps a table of those bytes, the first byte of each character
+a match can start with, when it holds at most 64 of the 128 ASCII bytes:
+with more, as for `.`, the search stops at nearly every byte of most
+text, and skipping cost more than it saved (`.+x` searched 5% slower
+with it over Cargobay's 15 MB of text, `\w+`, whose table holds 63, 25%
+faster). When the VM has no threads, the search moves to the next byte
+of the chunk in the table, or to the chunk's end, from where the next
+chunk is read. Every byte in the table starts a character, so the place
+it moves to is a character boundary. Searches of Cargobay's text for
+`(?i)rope` and `(?i)struct \w+` went from about 518 ms and 577 ms to
+65 ms and 81 ms on the reference machine; patterns whose table is left
+out searched within 1% of their time before.
 
 ### Semantics
 

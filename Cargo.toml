@@ -56,6 +56,7 @@ cargobay-sys = { path = "crates/sys", version = "0.2.0" }
 cargobay-platform = { path = "crates/platform", version = "0.2.0" }
 cargobay-codec = { path = "crates/codec", version = "0.2.0" }
 cargobay-text = { path = "crates/text", version = "0.2.0" }
+cargobay-regex = { path = "crates/regex", version = "0.2.0" }
 cargobay-gfx = { path = "crates/gfx", version = "0.2.0" }
 cargobay-font = { path = "crates/font", version = "0.2.0" }
 cargobay-workspace = { path = "crates/workspace", version = "0.2.0" }

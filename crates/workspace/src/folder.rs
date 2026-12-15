@@ -580,6 +580,19 @@ impl Ignore {
         self.total
     }
 
+    /// Drops the ignore files of the folder `dir`, freeing their bytes: a
+    /// walk calls it as it leaves a folder, so that it holds only the files
+    /// of the folders on its path, as [`Folder::ignore_for`] would (M4.15,
+    /// ADR-0085). The root's exclude file stays.
+    pub(crate) fn forget(&mut self, dir: &Path) {
+        let Some(files) = key_of(dir).and_then(|key| self.files.remove(&key)) else {
+            return;
+        };
+        for file in [files.cargobay, files.git].into_iter().flatten() {
+            self.total = self.total.saturating_sub(file.bytes);
+        }
+    }
+
     /// Stores `file` as the `kind` file of the folder `key`.
     fn insert(&mut self, key: Vec<u8>, kind: Kind, file: IgnoreFile) {
         self.total = self.total.saturating_add(file.bytes);

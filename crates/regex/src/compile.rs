@@ -65,6 +65,10 @@ pub(crate) struct Program {
     pub(crate) anchored: bool,
     /// The literal text every match starts with, perhaps empty.
     pub(crate) prefix: String,
+    /// The bytes a match can start with, when the pattern has no literal
+    /// prefix to search for and cannot match the empty string
+    /// ([`Hir::first_bytes`](crate::hir::Hir::first_bytes), ADR-0086).
+    pub(crate) starts: Option<Box<[bool; 256]>>,
 }
 
 /// `pc` as an index: a `u32` always fits in a `usize` on the 32- and 64-bit
@@ -101,14 +105,34 @@ pub(crate) fn compile(parsed: &Parsed, limits: Limits) -> Result<Program, RegexE
     compiler.compile(&parsed.hir)?;
     compiler.emit(Inst::Save(1))?;
     compiler.emit(Inst::Match)?;
+    let prefix = parsed.hir.prefix();
+    let starts = if prefix.is_empty() {
+        parsed
+            .hir
+            .first_bytes()
+            .filter(|table| {
+                table.iter().take(128).filter(|&&start| start).count() <= MAX_ASCII_STARTS
+            })
+            .map(Box::new)
+    } else {
+        None
+    };
     Ok(Program {
         insts: compiler.insts,
         classes: compiler.classes,
         slots,
         anchored: parsed.hir.is_anchored(),
-        prefix: parsed.hir.prefix(),
+        prefix,
+        starts,
     })
 }
+
+/// The most ASCII bytes a table of first bytes may hold for a search to
+/// skip with it (ADR-0086). With more, as for `.`, a search stops at
+/// nearly every byte of most text, and the skip costs more than it saves:
+/// over Cargobay's 15 MB of text, `.+x` searched 5% slower with it, and
+/// `\w+`, whose table holds 63, 25% faster.
+const MAX_ASCII_STARTS: usize = 64;
 
 fn error() -> RegexError {
     RegexError::Pattern {
@@ -330,6 +354,37 @@ mod tests {
     fn program(pattern: &str) -> Program {
         let parsed = parse(pattern, Options::default(), Limits::DEFAULT).unwrap();
         compile(&parsed, Limits::DEFAULT).unwrap()
+    }
+
+    /// The bytes a program skips to, if any.
+    fn starts(program: &Program) -> Option<Vec<u8>> {
+        let table = program.starts.as_deref()?;
+        Some((0..=255u8).filter(|&b| table[usize::from(b)]).collect())
+    }
+
+    #[test]
+    fn a_program_skips_to_its_first_bytes_only_without_a_prefix() {
+        // Folding leaves no literal prefix, so the search skips to `r`s.
+        let folded = program("(?i)rope");
+        assert_eq!(folded.prefix, "");
+        assert_eq!(starts(&folded), Some(vec![b'R', b'r']));
+        // A prefix is searched for instead.
+        let literal = program("rope");
+        assert_eq!((literal.prefix.as_str(), starts(&literal)), ("rope", None));
+        // A pattern that can match nothing can start anywhere.
+        assert_eq!(starts(&program("a*")), None);
+        assert_eq!(starts(&program("(?m)^")), None);
+        assert_eq!(
+            starts(&program(r"\w+")).map(|b| b.contains(&b'_')),
+            Some(true)
+        );
+        // `.` would stop at nearly every byte: no skip.
+        assert_eq!(starts(&program(".+x")), None);
+        assert_eq!(starts(&program("[^a]")), None);
+        // 64 ASCII bytes are kept, 65 are not.
+        let sixty_four = program("[\x00-\x3F]");
+        assert_eq!(starts(&sixty_four).map(|b| b.len()), Some(64));
+        assert_eq!(starts(&program("[\x00-\x40]")), None);
     }
 
     #[test]

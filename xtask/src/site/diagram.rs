@@ -260,7 +260,7 @@ mod tests {
             failures.len(),
             failures.join("\n")
         );
-        assert_eq!(count, 143);
+        assert_eq!(count, 145);
     }
 
     #[test]

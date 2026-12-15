@@ -124,7 +124,8 @@ Built, with the roadmap task that built it:
 
 Not yet, with the roadmap task that adds it:
 
-- search — M4.4.
+- find and replace in a file — M4.16.
+- the Search view and the file finder — M4.4.
 - the terminal panel — M5.4.
 - the Toolchains panel — M5.6.
 - highlighting — M6.2.

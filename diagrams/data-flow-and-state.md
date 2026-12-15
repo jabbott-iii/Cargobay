@@ -108,7 +108,7 @@ flowchart TB
   group, but is not atomic: a crash or a full disk during it leaves the
   new text's start over the old text's end.
 
-## 2. Data flow: buffers, the file tree, watching and sessions around the text engine (built, and planned where watching and recovery add to it)
+## 2. Data flow: buffers, the file tree, search, watching and sessions around the text engine (built, and planned where watching, recovery and the Search view add to it)
 
 The workspace wraps section 1: buffers keyed by canonical path, loaded
 and saved by jobs that a worker runs, a folder's file tree read a folder
@@ -123,8 +123,10 @@ the save's question, whose answer is tied to its file (M4.12). The
 binary shows the workbench in the window (M4.3, ADR-0082): its worker
 threads run the jobs and send each result back to the main loop on a
 channel, Ctrl+S saves, and a folder's session is restored when the
-folder opens and saved when the window closes. Watching is M4.5's, and
-recovery M4.9's.
+folder opens and saved when the window closes. Project search and the
+file finder's index are built in `workspace` (M4.15, ADR-0085), headless:
+the Search view and the finder that show them, and the binary's jobs that
+run them, are M4.4's. Watching is M4.5's, and recovery M4.9's.
 
 ```mermaid
 flowchart TB
@@ -139,6 +141,8 @@ flowchart TB
     meta(["platform::file<br/>metadata: link count,<br/>owner and group (M4.10),<br/>the FileId (M4.12)"])
     files(["workspace::files<br/>FileTree: a folder at a<br/>time, at most 10,000<br/>entries a folder, each<br/>with its ignore<br/>state (M4.11)"])
     folder(["workspace::folder<br/>the ignore files (M4.7)"])
+    search(["workspace::search<br/>ProjectSearch, SearchJob:<br/>the included files and<br/>open buffers' text, at<br/>most 10,000 matches<br/>(M4.15)"])
+    finder(["workspace::files<br/>Finder, FileIndex: every<br/>included file, at most<br/>100,000, ranked a query<br/>at a time (M4.15)"])
     watcher(["platform file watching<br/>inotify<br/>planned M4.5"])
     watch(["workspace::watch<br/>debounced file events,<br/>polling fallback<br/>planned M4.5"])
     session(["workspace::session<br/>Session: the editors,<br/>splits, selections and<br/>scroll, read within<br/>limits (M4.11)"])
@@ -167,6 +171,15 @@ flowchart TB
     worker -->|"ReadDirDone: a Listing,<br/>or its error (M4.11)"| files
     wb -->|"open_folder, expand,<br/>collapse (M4.13)"| files
     files -->|"FileTree::rows: the<br/>explorer's rows, ignored<br/>ones dimmed (M4.13)"| wb
+    buffers -->|"each open buffer's Rope,<br/>id and version, copied<br/>as a search starts (M4.15)"| search
+    disk -->|"the included files, none<br/>past 16 MiB or binary,<br/>decoded as a load<br/>decodes (M4.15)"| search
+    disk -->|"the included files'<br/>paths, links not<br/>followed (M4.15)"| finder
+    folder -->|"Ignore: only the folders<br/>on the walk's path (M4.15)"| search
+    folder -->|"Ignore: only the folders<br/>on the walk's path (M4.15)"| finder
+    wb -.->|"a Query,<br/>planned M4.4"| search
+    search -.->|"FileResults as they come,<br/>an older search's or buffer<br/>version's dropped,<br/>planned M4.4"| wb
+    wb -.->|"the finder's query,<br/>planned M4.4"| finder
+    finder -.->|"the latest query's<br/>Ranking, planned M4.4"| wb
     buffers -.->|"reload or merge prompts<br/>after an outside change,<br/>planned M4.5"| user
     fsEvents -.->|"changed paths,<br/>planned M4.5"| watcher
     watcher -.->|"file events,<br/>planned M4.5"| watch
@@ -185,7 +198,7 @@ flowchart TB
     classDef store fill:#1168bd,stroke:#0b4884,color:#ffffff
     class user person
     class fsEvents,disk external
-    class text,wb,cmds,buffers,worker,meta,files,folder,session built
+    class text,wb,cmds,buffers,worker,meta,files,folder,session,search,finder built
     class sessionStore store
     class watcher,watch,recovery planned
 ```
@@ -202,7 +215,10 @@ flowchart TB
 - Each result carries what it was made for: a save its buffer, version
   and ticket, so a save of a closed buffer is `SaveReport::Stale`; a
   folder's read its request, so `FileTree::finish` drops one that a later
-  read replaced.
+  read replaced; a search's results their search and, for an open
+  buffer, its version, so `ProjectSearch::accepts` drops one of an older
+  search or an edited buffer; and a ranking its query, so
+  `Finder::finish_rank` drops one an older query made (M4.15).
 - The reload or merge prompts after an outside change come with file
   watching (M4.5), whose acceptance checks them.
 - Only the main thread touches buffers; other threads get immutable rope
