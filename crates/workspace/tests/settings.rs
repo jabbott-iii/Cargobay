@@ -534,6 +534,46 @@ fn a_workspace_s_linked_settings_file_is_neither_read_nor_written() {
 }
 
 #[test]
+fn a_folder_swapped_for_a_link_after_it_opened_has_its_own_settings_read() {
+    let test = "a_folder_swapped_for_a_link_after_it_opened_has_its_own_settings_read";
+    let scratch = Scratch::new("swapped");
+    scratch.write_workspace("[editor]\ntab_size = 2\n");
+    let elsewhere = scratch.0.join("elsewhere");
+    fs::create_dir_all(elsewhere.join(".cargobay")).expect("make the target");
+    fs::write(
+        elsewhere.join(".cargobay/settings.toml"),
+        "[editor]\ntab_size = 8\n",
+    )
+    .expect("write the target's settings");
+    let work = scratch.0.join("work");
+    if let Err(cargobay_platform::Error::Unsupported { .. }) =
+        cargobay_platform::file::Root::open(&work)
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "SKIPPED: {test}: this system reads files by name until M11.8 and M12.2"
+        );
+        return;
+    }
+    let trusted = scratch.trust(true);
+    let folder = scratch.folder();
+    // Another program moves the folder aside and puts a link to another
+    // at its name, after it opened (M4.18, ADR-0090).
+    let aside = scratch.0.join("work.aside");
+    fs::rename(&work, &aside).expect("move the folder aside");
+    if !linked(test, &elsewhere, &work) {
+        fs::rename(&aside, &work).expect("put it back");
+        return;
+    }
+    let file = SettingsFile::workspace(&folder, &trusted).expect("trusted");
+    fs::remove_file(&work).expect("remove the link");
+    fs::rename(&aside, &work).expect("put it back");
+    assert!(file.problem().is_none(), "{:?}", file.problem());
+    let settings = Settings::resolve(&schema(), None, Some(&file));
+    assert_eq!(settings.integer("editor.tab_size"), Some(2));
+}
+
+#[test]
 fn a_linked_cargobay_folder_is_neither_read_nor_written() {
     let test = "a_linked_cargobay_folder_is_neither_read_nor_written";
     let scratch = Scratch::new("linkdir");

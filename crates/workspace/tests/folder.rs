@@ -208,6 +208,23 @@ fn a_folder_opens_by_its_canonical_path() {
     assert!(matches!(Folder::open(""), Err(WorkspaceError::Path(_))));
 }
 
+#[test]
+fn folders_are_equal_by_their_root_and_a_clone_reads_once_the_first_drops() {
+    let scratch = Scratch::new("equal");
+    scratch.write("a/.gitignore", "target/\n");
+    fs::create_dir_all(scratch.0.join("b")).unwrap();
+    let a = Folder::open(scratch.0.join("a")).unwrap();
+    // Each opened on its own, so each holds its own root (M4.18).
+    assert_eq!(a, Folder::open(scratch.0.join("b/../a")).unwrap());
+    assert_ne!(a, Folder::open(scratch.0.join("b")).unwrap());
+    let clone = a.clone();
+    assert_eq!(clone, a);
+    drop(a);
+    let (ignore, errors) = clone.ignore_for(Path::new("target/x"), &IgnoreLimits::DEFAULT);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(ignore.is_ignored(Path::new("target"), true));
+}
+
 /// A tree with ignore files at three levels, in a scratch folder named
 /// for the test.
 fn tree(name: &str) -> (Scratch, Folder) {
@@ -412,6 +429,43 @@ fn ignore_files_are_not_read_through_a_linked_folder() {
     let none = folder.read_ignore_files(Path::new("file/x"), &mut ignore, &IgnoreLimits::DEFAULT);
     assert!(none.is_empty());
     assert_eq!(ignore.total_bytes(), 0);
+}
+
+#[test]
+fn a_root_swapped_after_it_opened_keeps_its_own_ignore_files() {
+    let test = "a_root_swapped_after_it_opened_keeps_its_own_ignore_files";
+    let scratch = Scratch::new("swapped");
+    scratch.write("root/.git/info/exclude", "x.txt\n");
+    scratch.write("root/sub/.gitignore", "y.txt\n");
+    // A folder with neither `.git` nor `sub`.
+    fs::create_dir_all(scratch.0.join("outside")).expect("make the other folder");
+    let root = scratch.0.join("root");
+    if let Err(cargobay_platform::Error::Unsupported { .. }) =
+        cargobay_platform::file::Root::open(&root)
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "SKIPPED: {test}: this system reads files by name until M11.8 and M12.2"
+        );
+        return;
+    }
+    let folder = Folder::open(&root).expect("open the root");
+    // Another program moves the root aside and puts a link to the other
+    // folder at its path, after it opened (M4.18, ADR-0090).
+    let aside = scratch.0.join("root.aside");
+    fs::rename(&root, &aside).expect("move the root aside");
+    if let Err(reason) = link(&scratch.0.join("outside"), &root) {
+        fs::rename(&aside, &root).expect("put it back");
+        let _ = writeln!(io::stderr(), "SKIPPED: {test}: no link: {reason}");
+        return;
+    }
+    let (ignore, errors) = folder.ignore_for(Path::new("sub/y.txt"), &IgnoreLimits::DEFAULT);
+    fs::remove_file(&root).expect("remove the link");
+    fs::rename(&aside, &root).expect("put it back");
+    assert!(errors.is_empty(), "{errors:?}");
+    // The folder held still has both files, which still apply.
+    assert!(ignore.is_ignored(Path::new("x.txt"), false));
+    assert!(ignore.is_ignored(Path::new("sub/y.txt"), false));
 }
 
 #[test]

@@ -28,6 +28,20 @@
 //! `.cargobay/settings.toml` ([`Folder::settings_file`]). A workspace of
 //! several roots holds one `Folder` for each.
 //!
+//! It also holds the root open where the system can
+//! ([`cargobay_platform::file::Root`], Linux today), and every file read
+//! beneath it, its ignore files, its settings and the files a search reads,
+//! is opened from that held folder rather than by the root's path
+//! (M4.18, ADR-0091). So a program that can write in the folder above the
+//! root, and swaps the whole root for a link to another folder after it
+//! opened, can make no read come from another folder: the folder that
+//! opened is still the one read, even moved, and it is the folder its
+//! canonical path named when it opened, since no name of that path may be
+//! a link (ADR-0092). Listing a folder still goes by its path
+//! (ADR-0090), so after such a swap the explorer and a search can list the
+//! names at the root's path, while any file read under those names comes
+//! from the held folder, or is not there.
+//!
 //! # Ignore files
 //!
 //! An ignore file is a `.gitignore` or a `.cargobayignore`, in any folder
@@ -86,6 +100,7 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use cargobay_core::path;
+use cargobay_platform::file;
 
 use crate::WorkspaceError;
 use crate::read::{self, Links};
@@ -107,15 +122,38 @@ pub const GIT_IGNORE: &str = ".gitignore";
 /// to it in a worktree or a submodule.
 pub const GIT_DIR: &str = ".git";
 
-/// A workspace root: a directory, by its canonical path.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A workspace root: a directory, by its canonical path, held open where
+/// the system can (the [module documentation](self#folders)).
+///
+/// Clones share the folder held, and one descriptor holds it. Two folders
+/// are equal when their roots' canonical paths are, whichever folder each
+/// holds.
+#[derive(Clone, Debug)]
 pub struct Folder {
     root: PathBuf,
+    /// The root held open, which every read beneath it starts from; `None`
+    /// on a system that cannot hold one yet (every system but Linux, until
+    /// M11.8 and M12.2), where reads go by the root's path.
+    held: Option<file::Root>,
 }
 
+impl PartialEq for Folder {
+    fn eq(&self, other: &Self) -> bool {
+        self.root == other.root
+    }
+}
+
+impl Eq for Folder {}
+
 impl Folder {
-    /// Opens the directory at `path`, by its canonical path. It does not
-    /// look at trust, settings or ignore files.
+    /// Opens the directory at `path`, by its canonical path, and holds it
+    /// open where the system can (M4.18, ADR-0091). It does not look at
+    /// trust, settings or ignore files.
+    ///
+    /// The canonical path has no symbolic link in it, so a link found at
+    /// any of its names when the root is held was put there since: it is
+    /// refused as [`WorkspaceError::NotAFolder`], as a file there is, so
+    /// the folder held is the one the canonical path named (ADR-0092).
     ///
     /// It blocks on the file system, so call it on a worker.
     ///
@@ -123,14 +161,36 @@ impl Folder {
     ///
     /// [`WorkspaceError::Path`] when `path` cannot be canonicalized: it is
     /// empty, missing, or cannot be reached. [`WorkspaceError::NotAFolder`]
-    /// when it is not a directory.
+    /// when it is not a directory. [`WorkspaceError::Read`] when it cannot
+    /// be read or held otherwise.
     pub fn open(path: impl AsRef<Path>) -> Result<Folder, WorkspaceError> {
         let root = path::canonicalize(path)?;
-        match std::fs::metadata(&root) {
-            Ok(metadata) if metadata.is_dir() => Ok(Folder { root }),
-            Ok(_) => Err(WorkspaceError::NotAFolder { path: root }),
-            Err(source) => Err(WorkspaceError::Read { path: root, source }),
+        match file::Root::open(&root) {
+            Ok(held) => Ok(Folder {
+                root,
+                held: Some(held),
+            }),
+            Err(cargobay_platform::Error::Unsupported { .. }) => match std::fs::metadata(&root) {
+                Ok(metadata) if metadata.is_dir() => Ok(Folder { root, held: None }),
+                Ok(_) => Err(WorkspaceError::NotAFolder { path: root }),
+                Err(source) => Err(WorkspaceError::Read { path: root, source }),
+            },
+            Err(cargobay_platform::Error::NotAFolder { .. }) => {
+                Err(WorkspaceError::NotAFolder { path: root })
+            }
+            Err(cargobay_platform::Error::Io { source, .. }) => {
+                Err(WorkspaceError::Read { path: root, source })
+            }
+            Err(other) => Err(WorkspaceError::Read {
+                path: root,
+                source: std::io::Error::other(other),
+            }),
         }
+    }
+
+    /// The root held open, if the system holds one.
+    pub(crate) fn held(&self) -> Option<&file::Root> {
+        self.held.as_ref()
     }
 
     /// The root's canonical path.
@@ -177,29 +237,28 @@ impl Folder {
         let Some(key) = key_of(dir) else {
             return errors;
         };
-        let Some(base) = real_dir(&self.root, dir) else {
-            return errors;
-        };
+        // No look at the path decides whether a file is read: the read
+        // beneath the root, from the root held open, refuses a link or
+        // something else that is not a folder on the way, which leaves no
+        // file. So a root swapped at its path after it opened still has
+        // its own files read (M4.18, ADR-0091).
+        let base = self.root.join(dir);
         for (name, kind) in [(CARGOBAY_IGNORE, Kind::Cargobay), (GIT_IGNORE, Kind::Git)] {
             let room = ignore.room(&key, kind, limits);
-            match read_file(&self.root, &base.join(name), limits, room) {
+            match read_file(self, &base.join(name), limits, room) {
                 Ok(Some(file)) => ignore.insert(key.clone(), kind, file),
-                Ok(None) => {}
+                Ok(None) | Err(WorkspaceError::NotBrowsable { .. }) => {}
                 Err(error) => errors.push(error),
             }
         }
         if key.is_empty() {
-            let git = self.root.join(GIT_DIR);
-            let is_dir = |path: &Path| {
-                std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
-            };
-            if is_dir(&git) && is_dir(&git.join("info")) {
-                let room = ignore.room_for_exclude(limits);
-                match read_file(&self.root, &git.join("info").join("exclude"), limits, room) {
-                    Ok(Some(file)) => ignore.set_exclude(file),
-                    Ok(None) => {}
-                    Err(error) => errors.push(error),
-                }
+            let exclude = self.root.join(GIT_DIR).join("info").join("exclude");
+            let room = ignore.room_for_exclude(limits);
+            match read_file(self, &exclude, limits, room) {
+                Ok(Some(file)) => ignore.set_exclude(file),
+                // A `.git` that is a file, as in a worktree, or a link.
+                Ok(None) | Err(WorkspaceError::NotBrowsable { .. }) => {}
+                Err(error) => errors.push(error),
             }
         }
         errors
@@ -242,16 +301,16 @@ pub(crate) fn real_dir(root: &Path, dir: &Path) -> Option<PathBuf> {
     Some(path)
 }
 
-/// Reads and parses the ignore file at `path` beneath `root`, not
+/// Reads and parses the ignore file at `path` beneath `folder`'s root, not
 /// following a link at any name on the way, if it fits in `room`, the
 /// bytes the [`Ignore`] it goes into has left.
 fn read_file(
-    root: &Path,
+    folder: &Folder,
     path: &Path,
     limits: &IgnoreLimits,
     room: u64,
 ) -> Result<Option<IgnoreFile>, WorkspaceError> {
-    let Some(bytes) = read::bounded(path, limits.max_file_bytes, Links::Beneath(root))? else {
+    let Some(bytes) = read::bounded(path, limits.max_file_bytes, Links::Beneath(folder))? else {
         return Ok(None);
     };
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > room {

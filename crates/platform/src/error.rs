@@ -109,12 +109,14 @@ pub enum Error {
         call: &'static str,
     },
     /// Linux: a name on the way to a file opened beneath a folder
-    /// ([`file::open_beneath`](crate::file::open_beneath)) is a symbolic
-    /// link, or something else that is not a folder, so nothing is opened
-    /// through it (M4.17).
+    /// ([`file::open_beneath`](crate::file::open_beneath)), or a name of
+    /// the path of a folder to hold ([`file::Root::open`](crate::file::Root::open),
+    /// M4.18), is a symbolic link, or something else that is not a folder,
+    /// so nothing is opened through it (M4.17).
     NotAFolder {
-        /// The names from the folder down to that one, relative to the
-        /// folder.
+        /// The names down to that one: from the folder, relative to it,
+        /// for an open beneath it; the path given, down to that name, for a
+        /// folder to hold.
         path: PathBuf,
     },
     /// Linux: the file to open ([`file::open_beneath`](crate::file::open_beneath),

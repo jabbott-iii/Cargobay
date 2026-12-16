@@ -23,7 +23,12 @@ rustdoc is authoritative for the rules, names and limits; in short:
 - **A folder is one root,** opened by its canonical path, so that trust
   and every comparison of paths see one spelling. Its own files are in
   `.cargobay/` under it. A workspace of several roots holds one `Folder`
-  for each.
+  for each. `Folder::open` also holds the root open (`platform`'s
+  `file::Root`, one `O_PATH` descriptor its clones share, opened one name
+  at a time, refusing a link at any name of the canonical path), and
+  every read beneath it starts there, never from the root's path (M4.18,
+  ADR-0091, ADR-0092).
+  Two folders are equal when their canonical paths are.
 - **Ignore files follow gitignore(5).** A `.gitignore` or
   `.cargobayignore` in any folder applies below it, and the root's
   `.git/info/exclude` beneath them all. A `.git` is always ignored;
@@ -210,7 +215,14 @@ is authoritative; in short:
   it through `cargobay-platform`'s `file`. A folder's files
   (what search reads, its ignore files and its
   `.cargobay/settings.toml`) are opened with `file::open_beneath` from
-  the folder's root: each folder on the way by its name in the one
+  the root the `Folder` holds open (M4.18, ADR-0091), never from its
+  path, so a program that can write in the folder above the root and
+  swaps the whole root for a link after it opened cannot make a read come
+  from another folder (a folder's settings may fall back to the defaults,
+  since `.cargobay` is checked by path first):
+  the walk lists the names at the root's path (ADR-0090's backlog item),
+  and each is read from the folder held, or is not there. Then each
+  folder on the way is opened by its name in the one
   before it, refusing a symbolic link at every name, then the file's own
   name, checked to be a regular file in a way that opens no pipe or
   device, then opened to read and checked to be the same file. So a link
@@ -223,11 +235,9 @@ is authoritative; in short:
   which follows links but never waits on a pipe. A file whose size is
   past the limit is not read at all. A buffer still loads by its path
   through `text::file::load`, so a link swapped in after the load's
-  check is followed and a pipe waited on, until M4.19 (ADR-0090). The
-  root itself is opened by its path for each file, so a program that can
-  write in the folder above the root can still swap the whole root for
-  a link, until M4.18 (ADR-0090). On systems without
-  these opens (macOS until M11.8, Windows until M12.2) a read still
+  check is followed and a pipe waited on, until M4.19 (ADR-0090). On
+  systems without these opens (macOS until M11.8, Windows until M12.2) a
+  folder holds no root, and a read still
   checks a name, and with a folder's files each folder on the way, then
   opens it by name, as before M4.17.
 - **Results stream, and stale ones are dropped.** Each file's matches go
@@ -875,8 +885,8 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   link at the file's name beneath the root and follow it for the user's
   own files, refuse a link and a file where a folder is on the way with
   the folders down to it, refuse a path outside the root, up out of it
-  or the root itself, and read a missing root or folder as no file.
-  `search.rs`'s
+  or the root itself, and read a missing folder, or a root deleted after
+  it opened, as no file. `search.rs`'s
   `a_link_swapped_in_while_searching_never_shows_a_file_outside` runs
   2,000 searches while another thread swaps a folder of 32 files and a
   file for links outside the folder and back: no match comes from
@@ -884,6 +894,24 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   six runs, so it prints `SKIPPED:` where `platform` has no opens yet
   (macOS until M11.8, Windows until M12.2). `cargobay-platform`'s own tests swap each name between each
   step of an open (`docs/subsystems/sys-and-platform.md` → Tests).
+- The root held open (M4.18, ADR-0091): `search.rs`'s
+  `a_root_swapped_for_a_link_after_it_opened_is_still_the_one_read`
+  moves the whole root aside after `Folder::open` and puts a link to a
+  folder outside at its path: a search then finds only the held folder's
+  file, its `.gitignore` still leaves a file out, and a name only the
+  folder outside has is not there.
+  `a_root_swapped_while_searching_never_shows_a_file_outside` runs 2,000
+  searches while another thread swaps the root for a link outside and
+  back: no match comes from outside. `settings.rs`'s
+  `a_folder_swapped_for_a_link_after_it_opened_has_its_own_settings_read`
+  reads the held folder's `.cargobay/settings.toml` after the same swap.
+  Before M4.18, the first and last of these read the folder outside, and
+  the second found 138 matches from outside in one run; each prints
+  `SKIPPED:` where `platform` holds no root (macOS until M11.8, Windows
+  until M12.2). `folder.rs`'s
+  `folders_are_equal_by_their_root_and_a_clone_reads_once_the_first_drops`
+  compares folders by their root and reads a clone's ignore files after
+  the folder it came from is dropped.
 - The open budget (M4.11): `cargobay-bench`'s `workspace/buffers/open/100mb`
   opens a 100 MB file as a worker and the main loop would
   (`docs/04-quality.md` → "Benchmarks").

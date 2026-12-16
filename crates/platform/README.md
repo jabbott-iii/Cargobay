@@ -85,12 +85,17 @@ Built, with the roadmap task that built it:
   `file::open_regular`, the same by the path with links followed, for
   the user's own files; elsewhere `Error::Unsupported` — M4.17
   (ADR-0087, ADR-0089).
+- `file::Root`, a folder held open with one `O_PATH` descriptor that its
+  clones share, opened one name at a time from `/` and refusing a link at
+  any name of its path, which `file::open_beneath` starts from rather
+  than opening the root by its path each time, so a link put at the
+  root's path after it opened cannot make a read come from another
+  folder; while it is held, its file system cannot be unmounted;
+  elsewhere `Error::Unsupported` — M4.18 (ADR-0090, ADR-0091,
+  ADR-0092).
 
 Not yet, with the roadmap task that adds it:
 
-- a folder's root held open, which `file::open_beneath` starts from
-  rather than opening the root by its path each time — M4.18
-  (ADR-0090).
 - `watch` (inotify) — M4.5.
 - `process` on Linux — M5.7.
 - `pty` on Linux — M5.9.

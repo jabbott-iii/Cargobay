@@ -121,15 +121,21 @@ Built, with the roadmap task that built it:
   trust store following links as before, but never waiting on a pipe;
   and a file past its size limit never read. A buffer still loads by its
   path through `cargobay-text`, so a link swapped in after its check is
-  followed and a pipe waited on, until M4.19, and the root is opened by
-  its path for each read, until M4.18 (ADR-0090). Off Linux, until
+  followed and a pipe waited on, until M4.19 (ADR-0090). Off Linux, until
   M11.8 and M12.2, a file is still read by name after its check — M4.17
   (ADR-0087, ADR-0089).
+- the folder's root held open: `Folder::open` holds it with
+  `cargobay-platform`'s `file::Root`, one descriptor its clones share,
+  and every read beneath it starts there rather than from the root's
+  path, so a program that swaps the whole root for a link after it opened
+  cannot make a read come from another folder; the root is opened one
+  name at a time, refusing a link at any name of its canonical path, so
+  the folder held is the one that path named; two folders are equal when
+  their canonical paths are. Off Linux, until M11.8 and M12.2, a folder
+  holds no root — M4.18 (ADR-0090, ADR-0091, ADR-0092).
 
 Not yet, with the roadmap task that adds it:
 
-- the folder's root held open for every read beneath it — M4.18
-  (ADR-0090).
 - a buffer's load beneath its folder's root — M4.19 (ADR-0090).
 - `watch` — M4.5.
 

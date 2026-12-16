@@ -130,9 +130,10 @@ run them, are M4.4's. Every file `workspace` reads but a buffer is
 opened through `platform::file`: a folder's beneath its root without
 following a link at any name, so another program changing the folder
 cannot make such a read leave it through a link or wait on a pipe
-(M4.17, ADR-0087, ADR-0089); a buffer still loads by its path through
-`text` until M4.19, and the root is opened by its path for each read
-until M4.18 (ADR-0090). Watching is M4.5's, and recovery M4.9's.
+(M4.17, ADR-0087, ADR-0089), each starting from the root the folder
+holds open since it opened, never from the root's path (M4.18,
+ADR-0091); a buffer still loads by its path through `text` until M4.19
+(ADR-0090). Watching is M4.5's, and recovery M4.9's.
 
 ```mermaid
 flowchart TB

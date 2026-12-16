@@ -71,7 +71,8 @@ crates/sys/src/
   file beneath a folder is opened with `openat`, one name at a time
   (M4.17, ADR-0089): `std` opens a file only by its whole path, and its
   `std::fs::Dir`, which opens names in a folder it holds, is unstable in
-  Rust 1.100.0; the root's own open, and every metadata read and close,
+  Rust 1.100.0; the root's own open, once when the folder is held
+  (`file::Root`, M4.18, ADR-0091), and every metadata read and close,
   still go through `std`.
 - Every struct gets `const _: () = assert!(size_of::<T>() == N && align_of::<T>() == A);`
   per target, and `offset_of!` for its fields. An opaque type, which only
@@ -101,7 +102,7 @@ crates/sys/src/
 | `process` | Low-level spawn helpers `toolchain` builds on, over `std::process::Command` (ADR-0074): pipes, process groups, kill-tree |
 | `watch` | Directory watching (inotify / FSEvents / ReadDirectoryChangesW) |
 | `paths` | `user_dirs()`: `UserDirs`, the config, data, cache and log folders per OS |
-| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078); `open_beneath(root, relative)`: a regular file opened to read beneath a folder, each folder on the way opened by its name in the one before with `openat(2)` and `O_NOFOLLOW`, the file's own name checked with `O_PATH` first, which opens no pipe or device, then opened with `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, refusing a link at every name (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not plain and relative (`Error::NotBeneath`); `open_regular(path)`: the same two opens by the path, links followed, for the user's own files (M4.17, ADR-0087, ADR-0089) |
+| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078); `Root::open(path)`: a folder held open to open files beneath, one `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` descriptor that its clones share, each name of its path opened in the one before from `/` or the current folder, refusing a link at every name (`Error::NotAFolder`) (M4.18, ADR-0091, ADR-0092); `open_beneath(&root, relative)`: a regular file opened to read beneath a held folder, starting from its descriptor, never its path, each folder on the way opened by its name in the one before with `openat(2)` and `O_NOFOLLOW`, the file's own name checked with `O_PATH` first, which opens no pipe or device, then opened with `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, refusing a link at every name (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not plain and relative (`Error::NotBeneath`); `open_regular(path)`: the same two opens by the path, links followed, for the user's own files (M4.17, ADR-0087, ADR-0089) |
 | `dirs` | Standard tool locations: `android_sdk()`, `rustup_home()` |
 
 ### Invariants
@@ -136,7 +137,15 @@ crates/sys/src/
   waiting and refused, unread. Its metadata follows links as a save does;
   `open_beneath` refuses a link at every name beneath its root, and a
   folder it opened stays the folder it was, whatever is put at its name
-  later (M4.17). Off Linux it fails with `Error::Unsupported`
+  later (M4.17); so does the root itself, which a `Root` holds open from
+  `Root::open` until its last clone drops, so a link put at the root's
+  path after it opened cannot make a read come from another folder
+  (M4.18). `Root::open` refuses a link at every name of the path it is
+  given, so for a canonical path, which has none, the folder held is the
+  one the path named (ADR-0092). A held root keeps its file system
+  mounted: `umount` says it is busy, and after `umount -l` reads go on
+  in the detached tree until the last clone drops. Off Linux it fails
+  with `Error::Unsupported`
   until M11.8 and M12.2. It reports what the system says, so a file can
   change between the check and a save that relies on it (ADR-0068).
 
@@ -185,7 +194,15 @@ crates/sys/src/
   missing file, and an attribute set and read back. The opens need no
   server either (`linux::open`, M4.17, ADR-0087): a file read beneath the
   root at each depth; a missing file, folder or root not found; a root
-  that is not a folder; a path that is empty, absolute, or holds `.` or
+  that is not a folder; from M4.18 (ADR-0091, ADR-0092), a link at any
+  name of the root's path refused, with a trailing `/` or `.` too; a
+  root's path that goes up with `..`, is relative, or is `/` held, and
+  one that is empty or holds a NUL byte refused; a root held open still
+  read after a link to another folder takes its path, nothing found beneath a
+  root deleted while held, even once another folder takes its name, the
+  root held with `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` and close-on-exec,
+  and, in `file`'s own tests, a clone sharing the one descriptor and
+  reading after the first drops; a path that is empty, absolute, or holds `.` or
   `..` refused, and a NUL byte; a link at the file's name, and a link or
   a file where a folder is, with the folders down to it; a folder, a FIFO
   (made with `sys`'s `mkfifo`) and a socket at the file's name, the FIFO

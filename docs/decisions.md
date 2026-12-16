@@ -7732,7 +7732,7 @@ to its new name.
 
 ## ADR-0090 — Two new tasks close the races M4.17's review found outside it: M4.18 holds a folder's root open for every read beneath it, and M4.19 loads a buffer beneath its folder's root; M4.4 waits for both
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0091 answers M4.18's question: the root is held open
 - **Date:** 2026-12-15
 - **Context:**
   - M4.17's security review, on 2026-12-15, confirmed that every read
@@ -7818,3 +7818,170 @@ to its new name.
 - **Revisit when:** a probe or report shows a read or a load leaving its
   folder after M4.18 and M4.19; or M9.3 is about to take the explorer's
   names or the file index into an agent's context.
+
+## ADR-0091 — M4.18 holds a folder's root open: `Folder::open` opens it once as an `O_PATH` descriptor, and every read beneath it starts there
+
+- **Status:** Accepted; ADR-0092 changes how `Root::open` reaches the folder: it refuses a link at every name of the path, not only the last
+- **Date:** 2026-12-16
+- **Context:**
+  - Since M4.17, `platform::file::open_beneath` opens the root by its
+    path for every file it opens beneath it, links on the way followed
+    (ADR-0089). A program that can write in the folder above the root
+    can swap the whole root for a link between two reads: M4.17's
+    security review read 21,828 search matches from outside by rename,
+    and 188,437 by `RENAME_EXCHANGE`, in 10 s (ADR-0090).
+  - ADR-0090 made M4.18 the task that fixes this, and left how the root
+    is held as its `Decide first` question. There were two ways:
+    - Hold it open: `Folder::open` opens the root once, as an `O_PATH`
+      descriptor (one that only looks names up, reading nothing), and
+      every read beneath it starts from that descriptor. A folder moved
+      or swapped after it opened is still the one read.
+    - Keep its identity: `Folder` records the root's `FileId` (device,
+      inode number and birth time, ADR-0070), and each read opens the
+      root by its path and refuses it if the identity differs. No
+      descriptor is held, but every read still looks the root up by its
+      path, a swapped or moved root makes every read fail until the
+      folder opens again, and a root deleted and made again passes where
+      the file system reports no birth time and reuses the inode number.
+  - `Folder` is plain data today (`Clone`, `Debug`, `PartialEq`, `Eq`):
+    the binary clones it into its jobs, and nothing compares two
+    folders. `std::os::fd::OwnedFd` closes its descriptor when dropped,
+    and is `Send` and `Sync`.
+  - On 2026-12-16 the user was asked to choose between the two, and
+    chose the first, the recommended one.
+- **Decision** (the user chose the first of two on 2026-12-16):
+  - `cargobay-platform`'s `file` gets `Root`, a folder held open with
+    `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` and `O_CLOEXEC`. `Root::open`
+    follows links on the way to the folder, as the folder the caller
+    chose, but refuses one at the folder's own name: a caller passes a
+    canonical path, which has none, so a link there was put there since.
+    Clones share the one descriptor, which closes when the last clone
+    drops. `open_beneath` takes a `&Root` in place of the root's path, so
+    nothing opens a root by its path for a read any more. Every other
+    system fails with `Error::Unsupported`, until M11.8 and M12.2.
+  - `cargobay-workspace`'s `Folder::open` canonicalizes the path, as
+    today, then holds the root with `Root::open`. Where that is
+    unsupported, the folder holds none, and its reads go by name as they
+    do today on those systems. Two folders are equal when their
+    canonical roots are, as today, whichever folder each holds.
+  - `read::bounded`'s `Links::Beneath` takes the `Folder`, and starts
+    from its held root: the ignore files, a folder's
+    `.cargobay/settings.toml` and search. A workspace's `SettingsFile`
+    keeps its `Folder`, so its reads start there too.
+- **Consequences:**
+  - Good: a root swapped for a link, or moved, after the folder opened is
+    still the folder every read reaches, with nothing to compare and no
+    inode number to be reused. Each read makes one open fewer, the
+    root's by its path. M4.19 can open a buffer's file from the same
+    held root.
+  - Bad: an open folder holds one descriptor, whatever its clones; the
+    binary opens one folder. A folder removed while it is open is still
+    held, and every read in it finds nothing. A folder moved while open
+    is still read, and shown under the path it opened at. The explorer
+    and the walk still list a folder by its path (ADR-0090's backlog
+    item), so after a swap they can list names from the folder at the
+    path while every read comes from the held one; a name the held
+    folder lacks reads as no file. `SettingsFile`'s check of `.cargobay`
+    by its path before the read, which names a link `Linked`, looks at
+    the path too. The trust check (`trust::check`) and the session still
+    look at the folder by its path.
+  - Follow-up, in M4.18: `file::Root` and `open_beneath` from it; the
+    `Folder`, `read::bounded` and `SettingsFile` changes; tests that swap
+    the root after it opens; the `security-reviewer`'s `root` probe
+    rerun; `docs/subsystems/sys-and-platform.md`,
+    `docs/subsystems/editor.md`, the two crates' READMEs and the
+    diagrams.
+- **Alternatives considered:**
+  - Keep the root's `FileId` and compare it on every read: no descriptor
+    held and `Folder` stays plain data, but every read still looks the
+    root up by its path, a swapped root fails every read rather than
+    reading the folder that opened, and a root made again can pass where
+    the file system reports no birth time.
+- **Revisit when:** a user opens so many folders at once that their held
+  descriptors near the process's limit (`ulimit -n`, 1,024 by default);
+  or macOS (M11.8) or Windows (M12.2) cannot hold a folder open to look
+  names up in.
+
+## ADR-0092 — `Root::open` opens a folder's path one name at a time and refuses a link at any name
+
+- **Status:** Accepted
+- **Date:** 2026-12-16
+- **Context:**
+  - ADR-0091 (M4.18 holds a folder's root open, and every read beneath
+    it starts there) had `Root::open` follow links on the way to the
+    folder and refuse one only at the folder's own name. `Folder::open`
+    canonicalizes the path first, then holds the folder at it, so two
+    lookups of the path happen one after the other.
+  - M4.18's security review, on 2026-12-16, found three low-severity
+    gaps in that:
+    - F2: between the two lookups, a program that can write in a folder
+      on the way can put a link at a middle name of the canonical path,
+      which `Root::open` followed, so the folder held was not the one
+      the canonical path named, while trust and the session still
+      looked at that path. Its probe, with a link swapped in at a middle
+      name for 10 s, held a folder outside under the inside path 497
+      times by rename and 56,202 times by `RENAME_EXCHANGE`.
+    - F3: a trailing `/` (or `/.`) made the kernel follow a link at the
+      folder's own name, so the one refusal ADR-0091 had could be
+      passed by a caller's spelling of the path.
+    - F1: `Folder`'s ignore reads checked `.git` and each folder by its
+      path before reading beneath the held root, so a swap could make
+      the rules of the held folder go unread (fixed in the code, with
+      no decision needed).
+  - The review also found (F4) that a held folder keeps its file system
+    busy: `umount` refuses, and after `umount -l` reads go on in the
+    detached tree until the folder closes; and (F5) that the docs
+    claimed a swap "changes nothing read", when the walk still lists
+    names by path and a folder's settings are checked by path first.
+  - On 2026-12-16 the user was asked whether to fix F2 in M4.18 or
+    leave it for the backlog, and chose to fix it in M4.18, the
+    recommended option.
+- **Decision** (the user chose the first of two options on 2026-12-16):
+  - `Root::open` opens `/` for an absolute path, or the current folder
+    for a relative one, then opens each name of the path in the folder
+    before it with `openat` and `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` and
+    `O_CLOEXEC`, as `open_beneath` opens the folders on its way. A link,
+    or anything else that is not a folder, at any name is refused with
+    `Error::NotAFolder`, naming the path down to it. A `..` goes up from
+    the folder reached; a trailing `/` or `.` changes nothing.
+  - `Folder::open` maps `Error::NotAFolder` to
+    `WorkspaceError::NotAFolder`, as it mapped a link at the root's own
+    name before.
+  - This replaces the part of ADR-0091's decision that followed links on
+    the way to the folder; the rest of ADR-0091 stands.
+- **Consequences:**
+  - Good: a canonical path has no link in it, so the folder held is the
+    one that path named when it opened, or none: a link swapped in at
+    any name since is refused. F3's trailing `/` is refused with the
+    rest. Each name costs one `openat`, which happens once a folder
+    opens.
+  - Bad: a caller that passes a path with a link in it is refused; every
+    caller canonicalizes first, and the API docs say so. A program that
+    can write in a folder on the way can still exchange two real folders
+    (`RENAME_EXCHANGE`), so the folder at the path is the one held: no
+    lookup by path can tell, and `trust::check` warns before trust for
+    each folder on the way that others may write (ADR-0077). A folder on
+    the way that the process cannot search was already refused by
+    canonicalizing.
+  - Docs, F4 and F5: the API docs of `file::Root`, the platform spec and
+    the two crates' READMEs say a held folder keeps its file system
+    mounted, and every document that said a swap "changes nothing read"
+    now says a swap cannot make a read come from another folder.
+  - Follow-up, in M4.18: the walk in `hold_root` and its tests (a link at
+    every name, a trailing `/` and `.`, `..`, relative paths, `/`, an
+    empty path and a NUL byte); `Folder::open`'s mapping; the docs above.
+    Left for its backlog row: `SettingsFile::write`, which after a swap
+    would read the held folder's settings and save them by path into
+    the other folder (ADR-0090's backlog item).
+- **Alternatives considered:**
+  - Leave F2 in the backlog: the folder held could differ from the
+    canonical path that trust checked, for a program that can already
+    write in a folder on the way, which `trust::check` warns about.
+    Fixing it here cost one function and its tests.
+  - Compare the held folder's `FileId` with the canonical path's after
+    holding it: two lookups by path again, so a swap between them still
+    passes.
+- **Revisit when:** a caller needs to open a folder through a link it
+  chose, rather than by its canonical path; or macOS (M11.8) or Windows
+  (M12.2) cannot open a folder one name at a time without following a
+  link.

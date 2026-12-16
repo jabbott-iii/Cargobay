@@ -20,8 +20,11 @@
 //! file through `platform::file`, which refuses a symbolic link at every
 //! name beneath a folder's root and never waits on a pipe, so that no
 //! program changing the folder meanwhile can make one of these reads
-//! leave it through a link or hang (ADR-0087, ADR-0089). A buffer loads
-//! through `text::file` instead, by its path.
+//! leave it through a link or hang (ADR-0087, ADR-0089). Since M4.18 a
+//! read beneath a folder starts from the root the [`Folder`] holds open,
+//! never from the root's path, so swapping the whole root changes nothing
+//! read either (ADR-0091). A buffer loads through `text::file` instead,
+//! by its path.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -30,6 +33,7 @@ use std::path::{Component, Path, PathBuf};
 use cargobay_platform::file;
 
 use crate::WorkspaceError;
+use crate::folder::Folder;
 
 /// How the names on the way to a file are treated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,11 +42,11 @@ pub(crate) enum Links<'a> {
     /// the session, the trust store), which dotfile managers often link.
     /// A pipe is still never waited on, and only a regular file is read.
     Follow,
-    /// Refused at every name beneath `root`, the canonical root of the
-    /// folder the file lies in: a link at the file's own name is
-    /// [`WorkspaceError::NotRegularFile`], as Git reads a `.gitignore`, and
-    /// one on its way is [`WorkspaceError::NotBrowsable`].
-    Beneath(&'a Path),
+    /// Refused at every name beneath the root of the folder the file lies
+    /// in, starting from the root it holds open: a link at the file's own
+    /// name is [`WorkspaceError::NotRegularFile`], as Git reads a
+    /// `.gitignore`, and one on its way is [`WorkspaceError::NotBrowsable`].
+    Beneath(&'a Folder),
 }
 
 /// The bytes of `path`, or `None` if there is no file there.
@@ -56,9 +60,9 @@ pub(crate) enum Links<'a> {
 /// whose metadata says it is larger is not read at all.
 ///
 /// On a system without `platform`'s opens (every system but Linux, until
-/// M11.8 and M12.2) it reads as it did before M4.17: it checks the name,
-/// then opens it by name, so another program can put a link or a pipe at
-/// a name between the two (ADR-0087).
+/// M11.8 and M12.2), where a [`Folder`] holds no root, it reads as it did
+/// before M4.17: it checks the name, then opens it by name, so another
+/// program can put a link or a pipe at a name between the two (ADR-0087).
 ///
 /// It blocks on the file system, so call it on a worker.
 ///
@@ -79,7 +83,13 @@ pub(crate) fn bounded(
 ) -> Result<Option<Vec<u8>>, WorkspaceError> {
     let opened = match links {
         Links::Follow => file::open_regular(path),
-        Links::Beneath(root) => file::open_beneath(root, beneath(root, path)?),
+        Links::Beneath(folder) => {
+            let relative = beneath(folder.root(), path)?;
+            match folder.held() {
+                Some(root) => file::open_beneath(root, relative),
+                None => return by_name(path, max_bytes, links),
+            }
+        }
     };
     match opened {
         Ok(file) => read(file, path, max_bytes).map(Some),
@@ -165,8 +175,8 @@ fn by_name(
         path: path.to_path_buf(),
         source,
     };
-    if let Links::Beneath(root) = links
-        && !folders_by_name(root, path)?
+    if let Links::Beneath(folder) = links
+        && !folders_by_name(folder.root(), path)?
     {
         return Ok(None);
     }
@@ -246,6 +256,14 @@ mod tests {
             fs::write(dir.join("outside/secret"), b"secret").unwrap();
             Scratch(dir)
         }
+
+        /// The `root` folder, opened, and its canonical path, which the
+        /// paths read beneath it start with.
+        fn folder(&self) -> (Folder, PathBuf) {
+            let folder = Folder::open(self.0.join("root")).unwrap();
+            let root = folder.root().to_path_buf();
+            (folder, root)
+        }
     }
 
     impl Drop for Scratch {
@@ -274,15 +292,15 @@ mod tests {
     #[test]
     fn regular_files_are_read_within_their_limit() {
         let scratch = Scratch::new("limit");
-        let root = scratch.0.join("root");
+        let (folder, root) = scratch.folder();
         let file = root.join("sub/a.toml");
         for (_, read) in READERS {
             let _ = fs::remove_file(&file);
             assert!(read(&file, 4, Links::Follow).unwrap().is_none());
-            assert!(read(&file, 4, Links::Beneath(&root)).unwrap().is_none());
+            assert!(read(&file, 4, Links::Beneath(&folder)).unwrap().is_none());
             fs::write(&file, b"1234").unwrap();
             assert_eq!(
-                read(&file, 4, Links::Beneath(&root)).unwrap().as_deref(),
+                read(&file, 4, Links::Beneath(&folder)).unwrap().as_deref(),
                 Some(&b"1234"[..])
             );
             assert_eq!(
@@ -294,7 +312,7 @@ mod tests {
                 Err(WorkspaceError::TooLarge { limit: 3, .. })
             ));
             assert!(matches!(
-                read(&file, 3, Links::Beneath(&root)),
+                read(&file, 3, Links::Beneath(&folder)),
                 Err(WorkspaceError::TooLarge { limit: 3, .. })
             ));
             assert!(matches!(
@@ -305,7 +323,9 @@ mod tests {
         // An empty file within a limit of none.
         fs::write(&file, b"").unwrap();
         assert_eq!(
-            bounded(&file, 0, Links::Beneath(&root)).unwrap().as_deref(),
+            bounded(&file, 0, Links::Beneath(&folder))
+                .unwrap()
+                .as_deref(),
             Some(&b""[..])
         );
     }
@@ -318,13 +338,13 @@ mod tests {
     fn a_link_at_the_file_s_name_beneath_the_root_is_not_read() {
         let test = "a_link_at_the_file_s_name_beneath_the_root_is_not_read";
         let scratch = Scratch::new("file-link");
-        let root = scratch.0.join("root");
+        let (folder, root) = scratch.folder();
         let at = root.join("sub/link");
         if !link(test, &scratch.0.join("outside/secret"), &at) {
             return;
         }
         for (reader, read) in READERS {
-            let found = read(&at, 64, Links::Beneath(&root));
+            let found = read(&at, 64, Links::Beneath(&folder));
             assert!(
                 matches!(&found, Err(WorkspaceError::NotRegularFile { path }) if *path == at),
                 "{reader}: {found:?}"
@@ -342,12 +362,12 @@ mod tests {
     fn a_link_on_the_way_beneath_the_root_is_not_browsed() {
         let test = "a_link_on_the_way_beneath_the_root_is_not_browsed";
         let scratch = Scratch::new("folder-link");
-        let root = scratch.0.join("root");
+        let (folder, root) = scratch.folder();
         if !link(test, &scratch.0.join("outside"), &root.join("sub/linked")) {
             return;
         }
         for (reader, read) in READERS {
-            let found = read(&root.join("sub/linked/secret"), 64, Links::Beneath(&root));
+            let found = read(&root.join("sub/linked/secret"), 64, Links::Beneath(&folder));
             assert!(
                 matches!(&found, Err(WorkspaceError::NotBrowsable { path })
                     if path == Path::new("sub/linked")),
@@ -359,7 +379,7 @@ mod tests {
     #[test]
     fn a_path_outside_the_root_is_not_browsed() {
         let scratch = Scratch::new("outside");
-        let root = scratch.0.join("root");
+        let (folder, root) = scratch.folder();
         for (reader, read) in READERS {
             // Outside it, up out of it, and the root itself, which is not a
             // file beneath it.
@@ -369,7 +389,7 @@ mod tests {
                 root.join("sub/../../outside/secret"),
                 root.clone(),
             ] {
-                let found = read(&path, 64, Links::Beneath(&root));
+                let found = read(&path, 64, Links::Beneath(&folder));
                 assert!(
                     matches!(&found, Err(WorkspaceError::NotBrowsable { path: refused })
                         if *refused == path),
@@ -383,16 +403,19 @@ mod tests {
     #[test]
     fn a_missing_root_or_folder_on_the_way_is_no_file() {
         let scratch = Scratch::new("missing");
-        let root = scratch.0.join("root");
-        let gone = scratch.0.join("gone");
+        let (folder, root) = scratch.folder();
+        // A root opened, then deleted.
+        fs::create_dir(scratch.0.join("gone")).unwrap();
+        let gone = Folder::open(scratch.0.join("gone")).unwrap();
+        fs::remove_dir(gone.root()).unwrap();
         for (reader, read) in READERS {
             assert_eq!(
-                read(&gone.join("a"), 64, Links::Beneath(&gone)).unwrap(),
+                read(&gone.root().join("a"), 64, Links::Beneath(&gone)).unwrap(),
                 None,
                 "{reader}"
             );
             assert_eq!(
-                read(&root.join("absent/a"), 64, Links::Beneath(&root)).unwrap(),
+                read(&root.join("absent/a"), 64, Links::Beneath(&folder)).unwrap(),
                 None,
                 "{reader}"
             );
@@ -407,10 +430,10 @@ mod tests {
     #[test]
     fn a_file_where_a_folder_is_on_the_way_is_not_browsed() {
         let scratch = Scratch::new("file-folder");
-        let root = scratch.0.join("root");
+        let (folder, root) = scratch.folder();
         fs::write(root.join("plain"), b"").unwrap();
         for (reader, read) in READERS {
-            let found = read(&root.join("plain/a"), 64, Links::Beneath(&root));
+            let found = read(&root.join("plain/a"), 64, Links::Beneath(&folder));
             assert!(
                 matches!(&found, Err(WorkspaceError::NotBrowsable { path })
                     if path == Path::new("plain")),

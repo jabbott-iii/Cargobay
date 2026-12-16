@@ -3574,7 +3574,42 @@ jabbott.dev, reads as the same design (human review).
     can enter the file index for a moment; and `SettingsFile::write`
     saves by path, though nothing calls it yet.
 
-- [ ] **M4.18 — platform: a folder's root held open; workspace: every read beneath it starts there**
+- [x] **M4.18 — platform: a folder's root held open; workspace: every read beneath it starts there**
+  - Note (2026-12-16): ADR-0091 answers the `Decide first` line with the
+    option the user chose that day, the recommended one: `Folder::open`
+    holds the root open as an `O_PATH` descriptor (`file::Root`), which
+    every read beneath it starts from.
+  - Note (2026-12-16): ADR-0092 records a second choice the user made
+    that day, the recommended one, after the security review found that
+    `Root::open` followed a link swapped in at a middle name of the
+    canonical path between canonicalizing and holding it (held outside
+    under the inside path 497 times by rename and 56,202 by
+    `RENAME_EXCHANGE` in 10 s), and one at its own name after a trailing
+    `/`: `Root::open` opens the path one name at a time from `/`,
+    refusing a link at any name. The review also found the ignore reads
+    checking `.git` and each folder by path first, so a swap made the
+    held folder's rules go unread (449,730 and 643,973 misses); they now
+    read beneath the held root alone.
+  - Note (2026-12-16): built. The review's probes, rerun for 10 s on each
+    API and each swap (rename, a link by `RENAME_EXCHANGE`, two folders
+    by `RENAME_EXCHANGE`), read no match, ignore rule or setting from
+    outside, missed no ignore rule, and held no folder outside under the
+    inside path through a link (0 of 878,818 and 335,467 `open-mid`
+    runs); with an outside folder holding no `.git` or `dir/` and a link
+    at `.cargobay`, the same, settings falling back to the defaults.
+    Two real folders exchanged still hold the other folder (177,099 of
+    352,906 runs): the folder at the path is the one held, and
+    `trust::check` warns before trust when others may write a folder on
+    the way (ADR-0077). Before M4.18, `search.rs`'s concurrent swap test
+    found 138 matches from outside in one run. `cargo xtask bench
+    workspace/search` on the reference machine, under a load average of
+    3.4 to 4.3, gave `repo_literal` 169 ms and `repo_regex` 179 ms
+    (median; p95 190 and 205 ms), within the 300 ms budget. The one
+    existing test changed is the check in `tests/search.rs` of whether
+    the system opens files beneath a root, which now asks `Root::open`,
+    since `open_beneath` takes a held root. Off Linux a folder holds no
+    root and the swap tests print `SKIPPED:`; clippy passes for the
+    Windows and macOS targets, never run there.
   - Depends: M4.17
   - Decide first: how the root is held: `Folder` holds the root open,
     an `O_PATH` descriptor opened once when the folder opens, that every
@@ -4542,7 +4577,7 @@ the release checklist is complete.
 | Agent tools (run tests, search) with per-call approval | CAP v1 proposals prove too limiting |
 | A bound on the glob work of one `Ignore::is_ignored`, in `IgnoreLimits`: a hostile 256 KiB `.gitignore` costs about 200 ms an entry in M4.7's matcher, and M4.15's walks only stop between entries (ADR-0087) | M4.5's watcher or the explorer must apply ignore rules where nothing can stop them, or a user reports a folder that lists slowly |
 | A folder listed through a descriptor held open (`fdopendir` and `readdir`, or `/proc/self/fd`) rather than by its path: the walk's `fs::read_dir` misses a folder swapped for a link and back between its two checks, so the names, never the contents, of files outside can enter the explorer or the file index for a moment (ADR-0090) | An agent's context takes the explorer's names or the file index (M9.3), where a name from outside would leave the machine |
-| `SettingsFile::write` saving beneath the folder's root: after its read beneath the root, its `create_dir_all` and save follow a link swapped in at `.cargobay` or at the file's name (ADR-0090) | The first caller of `SettingsFile::write` |
+| `SettingsFile::write` saving beneath the folder's root: after its read beneath the root, its `create_dir_all` and save follow a link swapped in at `.cargobay` or at the file's name (ADR-0090); since M4.18 it reads the folder's file from the root held open but saves by path, so after the whole root is swapped for a link it would save the held folder's settings, with the change, into the other folder (ADR-0092) | The first caller of `SettingsFile::write` |
 | Plugins that run programs, through `toolchain` with consent | A plugin needs what only a program can give, and the API cannot (ADR-0061) |
 | OS sandboxing for agents (seccomp/landlock, macOS sandbox) | Agents from third parties become common |
 | Play Console and App Store Connect uploads | The owner ships an app through Cargobay |

@@ -320,7 +320,7 @@ fn a_link_swapped_in_while_searching_never_shows_a_file_outside() {
     // Read by name, as on systems without `platform`'s opens until M11.8
     // and M12.2, a search can still be sent outside (ADR-0087).
     if let Err(cargobay_platform::Error::Unsupported { .. }) =
-        cargobay_platform::file::open_beneath(&scratch.0, Path::new("file.txt"))
+        cargobay_platform::file::Root::open(&scratch.0)
     {
         let _ = writeln!(
             io::stderr(),
@@ -349,6 +349,106 @@ fn a_link_swapped_in_while_searching_never_shows_a_file_outside() {
         })
     };
     let folder = scratch.folder();
+    let query = Query::new("needle");
+    let mut leaked = Vec::new();
+    for _ in 0..2_000 {
+        let (found, _) = search(&folder, &query);
+        leaked.extend(
+            lines(&found)
+                .into_iter()
+                .filter(|line| line.contains("outside")),
+        );
+    }
+    done.store(true, Ordering::Relaxed);
+    let swaps = swapper.join().expect("the swapper");
+    assert!(swaps > 0, "the folder was never swapped");
+    assert!(
+        leaked.is_empty(),
+        "{} matches outside: {:?}",
+        leaked.len(),
+        &leaked[..leaked.len().min(5)]
+    );
+}
+
+/// Whether this system holds a folder's root open, so that a test of a
+/// root swapped after it opened can run; else it prints `SKIPPED:` for
+/// `test`.
+fn holds_roots(test: &str, scratch: &Scratch) -> bool {
+    match cargobay_platform::file::Root::open(&scratch.0) {
+        Err(cargobay_platform::Error::Unsupported { .. }) => {
+            let _ = writeln!(
+                io::stderr(),
+                "SKIPPED: {test}: this system reads files by name until M11.8 and M12.2"
+            );
+            false
+        }
+        _ => true,
+    }
+}
+
+#[test]
+fn a_root_swapped_for_a_link_after_it_opened_is_still_the_one_read() {
+    let test = "a_root_swapped_for_a_link_after_it_opened_is_still_the_one_read";
+    let scratch = Scratch::new("root-swapped");
+    let outside = Scratch::new("root-swapped-outside");
+    scratch.file(".gitignore", b"ignored.txt\n");
+    scratch.file("ignored.txt", b"needle inside\n");
+    scratch.file("file.txt", b"needle inside\n");
+    outside.file("ignored.txt", b"needle outside\n");
+    outside.file("file.txt", b"needle outside\n");
+    outside.file("only-outside.txt", b"needle outside\n");
+    if !holds_roots(test, &scratch) {
+        return;
+    }
+    let folder = scratch.folder();
+    // Another program moves the whole folder aside and puts a link to a
+    // folder outside at its name (M4.18, ADR-0090).
+    let aside = scratch.0.with_extension("aside");
+    fs::rename(&scratch.0, &aside).expect("move the folder aside");
+    if !linked(test, &outside.0, &scratch.0) {
+        fs::rename(&aside, &scratch.0).expect("put it back");
+        return;
+    }
+    let (found, done) = search(&folder, &Query::new("needle"));
+    fs::remove_file(&scratch.0).expect("remove the link");
+    fs::rename(&aside, &scratch.0).expect("put it back");
+    // The walk lists the names at the folder's path, the link's, but every
+    // file and ignore file is read from the folder that opened: its
+    // `.gitignore` leaves `ignored.txt` out, and a name it lacks is gone.
+    assert_eq!(lines(&found), ["file.txt:0:0: needle inside"]);
+    assert_eq!(done.summary().end, End::Finished);
+}
+
+#[test]
+fn a_root_swapped_while_searching_never_shows_a_file_outside() {
+    let test = "a_root_swapped_while_searching_never_shows_a_file_outside";
+    let scratch = Scratch::new("root-swapping");
+    let outside = Scratch::new("root-swapping-outside");
+    for n in 0..32 {
+        scratch.file(&format!("dir/{n}.txt"), b"needle inside\n");
+        outside.file(&format!("dir/{n}.txt"), b"needle outside\n");
+    }
+    scratch.file("file.txt", b"needle inside\n");
+    outside.file("file.txt", b"needle outside\n");
+    if !holds_roots(test, &scratch) || !linked(test, &outside.0, &scratch.0.join("probe")) {
+        return;
+    }
+    fs::remove_file(scratch.0.join("probe")).expect("remove the probe");
+    let folder = scratch.folder();
+    let done = Arc::new(AtomicBool::new(false));
+    // Another program swaps the whole folder for a link outside, and back,
+    // for as long as the searches run, after the folder opened.
+    let swapper = {
+        let done = Arc::clone(&done);
+        let (root, target) = (scratch.0.clone(), outside.0.clone());
+        thread::spawn(move || {
+            let mut swaps = 0_u32;
+            while !done.load(Ordering::Relaxed) {
+                swaps += u32::from(swap_and_back(&root, &target));
+            }
+            swaps
+        })
+    };
     let query = Query::new("needle");
     let mut leaked = Vec::new();
     for _ in 0..2_000 {

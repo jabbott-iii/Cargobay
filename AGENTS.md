@@ -300,9 +300,15 @@ and the other views come with their tasks.
   beneath its root, and the trust, session and user settings files with
   `open_regular`, a link, pipe or other file swapped in between the
   check and the open refused rather than read; a buffer still loads by
-  its path through `cargobay-text`, until M4.19, and the root is opened
-  by its path for each read, until M4.18 (M4.17, ADR-0087, ADR-0089,
-  ADR-0090).
+  its path through `cargobay-text`, until M4.19 (M4.17, ADR-0087,
+  ADR-0089, ADR-0090); and the folder's root held open: in
+  `cargobay-platform` `file::Root`, one `O_PATH` descriptor its clones
+  share, which `file::open_beneath` starts from instead of the root's
+  path, opened one name at a time, refusing a link at any name, and in
+  `cargobay-workspace` `Folder::open` holding it, so every read beneath
+  a folder starts from the folder that opened, and a link put at the
+  root's path later cannot make a read come from another folder (M4.18,
+  ADR-0091, ADR-0092).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

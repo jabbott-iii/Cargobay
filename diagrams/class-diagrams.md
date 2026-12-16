@@ -2831,7 +2831,12 @@ folder, each folder on the way by its name in the one before with
 `openat`, refusing a link at every name, and `file::open_regular`, the
 same by the path with links followed; both check the file's kind before
 they open it to read, so neither waits on a pipe, and give a `std`
-`File`, which `workspace::read` reads (ADR-0087, ADR-0089). A `Window` holds its system's backend: X11 on Linux
+`File`, which `workspace::read` reads (ADR-0087, ADR-0089). M4.18 adds
+`file::Root`, a folder held open with one `O_PATH` descriptor that its
+clones share, opened one name at a time, refusing a link at any name,
+which `open_beneath` starts from rather than the root's path, so a link
+put at the root's path after it opened cannot make a read come from
+another folder (ADR-0091, ADR-0092). A `Window` holds its system's backend: X11 on Linux
 (24.2), and on every other system one whose `open` fails with
 `Error::Unsupported`. A `Window` is neither `Send` nor `Sync`; a `Waker`
 is both. Input events are `core::input::InputEvent`, in logical units.
@@ -2903,6 +2908,10 @@ classDiagram
         +open_beneath(root, relative) Result~File~
         +open_regular(path) Result~File~
     }
+    class Root["file::Root"] {
+        -held: Arc of the backend's descriptor
+        +open(path) Result~Root~
+    }
     class Acl["file::Acl"] {
         <<enumeration>>
         Posix
@@ -2960,6 +2969,7 @@ classDiagram
     Folders ..> PlatformError : fails with
     FileMod ..> Metadata : metadata and<br/>metadata_of read
     FileMod ..> Owner : new_file_owner gives
+    FileMod ..> Root : open_beneath starts from
     FileMod ..> PlatformError : fails with
     Metadata *-- Owner : owner
     Metadata *-- FileId : id
@@ -6594,7 +6604,8 @@ back.
 ### 30.1 Folders, ignore files, trust and settings
 
 `folder` (M4.7, ADR-0067) opens a `Folder`, a root by its canonical
-path, and reads its ignore files: each `IgnoreFile` is the `Pattern`s of
+path, held open as a `platform::file::Root` that every read beneath it
+starts from (M4.18, ADR-0091), and reads its ignore files: each `IgnoreFile` is the `Pattern`s of
 one file, each a private `Glob` compiled to a few instructions and matched
 by stepping a set of states, within `IgnoreLimits`. An `Ignore` holds the
 files read so far, by folder, and answers `is_ignored` by the rules of
@@ -6614,6 +6625,7 @@ classDiagram
     direction LR
     class Folder["workspace::folder::Folder"] {
         -root: PathBuf
+        -held: Option~Root~
         +open(path) Result~Folder~
         +root() Path
         +config_dir() PathBuf
@@ -6737,6 +6749,7 @@ classDiagram
     class SettingsFile["workspace::settings::SettingsFile"] {
         -scope: Scope
         -path: PathBuf
+        -folder: Option~Folder~
         -trusted: bool
         +user(config_dir) SettingsFile
         +workspace(folder, trust) Option~SettingsFile~
@@ -6778,9 +6791,11 @@ classDiagram
         Workspace
     }
     class Document["codec::toml::Document"]
+    class Root["platform::file::Root"]
 
     Folder ..> Ignore : fills
     Folder ..> IgnoreLimits : bounded by
+    Folder *-- "0..1" Root : held
     Ignore *-- "0..*" IgnoreFile
     IgnoreFile *-- "0..*" Pattern
     Pattern *-- "0..1" Glob
@@ -6794,6 +6809,7 @@ classDiagram
     Schema *-- "0..*" Kind
     SettingsFile *-- Scope
     SettingsFile *-- "0..1" Document
+    SettingsFile *-- "0..1" Folder : a workspace's
     SettingsFile ..> TrustStore : workspace checks
     SettingsFile ..> Value : set, write
     Settings ..> Schema : resolve

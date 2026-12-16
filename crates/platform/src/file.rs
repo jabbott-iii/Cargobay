@@ -23,7 +23,9 @@
 //! ([`acl`]), which that check also reads (M4.14, ADR-0078); and opening a
 //! regular file to read without following a link at any name beneath a
 //! folder ([`open_beneath`]) or waiting on a pipe ([`open_regular`] too),
-//! which every read of `workspace` uses (M4.17, ADR-0087, ADR-0089).
+//! which every read of `workspace` uses (M4.17, ADR-0087, ADR-0089), from
+//! the folder's [`Root`], held open since the folder opened (M4.18,
+//! ADR-0091).
 //!
 //! New in Cargobay.
 //!
@@ -74,6 +76,14 @@
 //! user's own files, which their dotfile managers often link, are opened
 //! with [`open_regular`] instead, which follows links but never waits.
 //!
+//! The folder itself is a [`Root`], opened once when the folder opens and
+//! held, rather than opened by its path for every file: so another program
+//! that can write in the folder above it, and swaps the whole folder for a
+//! link, can make no read beneath it come from another folder (ADR-0090,
+//! ADR-0091). It is opened one name at a time too, refusing a link at any
+//! name of its path, so it is the folder its canonical path named
+//! (ADR-0092).
+//!
 //! # Systems
 //!
 //! Linux reads them with `stat(2)` through `std`, the process's
@@ -86,6 +96,7 @@
 
 use std::fs::File;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use crate::{Error, backend};
@@ -322,32 +333,92 @@ pub fn acl(path: &Path) -> Result<Option<Acl>, Error> {
     backend::file_acl(path)
 }
 
+/// A folder held open, so that the files beneath it are opened from the
+/// folder itself rather than by its path (M4.18, ADR-0091).
+///
+/// Once open, the folder is held: another program can move it, delete it,
+/// or put a symbolic link to another folder at its path, and every
+/// [`open_beneath`] still starts from the folder that was opened. A folder
+/// deleted while held has nothing in it.
+///
+/// On Linux it holds one descriptor, opened with `O_PATH`, which lets it
+/// look names up and nothing else: it reads nothing and does not change
+/// the folder's access time. Clones share the one descriptor, which closes
+/// when the last clone drops, so a `Root` held by many jobs at once holds
+/// one descriptor. It can be sent to and shared between threads.
+///
+/// As with any folder a process holds open, the file system it is on
+/// cannot be unmounted meanwhile (`umount` says it is busy), so a USB drive
+/// or a network share that holds it cannot be ejected; one unmounted lazily
+/// (`umount -l`) is still read through it until the last clone drops.
+#[derive(Clone, Debug)]
+pub struct Root {
+    held: Arc<backend::Root>,
+}
+
+impl Root {
+    /// Holds the folder at `path` open, refusing a symbolic link at every
+    /// name of `path` (ADR-0092).
+    ///
+    /// Each name is opened in the folder before it, from `/` for an
+    /// absolute path or the current folder for a relative one, as
+    /// [`open_beneath`] opens the folders on its way. A caller passes a
+    /// canonical path, such as `cargobay_core::path::canonicalize` gives,
+    /// which has no link in it, so a link at any of its names was put there
+    /// since, by a program that can write in a folder on the way: it is
+    /// refused rather than followed to another folder. A `..` goes up from
+    /// the folder reached; a trailing `/` or `.` changes nothing.
+    ///
+    /// This blocks on the file system, so call it on a worker, never on the
+    /// main thread (`AGENTS.md` rule 6).
+    ///
+    /// # Errors
+    ///
+    /// On Linux:
+    ///
+    /// - [`Error::NotAFolder`] when a name of `path` is a symbolic link, or
+    ///   something else that is not a folder, naming `path` down to it.
+    /// - [`Error::Io`] at `open` when `path` is empty
+    ///   ([`std::io::ErrorKind::NotFound`]), or `/` or the current folder
+    ///   cannot be opened; and at `openat` when a name cannot be: it is not
+    ///   there ([`std::io::ErrorKind::NotFound`]), a folder on the way
+    ///   cannot be searched, or it holds a NUL byte
+    ///   ([`std::io::ErrorKind::InvalidInput`]).
+    ///
+    /// [`Error::Unsupported`] on every other system, until macOS (M11.8)
+    /// and Windows (M12.2).
+    pub fn open(path: &Path) -> Result<Root, Error> {
+        backend::hold_root(path).map(|held| Root {
+            held: Arc::new(held),
+        })
+    }
+}
+
 /// Opens to read the regular file at `relative` beneath the folder `root`,
 /// refusing a symbolic link at every name from `root` down to the file,
 /// never waiting on a pipe, and never reading anything but a regular file
 /// (M4.17, ADR-0087, ADR-0089).
 ///
-/// `root` is opened by its path, links on the way to it followed: it is
-/// the folder the caller chose, such as a folder's canonical root. Then
-/// each folder of `relative` is opened by its name in the one before it,
-/// without following a link; once open, a folder stays the folder it was,
-/// whatever another program then puts at its name. The file's own name is
-/// opened first only to read its metadata, which opens no pipe or device,
-/// and must be a regular file's. It is then opened to read, again without
-/// following a link and without waiting, and must be the same file: the
-/// first open holds the file meanwhile, so another file cannot take its
-/// number, and equal device and inode numbers mean the same file.
-/// Something another program puts at the name between the two opens is
-/// opened by the second, without waiting and never as the controlling
-/// terminal, and refused before anything is read from it: a device put
-/// there so is opened, which runs its driver's open, though making a
-/// device needs privilege (`CAP_MKNOD`).
+/// It starts from `root`, the folder held open (M4.18, ADR-0091), not
+/// from its path. Then each folder of `relative` is opened by its name in
+/// the one before it, without following a link; once open, a folder stays
+/// the folder it was, whatever another program then puts at its name. The
+/// file's own name is opened first only to read its metadata, which opens
+/// no pipe or device, and must be a regular file's. It is then opened to
+/// read, again without following a link and without waiting, and must be
+/// the same file: the first open holds the file meanwhile, so another file
+/// cannot take its number, and equal device and inode numbers mean the
+/// same file. Something another program puts at the name between the two
+/// opens is opened by the second, without waiting and never as the
+/// controlling terminal, and refused before anything is read from it: a
+/// device put there so is opened, which runs its driver's open, though
+/// making a device needs privilege (`CAP_MKNOD`).
 ///
 /// The file is opened non-blocking, which changes nothing for a regular
 /// file's reads, and close-on-exec. A file read this way is never one
-/// outside `root` reached through a link, so long as `root` itself is
-/// not changed: a folder moved out of `root` after it was opened is still
-/// read through (rename(2) moves it whole, and no name in it changes).
+/// outside `root` reached through a link: a folder moved out of `root`
+/// after it was opened is still read through (rename(2) moves it whole,
+/// and no name in it changes).
 ///
 /// This blocks on the file system, so call it on a worker, never on the
 /// main thread (`AGENTS.md` rule 6).
@@ -363,18 +434,17 @@ pub fn acl(path: &Path) -> Result<Option<Acl>, Error> {
 /// - [`Error::NotRegularFile`] when the file is a folder, a pipe, a device,
 ///   a socket or a symbolic link, or another program put something else
 ///   at its name between the two opens.
-/// - [`Error::Io`] at `open` when `root` cannot be opened (not there, not
-///   a folder), at `openat` when a name cannot be (not there, a folder
-///   that cannot be searched, or a name holding a NUL byte:
+/// - [`Error::Io`] at `openat` when a name cannot be opened (not there, a
+///   folder that cannot be searched, or a name holding a NUL byte:
 ///   [`std::io::ErrorKind::InvalidInput`]), at `open` when the file cannot
 ///   be opened to read (not readable, or another program holds a lease on
 ///   it: [`std::io::ErrorKind::WouldBlock`]), and at `fstat`. A file or
-///   folder that is not there is [`std::io::ErrorKind::NotFound`].
+///   folder that is not there is [`std::io::ErrorKind::NotFound`], as is
+///   every name beneath a `root` deleted since it was held.
 ///
-/// [`Error::Unsupported`] on every other system, until macOS (M11.8) and
-/// Windows (M12.2).
-pub fn open_beneath(root: &Path, relative: &Path) -> Result<File, Error> {
-    backend::open_beneath(root, relative)
+/// No [`Root`] exists on any other system, where [`Root::open`] fails.
+pub fn open_beneath(root: &Root, relative: &Path) -> Result<File, Error> {
+    backend::open_beneath(&root.held, relative)
 }
 
 /// Opens to read the regular file at `path`, following symbolic links at
@@ -406,4 +476,37 @@ pub fn open_beneath(root: &Path, relative: &Path) -> Result<File, Error> {
 /// Windows (M12.2).
 pub fn open_regular(path: &Path) -> Result<File, Error> {
     backend::open_regular(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Read, Write};
+
+    use super::*;
+
+    #[test]
+    fn clones_of_a_root_share_the_folder_held_after_the_first_drops() {
+        let test = "clones_of_a_root_share_the_folder_held_after_the_first_drops";
+        // Canonical, as a held root's path must have no link in it.
+        let here = std::fs::canonicalize(env!("CARGO_MANIFEST_DIR")).expect("the crate's folder");
+        let root = match Root::open(&here) {
+            Err(Error::Unsupported { .. }) => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "SKIPPED: {test}: this system holds no folder open until M11.8 and M12.2"
+                );
+                return;
+            }
+            held => held.expect("hold the crate's folder"),
+        };
+        let clone = root.clone();
+        assert!(Arc::ptr_eq(&root.held, &clone.held), "one descriptor");
+        drop(root);
+        let mut text = String::new();
+        open_beneath(&clone, Path::new("src/file.rs"))
+            .expect("open a file beneath it")
+            .read_to_string(&mut text)
+            .expect("read it");
+        assert!(text.contains("pub struct Root"), "this file");
+    }
 }

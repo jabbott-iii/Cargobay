@@ -84,9 +84,21 @@ pub(crate) fn file_acl(_path: &Path) -> Result<Option<Acl>, Error> {
     Err(unsupported("file metadata"))
 }
 
-/// Fails: this system has no opens beneath a folder yet.
-pub(crate) fn open_beneath(_root: &Path, _relative: &Path) -> Result<std::fs::File, Error> {
+/// A folder held open, which cannot exist here.
+#[derive(Debug)]
+pub(crate) struct Root {
+    never: Infallible,
+}
+
+/// Fails: this system has no opens beneath a folder yet, so it holds no
+/// folder open to open beneath.
+pub(crate) fn hold_root(_path: &Path) -> Result<Root, Error> {
     Err(unsupported("opens beneath a folder"))
+}
+
+/// Cannot be called: no [`Root`] exists here.
+pub(crate) fn open_beneath(root: &Root, _relative: &Path) -> Result<std::fs::File, Error> {
+    match root.never {}
 }
 
 /// Fails: this system has no opens of regular files yet.
@@ -232,7 +244,7 @@ mod tests {
     #[test]
     fn files_are_not_opened_and_say_why() {
         let os = std::env::consts::OS;
-        let found = open_beneath(Path::new("."), Path::new("Cargo.toml"));
+        let found = hold_root(Path::new("."));
         assert!(
             matches!(&found, Err(Error::Unsupported { what: "opens beneath a folder", os: o }) if *o == os),
             "{found:?}"

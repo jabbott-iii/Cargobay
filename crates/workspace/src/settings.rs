@@ -371,9 +371,10 @@ enum State {
 pub struct SettingsFile {
     scope: Scope,
     path: PathBuf,
-    /// For a workspace's file, its folder's `.cargobay/`, which must be a
-    /// folder and not a symbolic link.
-    config_dir: Option<PathBuf>,
+    /// For a workspace's file, its folder, whose `.cargobay/` must be a
+    /// folder and not a symbolic link, and whose held root the file is read
+    /// beneath (M4.18).
+    folder: Option<Folder>,
     /// Whether a workspace's file came from a folder a [`TrustStore`]
     /// trusts; always true for the user's.
     trusted: bool,
@@ -397,7 +398,7 @@ impl SettingsFile {
         SettingsFile {
             scope: Scope::User,
             path,
-            config_dir: None,
+            folder: None,
             trusted: true,
             state,
         }
@@ -416,16 +417,15 @@ impl SettingsFile {
         if !trust.is_trusted(folder) {
             return None;
         }
-        let config_dir = folder.config_dir();
         let path = folder.settings_file();
-        let state = match read_workspace(&config_dir, &path) {
+        let state = match read_workspace(folder) {
             Ok(bytes) => state_of(bytes.as_deref(), &path),
             Err(error) => State::Unusable(Arc::new(error)),
         };
         Some(SettingsFile {
             scope: Scope::Workspace,
             path,
-            config_dir: Some(config_dir),
+            folder: Some(folder.clone()),
             trusted: true,
             state,
         })
@@ -449,7 +449,7 @@ impl SettingsFile {
         Some(SettingsFile {
             scope: Scope::Workspace,
             path,
-            config_dir: Some(folder.config_dir()),
+            folder: Some(folder.clone()),
             trusted: true,
             state,
         })
@@ -469,7 +469,7 @@ impl SettingsFile {
         SettingsFile {
             scope,
             path,
-            config_dir: None,
+            folder: None,
             trusted: scope == Scope::User,
             state,
         }
@@ -582,11 +582,9 @@ impl SettingsFile {
         value: &Value,
     ) -> Result<(), WorkspaceError> {
         writable(schema, key, value)?;
-        let read = match (self.scope, &self.config_dir) {
+        let read = match (self.scope, &self.folder) {
             (Scope::User, _) => read::bounded(&self.path, MAX_FILE_BYTES, Links::Follow),
-            (Scope::Workspace, Some(config_dir)) if self.trusted => {
-                read_workspace(config_dir, &self.path)
-            }
+            (Scope::Workspace, Some(folder)) if self.trusted => read_workspace(folder),
             (Scope::Workspace, _) => {
                 return Err(WorkspaceError::Untrusted {
                     path: self.path.clone(),
@@ -684,18 +682,25 @@ fn state_of(bytes: Option<&[u8]>, path: &Path) -> State {
     }
 }
 
-/// The bytes of a workspace's settings file at `path`, in `config_dir`,
-/// its folder's `.cargobay/`: `None` if either is missing, and
-/// [`WorkspaceError::Linked`] if either is a symbolic link or `config_dir`
-/// is not a folder. The folder's root is canonical, and the file is opened
-/// beneath it without following a link (M4.17), so the file read is the
-/// folder's own: a link another program puts at either name after this
-/// check is [`WorkspaceError::NotBrowsable`] for `.cargobay` and
-/// [`WorkspaceError::NotRegularFile`] for the file.
-fn read_workspace(config_dir: &Path, path: &Path) -> Result<Option<Vec<u8>>, WorkspaceError> {
-    for (at, folder) in [(config_dir, true), (path, false)] {
+/// The bytes of `folder`'s settings file, `.cargobay/settings.toml`:
+/// `None` if it or `.cargobay` is missing, and [`WorkspaceError::Linked`]
+/// if either is a symbolic link or `.cargobay` is not a folder, as their
+/// paths show them. The file is then opened beneath the folder's root,
+/// from the root it holds open (M4.18), without following a link
+/// (M4.17), so the file read is the folder's own: a link another program
+/// puts at either name after this check is [`WorkspaceError::NotBrowsable`]
+/// for `.cargobay` and [`WorkspaceError::NotRegularFile`] for the file. A
+/// link put at the root's own path cannot make another folder's file read
+/// either: the file read is the held folder's own, or none, since the check
+/// above then looks at the other folder by path, and may find the names
+/// missing (the defaults) or linked ([`WorkspaceError::Linked`]).
+fn read_workspace(folder: &Folder) -> Result<Option<Vec<u8>>, WorkspaceError> {
+    let (config_dir, path) = (folder.config_dir(), folder.settings_file());
+    for (at, is_folder) in [(&config_dir, true), (&path, false)] {
         match std::fs::symlink_metadata(at) {
-            Ok(metadata) if metadata.file_type().is_symlink() || (folder && !metadata.is_dir()) => {
+            Ok(metadata)
+                if metadata.file_type().is_symlink() || (is_folder && !metadata.is_dir()) =>
+            {
                 return Err(WorkspaceError::Linked {
                     path: at.to_path_buf(),
                 });
@@ -710,14 +715,7 @@ fn read_workspace(config_dir: &Path, path: &Path) -> Result<Option<Vec<u8>>, Wor
             }
         }
     }
-    // The folder's root holds `.cargobay`: the file is opened beneath it,
-    // so a link put at either name after the checks above is refused too.
-    let Some(root) = config_dir.parent() else {
-        return Err(WorkspaceError::NotBrowsable {
-            path: config_dir.to_path_buf(),
-        });
-    };
-    read::bounded(path, MAX_FILE_BYTES, Links::Beneath(root))
+    read::bounded(&path, MAX_FILE_BYTES, Links::Beneath(folder))
 }
 
 /// A value [`Settings::resolve`] could not use, a table on keys' way that

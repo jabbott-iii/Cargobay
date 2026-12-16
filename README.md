@@ -50,8 +50,9 @@ a file's owner or group, and take an answer only for the file and the
 question it was given for, the file tree, read a folder at a time,
 project search of a folder's files and open buffers on worker threads,
 with Visual Studio Code's toggles, the files it searches and the
-folder's ignore and settings files opened without following a link or
-waiting on a pipe, and the file finder's index and
+folder's ignore and settings files opened from the folder held open
+since it opened, without following a link or waiting on a pipe, and the
+file finder's index and
 ranking, each folder's session in the user data folder, the
 workbench (the explorer,
 tabs, up to four editor groups side by side, the trust prompt and the

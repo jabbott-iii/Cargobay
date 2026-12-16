@@ -670,7 +670,8 @@ impl SearchJob {
                 problems,
             };
         }
-        let root = self.folder.root();
+        let folder = &self.folder;
+        let root = folder.root();
         let reach = Reach::DEFAULT;
         let walked = walk(
             &self.folder,
@@ -690,7 +691,7 @@ impl SearchJob {
                         };
                         (source, self.search_text(&buffer.text, left))
                     }
-                    None => match read_text(root, &root.join(path), self.limits.max_file_bytes) {
+                    None => match read_text(folder, &root.join(path), self.limits.max_file_bytes) {
                         Ok(Text::Rope(text)) => (Source::File, self.search_text(&text, left)),
                         Ok(Text::Large) => {
                             summary.large += 1;
@@ -840,11 +841,12 @@ enum Text {
     Gone,
 }
 
-/// Reads the file at `path` beneath `root`, not following a link at any
-/// name on the way, if it is at most `max_bytes` and not binary. Its size
-/// is read from the file opened, so a large file is never read.
-fn read_text(root: &Path, path: &Path, max_bytes: u64) -> Result<Text, WorkspaceError> {
-    let bytes = match read::bounded(path, max_bytes, Links::Beneath(root)) {
+/// Reads the file at `path` beneath `folder`'s root, from the root it
+/// holds open, not following a link at any name on the way, if it is at
+/// most `max_bytes` and not binary. Its size is read from the file opened,
+/// so a large file is never read.
+fn read_text(folder: &Folder, path: &Path, max_bytes: u64) -> Result<Text, WorkspaceError> {
+    let bytes = match read::bounded(path, max_bytes, Links::Beneath(folder)) {
         Ok(Some(bytes)) => bytes,
         // Changed into a link or something else, or a folder on its way
         // did, since the walk listed it (M4.17, ADR-0087).
