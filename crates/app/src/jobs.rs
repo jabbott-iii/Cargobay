@@ -243,9 +243,11 @@ impl Job {
 /// Loads the file of a session that `job` names if its real path is
 /// inside `root`, the folder's canonical root; else [`Done::Outside`],
 /// having read nothing. A file that cannot be found is not read either.
-/// A link swapped in between this check and the read can still be read,
-/// but no editor shows it: the workbench restores the session's paths,
-/// and the binary closes a buffer no editor shows.
+/// The binary makes `job` with `Buffers::open_in`, which loads the file
+/// beneath the folder's held root, so a link swapped in between this check
+/// and the open is refused there and nothing outside is read (M4.19,
+/// ADR-0090); this check gives a file outside the folder its own result
+/// rather than a load's error.
 fn restore_file(job: LoadJob, root: &Path) -> Done {
     match path::canonicalize(job.path()) {
         Ok(real) if path::under(&real, root).is_some() => Done::Load(job.run(), Opening::Restore),

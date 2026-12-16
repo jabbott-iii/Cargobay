@@ -7732,7 +7732,7 @@ to its new name.
 
 ## ADR-0090 — Two new tasks close the races M4.17's review found outside it: M4.18 holds a folder's root open for every read beneath it, and M4.19 loads a buffer beneath its folder's root; M4.4 waits for both
 
-- **Status:** Accepted; ADR-0091 answers M4.18's question: the root is held open
+- **Status:** Accepted; ADR-0091 answers M4.18's question: the root is held open; ADR-0093 answers M4.19's: saves get a task of their own, M4.20; ADR-0094 opens a file of no folder beneath its parent folder held open, in place of `open_regular`
 - **Date:** 2026-12-15
 - **Context:**
   - M4.17's security review, on 2026-12-15, confirmed that every read
@@ -7985,3 +7985,143 @@ to its new name.
   chose, rather than by its canonical path; or macOS (M11.8) or Windows
   (M12.2) cannot open a folder one name at a time without following a
   link.
+
+## ADR-0093 — M4.19 loads buffers beneath the folder's root and leaves saves to a new task, M4.20, which M4.4 waits for too
+
+- **Status:** Accepted
+- **Date:** 2026-12-16
+- **Context:**
+  - ADR-0090 (two tasks close the races M4.17's review found: M4.18
+    holds a folder's root open, M4.19 loads a buffer beneath it) left
+    M4.19 one `Decide first` question: whether saves come too.
+  - A buffer's save writes by path. `text::file`'s save, its
+    `prepare` and its `write_in_place_if` follow the chain of symbolic
+    links at the path to the file they name (ADR-0025, the atomic save),
+    and make the temporary file in that file's folder. A buffer's path
+    is canonical when it loads, so it holds no link then. A program that
+    can write in the folder can put one at that path later, and the
+    buffer's next checked save (`SaveMode::Check`, ADR-0069) then
+    follows it out of the folder: it replaces the file the link names
+    when that file has one name and the new file's owner and group are
+    its own, as they are for the user's own files in the user's own
+    folders. This comes from reading the code: no probe has measured
+    it. "Write in place" (`SaveMode::InPlace`) writes only into the file
+    its question named (ADR-0070), and otherwise runs as a checked save,
+    which follows the link the same way.
+  - Saving beneath the held root needs `renameat` and `unlinkat` in
+    `cargobay-sys`, which declares only `openat` and `mkfifo` of these
+    today; a temporary file made, given its permissions, renamed and
+    removed beneath the root in `cargobay-platform`; and a save that
+    writes through those, which `cargobay-text` cannot make itself,
+    since it may depend only on `core` ("Dependency matrix" in
+    `docs/01-architecture.md`). M4.19's loads already change `text`,
+    `workspace` and the binary, so one task for both would change five
+    crates, past the three that `CLAUDE.md` names as the sign of a task
+    scoped wrong.
+  - On 2026-12-16 the user was asked whether saves come in M4.19, get a
+    task of their own before M4.4, or get one after M4.4. The question
+    named the new task's crates as `sys`, `platform`, `text` and
+    `workspace`.
+- **Decision** (the user chose the first of three options, the
+  recommended one, on 2026-12-16):
+  - **M4.19 loads only.** Its saves keep writing by path, as ADR-0025's
+    atomic save does.
+  - **M4.20** (`platform: a file saved beneath its folder's root;
+    workspace: a buffer saves there`) makes a buffer of a folder's file
+    save beneath the folder's held root (M4.18): the temporary file made
+    and renamed into place from the held folder, never through a link,
+    with `renameat` and `unlinkat` declared in `cargobay-sys`. Its
+    `Decide first` question is whether `cargobay-text`'s save gains a way
+    to save through a folder held open, a fourth crate, or
+    `cargobay-workspace` writes the text with `text::encoding::encode`,
+    which is public, through files `cargobay-platform` makes, leaving
+    `text` unchanged.
+  - **M4.20 is listed after M4.19 and before M4.4, and M4.4 depends on
+    it**, as on M4.17, M4.18 and M4.19 (ADR-0087, ADR-0090).
+- **Consequences:**
+  - Good: the load race, in the binary today, closes in a task of three
+    crates with its own security review. The write side closes before
+    the Search view and the finder open more files from the folder, and
+    gets a review of its own.
+  - Bad: M4.4 starts three tasks later than ADR-0085 planned. Until
+    M4.20, a save can still replace a file outside the folder through a
+    link swapped in at the buffer's path.
+  - Follow-up: M4.20 and its review; a probe of a checked save through
+    a swapped link, for the `security-reviewer`. `SettingsFile::write`
+    stays in the backlog with its trigger (ADR-0090), and can save the
+    way M4.20 chooses.
+- **Alternatives considered:**
+  - Saves in M4.19: five crates in one task, past `CLAUDE.md`'s sign of
+    a task scoped wrong.
+  - Saves in a task after M4.4: the Search view and the finder would
+    reach the window while a save can still leave the folder.
+- **Revisit when:** a probe shows a save leaving its folder after M4.20;
+  or M4.20's `Decide first` answer needs `text` and a fourth crate.
+
+## ADR-0094 — A buffer's load of a file of no folder opens it beneath its parent folder held open, not with `open_regular`
+
+- **Status:** Accepted
+- **Date:** 2026-12-16
+- **Context:**
+  - ADR-0090 (M4.19 loads a buffer beneath its folder's root) had a
+    load of a file of no folder, `Buffers::open`, open the file with
+    `platform::file::open_regular`, which follows links at every name
+    but never waits on a pipe (M4.17).
+  - M4.19's security review, on 2026-12-16, found that this load
+    canonicalizes the path and then opens it by that path, following
+    links, so a link that another program puts at a name of the
+    canonical path in between makes the buffer, keyed by the canonical
+    path, hold another file's text. A later save would write that text
+    over the file the path names. Its probe, swapping for 10 s through
+    the public API, did so 355 times by rename and 159,917 times by
+    `RENAME_EXCHANGE` with the file swapped for a link, and 345 and
+    85,505 times with a folder on its path swapped. It is Low: the
+    load did the same before M4.19, and the binary loads with
+    `Buffers::open` only when no folder is open, when the explorer
+    offers no file. But M4.4's opening of a file from a path would
+    reach it, and `finish_load` finds an open buffer by its path, so
+    `Buffers::open_in` could be handed such a buffer as already open.
+  - On 2026-12-16 the user was asked whether to fix it in M4.19, or put
+    it in the backlog with M4.4's open from a path as its trigger.
+- **Decision** (the user chose the first of two options, the
+  recommended one, on 2026-12-16):
+  - `Buffers::open`'s load canonicalizes the path, as before, so a link
+    in the path given is still followed there. It then holds the
+    canonical path's parent folder open with `platform::file::Root::open`,
+    which refuses a link at any name of it (ADR-0092), and opens the
+    file's own name in it with `platform::file::open_beneath`, which
+    refuses a link there and never waits on a pipe. So the file loaded is
+    the one the canonical path named, or the load is refused.
+  - This replaces `open_regular` for that load in ADR-0090's decision;
+    the rest of ADR-0090 stands. Where `platform` cannot hold a folder
+    (macOS until M11.8, Windows until M12.2), the load goes by the
+    canonical path, as before.
+  - Both loads refuse alike: a folder is `WorkspaceError::Load` with
+    `TextError::NotRegularFile { directory: true }`, as before M4.19;
+    anything else that is not a regular file, or a link where none is
+    followed, is `WorkspaceError::NotRegularFile`; and a link or a file
+    on the way is `WorkspaceError::NotBrowsable`.
+- **Consequences:**
+  - Good: no buffer is named after one file while holding another's
+    text, whichever way it was opened, before M4.4 opens files from a
+    path. The change stays in `workspace`, at one `openat` for each name
+    of the parent's path a load.
+  - Bad: a link swapped in at a name of the path after canonicalizing
+    now fails the load where it was followed before; the user opens the
+    file again. A parent folder the process can reach but not open with
+    `O_PATH` is refused; canonicalizing it needed the same search
+    permission, so none is known.
+  - Follow-up, in M4.19: the load, its tests (a link in the path given
+    still followed; links swapped in while loads run never giving a
+    buffer another file's text), the `security-reviewer`'s probe rerun,
+    and the docs that said `Buffers::open` opens with `open_regular`.
+- **Alternatives considered:**
+  - The backlog, with M4.4's open from a path as the trigger: nothing
+    reaches it in the binary today, but M4.4 would.
+  - Open with `open_regular`, then compare the identity of the file
+    opened with the canonical path's: `platform::file::metadata` follows
+    links, so a link swapped back between the open and the look passes,
+    and two looks by path stay a race.
+- **Revisit when:** a user opens a file through a path whose folders the
+  process may search but not open; or macOS (M11.8) or Windows (M12.2)
+  cannot hold a folder open to open a name in.

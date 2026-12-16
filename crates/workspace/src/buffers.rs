@@ -33,9 +33,9 @@
 //! itself. It hands out jobs, plain values that can move to another
 //! thread, and takes back what they did:
 //!
-//! - [`Buffers::open`] gives a [`LoadJob`]; a worker calls
-//!   [`LoadJob::run`]; [`Buffers::finish_load`] makes the buffer from the
-//!   [`LoadDone`].
+//! - [`Buffers::open`], or [`Buffers::open_in`] for a file of a folder,
+//!   gives a [`LoadJob`]; a worker calls [`LoadJob::run`];
+//!   [`Buffers::finish_load`] makes the buffer from the [`LoadDone`].
 //! - [`Buffers::save`] gives a [`SaveJob`]; a worker calls
 //!   [`SaveJob::run`]; [`Buffers::finish_save`] takes the [`SaveDone`] and
 //!   says what happened ([`SaveReport`]).
@@ -46,6 +46,22 @@
 //! still the buffer's. A save's result for a buffer that was closed, or
 //! that is not the save the buffer waits for, is stale and dropped
 //! ([`SaveReport::Stale`]).
+//!
+//! # Loads
+//!
+//! A load canonicalizes its path, then opens the file through
+//! `platform::file`, never waiting on a pipe and reading only a regular
+//! file, and decodes it ([`cargobay_text::file::load_opened`]). A file of
+//! a folder ([`Buffers::open_in`]) must be inside the folder, and opens
+//! from the root the folder holds open, refusing a symbolic link at every
+//! name, so a link swapped in after the path was canonicalized cannot
+//! make a buffer hold a file from outside under an inside file's path
+//! (M4.19, ADR-0090). Any other file ([`Buffers::open`]) opens the same
+//! way from its parent folder, held open for the load, so its buffer
+//! holds the text of the file its canonical path names (ADR-0094).
+//! [`LoadJob::run`] says what each kind of load does, and what it does
+//! where `platform` cannot open a file that way yet. A save still writes
+//! by its path until M4.20 (ADR-0093).
 //!
 //! # Large files
 //!
@@ -153,6 +169,7 @@ use cargobay_text::file::{self as text_file, InPlace, LineEndings, Loaded};
 use cargobay_text::{Checkpoint, FileStep, Format, History, LineBreak, Rope, TextError};
 
 use crate::WorkspaceError;
+use crate::folder::Folder;
 
 pub use cargobay_platform::file::Owner;
 pub use cargobay_text::file::LARGE_FILE_BYTES;
@@ -473,8 +490,32 @@ impl Buffers {
     /// A job that loads the file at `path`, for a worker to run. Nothing
     /// happens until [`LoadJob::run`]; then [`Buffers::finish_load`] opens
     /// its buffer.
+    ///
+    /// The path's symbolic links are followed to its canonical path, and
+    /// the file opened is the one that path names: a link put at any of
+    /// its names since is refused, no pipe is waited on, and only a
+    /// regular file loads ([`LoadJob::run`]). A file of a folder loads
+    /// through [`Buffers::open_in`] instead.
     pub fn open(&self, path: impl Into<PathBuf>) -> LoadJob {
-        LoadJob { path: path.into() }
+        LoadJob {
+            path: path.into(),
+            folder: None,
+        }
+    }
+
+    /// A job that loads the file at `path` as one of `folder`'s: from the
+    /// root the folder holds open, never through a symbolic link, and only
+    /// if the file is inside the folder (M4.19, ADR-0090). Nothing happens
+    /// until [`LoadJob::run`]; then [`Buffers::finish_load`] opens its
+    /// buffer, or finds the one open for the file, whichever job loaded
+    /// it.
+    ///
+    /// The job holds a clone of `folder`, which shares the root it holds.
+    pub fn open_in(&self, folder: &Folder, path: impl Into<PathBuf>) -> LoadJob {
+        LoadJob {
+            path: path.into(),
+            folder: Some(folder.clone()),
+        }
     }
 
     /// Opens the buffer of a load that ran, or finds the one already open
@@ -486,7 +527,15 @@ impl Buffers {
     ///
     /// The load's error: [`WorkspaceError::Path`] when the path could not
     /// be canonicalized (it is missing, say), and
-    /// [`WorkspaceError::Load`] when the file could not be read.
+    /// [`WorkspaceError::Load`] when the file could not be opened or read,
+    /// or is a folder; [`WorkspaceError::NotRegularFile`] when it is a
+    /// special file, or a symbolic link put at its name since the path was
+    /// canonicalized; and [`WorkspaceError::NotBrowsable`] when a name on
+    /// its way is now a symbolic link, or something else that is not a
+    /// folder, naming the path down to it. A load of a folder's file
+    /// ([`Buffers::open_in`]) also fails with
+    /// [`WorkspaceError::NotInFolder`] when the file is not inside the
+    /// folder.
     pub fn finish_load(&mut self, done: LoadDone) -> Result<Opened, WorkspaceError> {
         let (path, loaded) = done.result?;
         if let Some(&id) = self.by_path.get(&path) {
@@ -733,10 +782,12 @@ fn leaves_file_unknown(error: &WorkspaceError) -> bool {
     )
 }
 
-/// A load for a worker to run ([`Buffers::open`]).
+/// A load for a worker to run ([`Buffers::open`], [`Buffers::open_in`]).
 #[derive(Clone, Debug)]
 pub struct LoadJob {
     path: PathBuf,
+    /// The folder the file is loaded beneath, for [`Buffers::open_in`].
+    folder: Option<Folder>,
 }
 
 impl LoadJob {
@@ -745,24 +796,142 @@ impl LoadJob {
         &self.path
     }
 
-    /// Canonicalizes the path and loads the file
-    /// ([`cargobay_text::file::load`]). It blocks on the file system, so
-    /// run it on a worker, never on the main thread.
+    /// Canonicalizes the path, then opens the file and loads it
+    /// ([`cargobay_text::file::load_opened`]). It blocks on the file
+    /// system, so run it on a worker, never on the main thread.
+    ///
+    /// - **A folder's file** ([`Buffers::open_in`]) must be inside the
+    ///   folder, by its canonical path. It is opened with
+    ///   `platform::file::open_beneath` from the root the folder holds
+    ///   open (M4.18), one folder at a time, refusing a symbolic link at
+    ///   every name, never waiting on a pipe, and reading only a regular
+    ///   file. So a link, or a pipe, that another program puts at a name
+    ///   between the canonicalizing and the open is refused, and nothing
+    ///   from outside the folder is read (M4.19, ADR-0090).
+    /// - **Any other file** ([`Buffers::open`]) is opened from its
+    ///   canonical path's parent folder, held open with
+    ///   `platform::file::Root::open`, which opens that path one name at a
+    ///   time and refuses a link at any of them, then by its own name with
+    ///   `open_beneath`. A link in the path given is followed when it is
+    ///   canonicalized, as for a file the user names; one put at a name of
+    ///   the canonical path since is refused, so the buffer named after
+    ///   that path holds that file's text (ADR-0094).
+    ///
+    /// On a system where `platform` cannot open a file that way yet (every
+    /// system but Linux, until M11.8 and M12.2), the file loads by its
+    /// canonical path ([`cargobay_text::file::load`]), a folder's file
+    /// still only when that path is inside the folder: a link or a pipe
+    /// put at the path meanwhile is then followed or waited on.
     pub fn run(self) -> LoadDone {
         let result = path::canonicalize(&self.path)
             .map_err(WorkspaceError::Path)
-            .and_then(|canonical| match text_file::load(&canonical) {
-                Ok(loaded) => Ok((canonical, loaded)),
-                Err(source) => Err(WorkspaceError::Load {
-                    path: canonical,
-                    source,
-                }),
+            .and_then(|canonical| {
+                let loaded = match &self.folder {
+                    Some(folder) => load_beneath(folder, &canonical),
+                    None => load_regular(&canonical),
+                };
+                loaded.map(|loaded| (canonical, loaded))
             });
         LoadDone {
             requested: self.path,
             result,
         }
     }
+}
+
+/// Loads `canonical`, a canonical path, as a file of `folder`: from the
+/// root it holds open, or by the path where it holds none.
+fn load_beneath(folder: &Folder, canonical: &Path) -> Result<Loaded, WorkspaceError> {
+    let Some(relative) = folder.relative(canonical) else {
+        return Err(WorkspaceError::NotInFolder {
+            path: canonical.to_path_buf(),
+            folder: folder.root().to_path_buf(),
+        });
+    };
+    if relative.as_os_str().is_empty() {
+        // The root itself, a folder.
+        return Err(not_regular(canonical));
+    }
+    match folder.held() {
+        Some(root) => load_from(root, relative, canonical),
+        None => text_file::load(canonical).map_err(|source| load_error(canonical, source)),
+    }
+}
+
+/// Loads `canonical`, a canonical path of a file of no folder: from its
+/// parent folder, held open one name at a time, refusing a link at every
+/// name (ADR-0094); by the path where `platform` cannot hold a folder.
+fn load_regular(canonical: &Path) -> Result<Loaded, WorkspaceError> {
+    let (Some(parent), Some(name)) = (canonical.parent(), canonical.file_name()) else {
+        // The root of the file system, a folder.
+        return Err(not_regular(canonical));
+    };
+    match platform_file::Root::open(parent) {
+        Ok(root) => load_from(&root, Path::new(name), canonical),
+        Err(cargobay_platform::Error::Unsupported { .. }) => {
+            text_file::load(canonical).map_err(|source| load_error(canonical, source))
+        }
+        Err(error) => Err(refused(canonical, error)),
+    }
+}
+
+/// Opens `relative` beneath `root` and loads it, `canonical` naming it in
+/// errors.
+fn load_from(
+    root: &platform_file::Root,
+    relative: &Path,
+    canonical: &Path,
+) -> Result<Loaded, WorkspaceError> {
+    match platform_file::open_beneath(root, relative) {
+        Ok(file) => text_file::load_opened(file).map_err(|source| load_error(canonical, source)),
+        Err(error) => Err(refused(canonical, error)),
+    }
+}
+
+/// What a refused open of `canonical` means for its load (ADR-0094).
+fn refused(canonical: &Path, error: cargobay_platform::Error) -> WorkspaceError {
+    match error {
+        cargobay_platform::Error::NotRegularFile { .. } => not_regular(canonical),
+        cargobay_platform::Error::NotAFolder { path }
+        | cargobay_platform::Error::NotBeneath { path } => WorkspaceError::NotBrowsable { path },
+        cargobay_platform::Error::Io { source, .. } => open_error(canonical, source),
+        other => open_error(canonical, std::io::Error::other(other)),
+    }
+}
+
+/// A load of `canonical` refused as not a regular file: a folder keeps
+/// `text`'s error, as [`cargobay_text::file::load`] gives it; anything
+/// else, a special file or a link where none is followed, is
+/// [`WorkspaceError::NotRegularFile`]. Whether it is a folder only words
+/// the error, looked up without following a link: `lstat` opens nothing,
+/// so it never waits on a pipe.
+fn not_regular(canonical: &Path) -> WorkspaceError {
+    if std::fs::symlink_metadata(canonical).is_ok_and(|found| found.is_dir()) {
+        load_error(canonical, TextError::NotRegularFile { directory: true })
+    } else {
+        WorkspaceError::NotRegularFile {
+            path: canonical.to_path_buf(),
+        }
+    }
+}
+
+/// [`WorkspaceError::Load`] of `canonical`.
+fn load_error(canonical: &Path, source: TextError) -> WorkspaceError {
+    WorkspaceError::Load {
+        path: canonical.to_path_buf(),
+        source,
+    }
+}
+
+/// A load whose open failed otherwise, at [`FileStep::Open`].
+fn open_error(canonical: &Path, error: std::io::Error) -> WorkspaceError {
+    load_error(
+        canonical,
+        TextError::Io {
+            step: FileStep::Open,
+            error,
+        },
+    )
 }
 
 /// What a [`LoadJob`] did, for [`Buffers::finish_load`].

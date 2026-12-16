@@ -1914,7 +1914,9 @@ it resolved and the temp file, so that a caller can look at both; its
 file instead, which keeps its links, owner and group but is not atomic;
 `file::write_in_place_if` (M4.12, ADR-0070) first gives the file it opened
 to a caller's check, and writes nothing if the check refuses it
-(`InPlace::Refused`).
+(`InPlace::Refused`). `file::load_opened` (M4.19, ADR-0090) loads a file
+its caller has opened, as `load` loads one by its path, once the open
+file's metadata says it is a regular file.
 
 ```mermaid
 classDiagram
@@ -1924,6 +1926,7 @@ classDiagram
         +LARGE_FILE_BYTES: u64
         +TEMP_PREFIX: str
         +load(path) Result~Loaded~
+        +load_opened(file) Result~Loaded~
         +save(path, text, format) Result
         +prepare(path, text, format) Result~PreparedSave~
         +write_in_place(path, text, format) Result
@@ -6835,6 +6838,10 @@ file's canonical path. A `Buffer` holds a `text::Rope` and the
 `Version`. `Buffers` never touches the file system: `open` gives a
 `LoadJob` and `save` a `SaveJob`, plain values a worker thread runs, and
 `finish_load` and `finish_save` take back the `LoadDone` and `SaveDone`.
+`open_in` (M4.19, ADR-0090) gives a `LoadJob` that holds a clone of a
+`Folder`, and loads the file only from inside it, from the root the
+folder holds open (`platform::file::open_beneath`), with
+`text::file::load_opened`.
 A save in `SaveMode::Check` writes through `text::file::prepare`, reads
 `platform::file::metadata` of the `PreparedSave`'s target and of its
 temporary file, and builds a `SaveQuestion` from the two. When the rename
@@ -6863,6 +6870,7 @@ classDiagram
         -next_ticket: u64
         +new() Buffers
         +open(path) LoadJob
+        +open_in(folder, path) LoadJob
         +finish_load(done) Result~Opened~
         +get(id) Option~Buffer~
         +get_mut(id) Option~Buffer~
@@ -6930,6 +6938,7 @@ classDiagram
     }
     class LoadJob["workspace::buffers::LoadJob"] {
         -path: PathBuf
+        -folder: Option~Folder~
         +path() Path
         +run() LoadDone
     }
@@ -7003,6 +7012,7 @@ classDiagram
     class History["text::History"]
     class Checkpoint["text::Checkpoint"]
     class Loaded["text::file::Loaded"]
+    class BuffersFolder["workspace::folder::Folder"]
     class PreparedSave["text::file::PreparedSave"]
     class InPlaceFn["text::file::write_in_place_if"]
     class Metadata["platform::file::Metadata"]
@@ -7010,7 +7020,7 @@ classDiagram
     class FileId["platform::file::FileId"]
 
     Buffers *-- "0..*" Buffer
-    Buffers ..> LoadJob : open makes
+    Buffers ..> LoadJob : open, open_in make
     Buffers ..> LoadDone : finish_load takes
     Buffers ..> Opened : finish_load returns
     Buffers ..> SaveJob : save makes
@@ -7024,6 +7034,7 @@ classDiagram
     Buffer *-- "0..1" Checkpoint : saving
     Opened --> BufferId
     LoadJob ..> LoadDone : run returns
+    LoadJob *-- "0..1" BuffersFolder : a clone, for open_in
     LoadDone *-- "0..1" Loaded
     SaveJob --> BufferId
     SaveJob *-- Version
@@ -7624,7 +7635,8 @@ another folder's (`OtherFolder`) (30.2 to 30.4). M4.15 wraps the
 `regex::RegexError` of a search pattern the regex refuses in `Query`
 (30.5). M4.14 adds
 `TrustRefused`, with the `trust::Refusal` of a folder that is never
-trusted (30.1). `xtask`
+trusted (30.1). M4.19 names a file that a folder's load finds outside
+the folder (`NotInFolder`). `xtask`
 turns a `CoreError` into the text of `Error::Usage`. The boxes list only
 some variants.
 
@@ -7776,6 +7788,7 @@ classDiagram
         Linked
         Untrusted
         Load
+        NotInFolder
         NoBuffer
         ReadOnlyBuffer
         SaveInFlight

@@ -371,24 +371,49 @@ sequenceDiagram
 `Decoder`, which picks the encoding from a byte-order mark alone
 (`crates/text/src/file.rs`, `encoding.rs`). Nothing is written. A file
 with bytes that are not text loads read-only, with those bytes kept beside
-the text. The caller is a `workspace::buffers` `LoadJob`, which a worker
-runs, or a test (M4.11): `Buffers::open` gives the job, `LoadJob::run`
-canonicalizes the path and calls `load`, and `Buffers::finish_load` makes
-the buffer, read-only when `is_large` or with no `Format`, or finds the
-one already open under that canonical path.
+the text. `text::file::load_opened` reads and decodes a file its caller
+has opened the same way, once the open file's own metadata says it is a
+regular file (M4.19, ADR-0090). The caller is a `workspace::buffers`
+`LoadJob`, which a worker runs, or a test (M4.11): `Buffers::open_in`, for
+a file of a folder, or `Buffers::open`, for any other, gives the job;
+`LoadJob::run` canonicalizes the path, opens the file through
+`platform::file`, beneath the folder's held root or, for a file of no
+folder, its parent folder held for the load (ADR-0094), and calls
+`load_opened` (M4.19), or `load` by the path
+where `platform` cannot open it so (macOS until M11.8, Windows until
+M12.2); and `Buffers::finish_load` makes the buffer, read-only when
+`is_large` or with no `Format`, or finds the one already open under that
+canonical path.
 
 ```mermaid
 sequenceDiagram
     participant Caller as caller: a buffers<br/>LoadJob on a worker,<br/>or a test
+    participant Plat as platform file
     participant Load as text file load
     participant Dec as text encoding Decoder
     participant Fs as file system
 
-    Caller->>Load: load(path)
-    Load->>Fs: fs::metadata(path),<br/>following links
+    alt a folder's file, Buffers::open_in (M4.19)
+        Caller->>Caller: the canonical path inside<br/>the folder, else<br/>WorkspaceError::NotInFolder
+        Caller->>Plat: open_beneath(root, relative),<br/>from the root the folder<br/>holds open (M4.18)
+        Plat->>Fs: openat each name, no link<br/>followed; fstat; open to read,<br/>never waiting on a pipe
+        Plat-->>Caller: the File, or refused: a link,<br/>a pipe, not a regular file
+        Caller->>Load: load_opened(file)
+        Load->>Fs: fstat
+    else any other file, Buffers::open (M4.19)
+        Caller->>Plat: Root::open(parent), then<br/>open_beneath(root, name),<br/>no link followed (ADR-0094)
+        Plat-->>Caller: the File, or refused: a link,<br/>a pipe, not a regular file
+        Caller->>Load: load_opened(file)
+        Load->>Fs: fstat
+    else a test, or where platform cannot open so
+        Caller->>Load: load(path)
+        Load->>Fs: fs::metadata(path),<br/>following links
+    end
     Fs-->>Load: metadata
     Load->>Load: check_regular, else<br/>TextError::NotRegularFile,<br/>so a FIFO never blocks the read
-    Load->>Fs: File::open(path)
+    opt load(path)
+        Load->>Fs: File::open(path)
+    end
     loop 64 KiB blocks, until a read returns 0
         Load->>Fs: read
         Fs-->>Load: bytes

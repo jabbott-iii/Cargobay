@@ -44,7 +44,10 @@
 //! The session, if the folder has one, restores once every file in it
 //! inside the folder has loaded; a file that does not load is left out,
 //! as is one whose real path, its links followed, is outside the folder,
-//! which is not read (ADR-0083).
+//! which is not read (ADR-0083). A file the explorer opens, and each file
+//! the session restores, loads beneath the root the folder holds open
+//! (`Buffers::open_in`), so a link or a pipe that another program puts at
+//! its path after it was checked is refused, never read (M4.19, ADR-0090).
 //!
 //! A folder the store trusts but the check warns about is untrusted until
 //! **Trust**: its settings file is not read before then.
@@ -399,7 +402,12 @@ impl App {
         match request {
             Request::ReadDir(job) => self.jobs.push(Job::ReadDir(job)),
             Request::Open(path) => {
-                let job = self.buffers.open(path);
+                // A file of the open folder loads beneath its held root,
+                // never through a link swapped in (M4.19, ADR-0090).
+                let job = match &self.folder {
+                    Some(folder) => self.buffers.open_in(folder, path),
+                    None => self.buffers.open(path),
+                };
                 self.jobs.push(Job::Load(job));
             }
             Request::Clipboard(edit::Request::Copy(text)) => {
@@ -576,7 +584,7 @@ impl App {
             opened: Vec::new(),
         });
         for path in paths {
-            let job = self.buffers.open(path);
+            let job = self.buffers.open_in(folder, path);
             let root = folder.root().to_path_buf();
             self.jobs.push(Job::Restore(job, root));
         }

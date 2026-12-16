@@ -3641,7 +3641,43 @@ jabbott.dev, reads as the same design (human review).
   - Note (2026-12-15): ADR-0090 records this task, added as the user
     chose that day, from M4.17's security review.
 
-- [ ] **M4.19 — text: a load from an open file; workspace: a buffer loads beneath its folder's root**
+- [x] **M4.19 — text: a load from an open file; workspace: a buffer loads beneath its folder's root**
+  - Note (2026-12-16): ADR-0093 answers the `Decide first` line with the
+    option the user chose that day, the recommended one: saves keep
+    writing by path in this task, and get a task of their own, M4.20,
+    listed after this one and before M4.4.
+  - Note (2026-12-16): ADR-0094 records the user's choice that day, the
+    recommended one, from this task's security review: a load of no
+    folder's file (`Buffers::open`) holds the canonical path's parent
+    folder with `platform::file::Root::open` and opens the file in it
+    with `open_beneath`, in place of the `Do` line's `open_regular`, so a
+    link swapped in after the path was canonicalized cannot give a
+    buffer the text of another file than the one it is named after.
+  - Note (2026-12-16): the user chose that day, the recommended option,
+    that `platform`'s tests of a pipe (M4.17's
+    `a_folder_a_fifo_or_a_socket_at_the_file_s_name_is_not_read` and
+    `a_fifo_put_at_the_file_s_name_after_the_look_is_refused_without_waiting`,
+    in `crates/platform/src/linux/open.rs`) and the probes' pipe runs
+    meet the first `Accept` line's pipe: `workspace` cannot make a pipe
+    without `unsafe`, a platform `cfg` or a spawned `mkfifo`, which
+    `AGENTS.md` rules 4, 5 and 2 keep out of it.
+  - Note (2026-12-16): done. `workspace`'s swap tests load a folder's
+    file and one in a folder on its path 4,000 times while links are
+    swapped in: against the load by path they loaded the file outside
+    12, 4 and 2 times; with `open_in`, none in 10 runs. With no folder,
+    40,000 loads gave no buffer another file's text in 5 runs, where
+    `open_regular` gave one 1 or 2 times in 4 of 5. The binary's test of
+    a link out of the folder read it before the binary used `open_in`.
+    The review's probes, 10 s a case and 4 loaders, swapping the file or
+    a folder on its path for a link by rename and by
+    `RENAME_EXCHANGE`, or the file for a pipe: `open_in` loaded nothing
+    from outside in 2.26M to 2.60M loads a case, and `open` named no
+    buffer after another file in 0.99M to 1.54M, neither ever hanging;
+    run against the load before M4.19, they read outside text 451,364
+    and 2,002 times in two runs, and all four loaders hung on the pipe.
+    `workspace/buffers/open/100mb`: median 346 ms, p95 396 ms, on
+    the reference machine, +2.7% on the baseline and within the 1 s
+    budget.
   - Depends: M4.18
   - Decide first: whether saves come too: a save's temporary file made
     and renamed into place through the folder held open, which needs
@@ -3673,6 +3709,43 @@ jabbott.dev, reads as the same design (human review).
   - Note (2026-12-15): ADR-0090 records this task, added as the user
     chose that day, from M4.17's security review.
 
+- [ ] **M4.20 — platform: a file saved beneath its folder's root; workspace: a buffer saves there**
+  - Depends: M4.19
+  - Decide first: whether `cargobay-text`'s save gains a way to save
+    through a folder held open, which makes this task change a fourth
+    crate; or `cargobay-workspace` writes the text with
+    `text::encoding::encode`, which is public, into a temporary file
+    that `cargobay-platform` makes beneath the root, and renames it with
+    `platform`, leaving `text` unchanged.
+  - Do: per ADR-0093:
+    - in `cargobay-sys`, `renameat` and `unlinkat`, with their flags and
+      errors;
+    - in `cargobay-platform`, `file`: beneath a held `Root`, a new
+      temporary file made beside the file, never replacing or following
+      anything; the file opened to write in place, never through a link;
+      the rename of the temporary file over the file, the removal of a
+      temporary file left over, and the sync of the folder; with
+      `Unsupported` on other systems until M11.8 and M12.2;
+    - in `cargobay-workspace`, `buffers`: a save of a folder's file in
+      every `SaveMode` writes beneath the folder's held root, keeping
+      ADR-0069's look before the rename and ADR-0070's answers; a save
+      of no folder's file writes by path, as today;
+    - `docs/subsystems/sys-and-platform.md`, `docs/subsystems/editor.md`,
+      the crates' READMEs, and the diagrams that draw them.
+  - Accept:
+    - Tests swap the file for a link, and a folder on its path for a
+      link, between a save's look and its rename, and between a "write
+      in place" answer and its write: no save writes, renames or removes
+      a file outside the folder.
+    - The `security-reviewer`'s probe of a checked save through a link
+      swapped in at the buffer's path, run for 10 s, changes nothing
+      outside the folder.
+    - Every caller of `SaveJob` keeps its tests passing unchanged.
+  - Verify: `cargo test -p cargobay-platform -p cargobay-workspace -p
+    cargobay`; `cargo xtask unsafe-audit`; the `security-reviewer`
+  - Note (2026-12-16): ADR-0093 records this task, added as the user
+    chose that day, from M4.19's `Decide first` question.
+
 - [ ] **M4.4 — search: find and replace, project search, file finder**
   - Note (2026-12-14): as the user chose that day, this task now also
     depends on M4.17, so no search result reaches the window while a
@@ -3682,6 +3755,9 @@ jabbott.dev, reads as the same design (human review).
     depends on M4.18 and M4.19, so no search result reaches the window
     while the folder's root can be swapped, and no file opens from one
     through a load that can follow a link or wait on a pipe (ADR-0090).
+  - Note (2026-12-16): as the user chose that day, this task now also
+    depends on M4.20, so no file opened from the Search view or the
+    finder saves through a link swapped in at its path (ADR-0093).
   - Note (2026-12-14): ADR-0085 splits this task, as the user chose that
     day: M4.15 builds `workspace::search`, the finder's index and its
     ranking, and the bench suites that measure the project search
@@ -3697,7 +3773,7 @@ jabbott.dev, reads as the same design (human review).
     make. `find_iter` can be quadratic for some patterns (`.*b|a`), so a
     search of a large file belongs on a worker, never the main thread
     (`AGENTS.md` rule 6).
-  - Depends: M4.8, M4.3, M4.15, M4.16, M4.17, M4.18, M4.19
+  - Depends: M4.8, M4.3, M4.15, M4.16, M4.17, M4.18, M4.19, M4.20
   - Do: find/replace in a file; `search` and the project search panel on
     workers, with streaming results; the fuzzy file finder and its index in
     `files`.

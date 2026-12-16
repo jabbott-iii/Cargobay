@@ -15,7 +15,8 @@
 //! The error type for `cargobay-workspace`.
 //!
 //! New in Cargobay (M4.7, ADR-0067), with the errors of buffers, the file
-//! tree and sessions from M4.11, and of search queries from M4.15.
+//! tree and sessions from M4.11, of search queries from M4.15, and of a
+//! buffer's load beneath its folder from M4.19.
 
 use std::error::Error;
 use std::fmt;
@@ -229,6 +230,16 @@ pub enum WorkspaceError {
         /// The load's error, with the step that failed.
         source: TextError,
     },
+    /// A file loaded as one of a folder's
+    /// ([`Buffers::open_in`](crate::buffers::Buffers::open_in)) is not
+    /// inside that folder: its canonical path, its symbolic links
+    /// followed, is not beneath the folder's root. Nothing was read.
+    NotInFolder {
+        /// The file, by its canonical path.
+        path: PathBuf,
+        /// The folder's root, by its canonical path.
+        folder: PathBuf,
+    },
     /// No open buffer has this id: it was closed, or never opened.
     NoBuffer {
         /// The id.
@@ -260,8 +271,13 @@ pub enum WorkspaceError {
     /// A folder the [file tree](crate::files) does not read: one outside
     /// the root, named with `..`, or reached through a symbolic link or
     /// something that is not a folder, as Git does not follow a link.
+    /// A read beneath a folder's root, and a buffer's load
+    /// ([`crate::buffers`]), refuse a file whose way down holds such a
+    /// name with it too.
     NotBrowsable {
-        /// The folder, relative to the root.
+        /// The folder, relative to the root; in a load of a file of no
+        /// folder ([`Buffers::open`](crate::buffers::Buffers::open)), the
+        /// path down to it from the file system's root (ADR-0094).
         path: PathBuf,
     },
     /// A session file whose contents are not a session
@@ -396,6 +412,12 @@ impl fmt::Display for WorkspaceError {
             Self::Load { path, source } => {
                 write!(f, "cannot open `{}`: {source}", path::display(path))
             }
+            Self::NotInFolder { path, folder } => write!(
+                f,
+                "`{}` is not inside the folder `{}`",
+                path::display(path),
+                path::display(folder)
+            ),
             Self::NoBuffer { id } => write!(f, "no buffer {} is open", id.get()),
             Self::ReadOnlyBuffer { path, why } => {
                 write!(f, "`{}` is read-only: {why}", path::display(path))
@@ -413,7 +435,7 @@ impl fmt::Display for WorkspaceError {
             ),
             Self::NotBrowsable { path } => write!(
                 f,
-                "`{}` is not a folder of the workspace reached without a symbolic link",
+                "`{}` is not a folder reached without a symbolic link",
                 path::display(path)
             ),
             Self::BadSessionFile { path, reason } => {
@@ -471,6 +493,31 @@ mod tests {
             key: "ui.\u{202e}x".to_string(),
         };
         assert_eq!(error.to_string(), r"no setting is named `ui.\u{202e}x`");
+    }
+
+    #[test]
+    fn a_file_outside_the_folder_names_both_escaped() {
+        let error = WorkspaceError::NotInFolder {
+            path: PathBuf::from("/home/u/.ssh/\u{202e}config"),
+            folder: PathBuf::from("/home/u/project"),
+        };
+        assert_eq!(
+            error.to_string(),
+            r"`/home/u/.ssh/\u{202e}config` is not inside the folder `/home/u/project`"
+        );
+        assert!(error.source().is_none());
+    }
+
+    #[test]
+    fn a_folder_reached_through_a_link_is_named_escaped() {
+        let error = WorkspaceError::NotBrowsable {
+            path: PathBuf::from("src/\u{202e}lib"),
+        };
+        assert_eq!(
+            error.to_string(),
+            r"`src/\u{202e}lib` is not a folder reached without a symbolic link"
+        );
+        assert!(error.source().is_none());
     }
 
     #[test]

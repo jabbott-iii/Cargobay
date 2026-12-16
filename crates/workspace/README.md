@@ -119,10 +119,8 @@ Built, with the roadmap task that built it:
   pipe that another program swaps in after a file's check is never
   followed or waited on; the user's own settings, the session and the
   trust store following links as before, but never waiting on a pipe;
-  and a file past its size limit never read. A buffer still loads by its
-  path through `cargobay-text`, so a link swapped in after its check is
-  followed and a pipe waited on, until M4.19 (ADR-0090). Off Linux, until
-  M11.8 and M12.2, a file is still read by name after its check — M4.17
+  and a file past its size limit never read. Off Linux, until M11.8 and
+  M12.2, a file is still read by name after its check — M4.17
   (ADR-0087, ADR-0089).
 - the folder's root held open: `Folder::open` holds it with
   `cargobay-platform`'s `file::Root`, one descriptor its clones share,
@@ -133,10 +131,21 @@ Built, with the roadmap task that built it:
   the folder held is the one that path named; two folders are equal when
   their canonical paths are. Off Linux, until M11.8 and M12.2, a folder
   holds no root — M4.18 (ADR-0090, ADR-0091, ADR-0092).
+- a buffer's load beneath its folder's root: `Buffers::open_in` loads a
+  folder's file only when its canonical path is inside the folder
+  (`WorkspaceError::NotInFolder`), opening it from the root the folder
+  holds open, refusing a symbolic link at every name and never waiting
+  on a pipe, then decoding it with `cargobay-text`'s `load_opened`; a
+  file of no folder (`Buffers::open`), its path's links followed when it
+  is canonicalized, opens beneath its parent folder held open the same
+  way, so a buffer holds the text of the file it is named after. Off
+  Linux, until M11.8 and M12.2, both load by the canonical path — M4.19
+  (ADR-0090, ADR-0094).
 
 Not yet, with the roadmap task that adds it:
 
-- a buffer's load beneath its folder's root — M4.19 (ADR-0090).
+- a buffer's save beneath its folder's root: a save writes by its path
+  and follows links until then — M4.20 (ADR-0093).
 - `watch` — M4.5.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).

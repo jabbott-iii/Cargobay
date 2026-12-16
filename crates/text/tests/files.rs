@@ -14,8 +14,10 @@
 
 //! Loading and saving real files through the public API: unchanged files
 //! round-trip byte for byte (BOMs, UTF-16, every line ending, no trailing
-//! newline), a file that is not valid UTF-8 is never written back, refused
-//! saves change nothing, and the large-file threshold. A save in two steps
+//! newline) and load the same when opened first (`load_opened`, which
+//! refuses a folder or a device it is handed), a file that is not valid
+//! UTF-8 is never written back, refused saves change nothing, and the
+//! large-file threshold. A save in two steps
 //! and a write in place (ADR-0069): what each step leaves, and that a write
 //! in place keeps a hard link that a save splits. On Unix, also modes and
 //! symbolic links (ADR-0025), and that a write in place keeps the file and
@@ -266,6 +268,86 @@ fn unchanged_files_save_byte_for_byte() {
         );
     }
     assert!(!has_temp(&dir), "{:?}", names(&dir));
+}
+
+#[test]
+fn an_open_file_loads_as_its_path_does() {
+    let dir = scratch_dir("opened");
+    for case in cases() {
+        let path = dir.join(format!("{}.txt", case.name));
+        write(&path, &case.bytes);
+        let by_path = load(&path);
+        let opened = fs::File::open(&path).expect("open the file");
+        let loaded = file::load_opened(opened).expect("load the open file");
+        let name = case.name;
+        assert_eq!(loaded.text(), by_path.text(), "{name}");
+        assert_eq!(loaded.format(), Some(case.format), "{name}");
+        assert_eq!(loaded.detected(), case.format, "{name}");
+        assert!(!loaded.read_only(), "{name}");
+        let [lf, crlf, cr] = case.endings;
+        assert_eq!(
+            loaded.line_endings(),
+            LineEndings { lf, crlf, cr },
+            "{name}"
+        );
+        assert_eq!(loaded.trailing_break(), case.trailing, "{name}");
+        assert_eq!(loaded.file_len(), case.bytes.len() as u64, "{name}");
+        assert!(!loaded.is_large(), "{name}");
+        assert_eq!(loaded.decoded().original_bytes(), case.bytes, "{name}");
+    }
+}
+
+#[test]
+fn an_open_file_loads_from_where_it_stands() {
+    let dir = scratch_dir("opened-midway");
+    let path = dir.join("notes.txt");
+    write(&path, b"skip\nkeep\n");
+    let mut opened = fs::File::open(&path).expect("open the file");
+    let mut skipped = [0; 5];
+    io::Read::read_exact(&mut opened, &mut skipped).expect("read the first line");
+    let loaded = file::load_opened(opened).expect("load the rest");
+    assert_eq!(*loaded.text(), "keep\n");
+    assert_eq!(loaded.file_len(), 5, "the bytes read");
+    assert_eq!(loaded.decoded().original_bytes(), b"keep\n");
+}
+
+#[test]
+fn an_open_folder_does_not_load() {
+    let dir = scratch_dir("opened-folder");
+    let sub = dir.join("sub");
+    fs::create_dir(&sub).expect("create a directory");
+    // Unix opens a folder to read; Windows opens one only with a flag
+    // `File::open` does not pass.
+    let Ok(opened) = fs::File::open(&sub) else {
+        skipped(
+            "an_open_folder_does_not_load",
+            "this system does not open a folder as a file",
+        );
+        return;
+    };
+    let error = file::load_opened(opened).expect_err("a folder does not load");
+    assert!(
+        matches!(error, TextError::NotRegularFile { directory: true }),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn an_open_device_does_not_load() {
+    let null = Path::new("/dev/null");
+    if !null.exists() {
+        skipped(
+            "an_open_device_does_not_load",
+            "this system has no /dev/null",
+        );
+        return;
+    }
+    let opened = fs::File::open(null).expect("open /dev/null");
+    let error = file::load_opened(opened).expect_err("a device does not load");
+    assert!(
+        matches!(error, TextError::NotRegularFile { directory: false }),
+        "{error:?}"
+    );
 }
 
 #[test]

@@ -265,9 +265,17 @@ Saving follows ADR-0025.
   - only a regular file loads. A directory, FIFO, socket or device is
     `NotRegularFile`, checked from metadata before opening, so a FIFO
     there never blocks; one put at the path between the check and the
-    open still blocks the open, until M4.19 adds a load from a file
-    already open (ADR-0090);
+    open still blocks the open: `std` cannot open without blocking;
   - reads 64 KiB blocks into a `Decoder`.
+
+  A caller that must choose how the file is opened opens it, then hands
+  it to `load_opened(File)` (M4.19, ADR-0090), which checks that the open
+  file is a regular file from its own metadata (`fstat` on Unix), before
+  anything is read, then reads and decodes it as `load` does, from where
+  it stands. `workspace::buffers` opens a folder's file beneath the
+  folder's held root that way, never through a link and never waiting
+  on a pipe (`docs/subsystems/editor.md`), and every other file beneath
+  its parent folder, held open the same way (ADR-0094).
 
   `Loaded` has the text, the format (`None` exactly when bytes were
   replaced: then it is read-only), the detected format, the decoding with

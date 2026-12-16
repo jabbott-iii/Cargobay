@@ -130,6 +130,29 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
   version. A file of more than 16 MiB loads whole, on a worker, and opens
   read-only until `make_editable`; a file with bytes that are not text
   stays read-only, since saving would lose them.
+- **A folder's file loads beneath the folder** (M4.19, ADR-0090).
+  `Buffers::open_in(folder, path)` gives a load that canonicalizes the
+  path, refuses a file whose canonical path is not inside the folder
+  (`WorkspaceError::NotInFolder`), then opens it with
+  `platform::file::open_beneath` from the root the folder holds open
+  (M4.18) and decodes the open file (`text::file::load_opened`). A link
+  or a pipe that another program puts at a name between the
+  canonicalizing and the open is refused, as a search's reads refuse
+  them: a link at the file's name, or anything but a regular file, is
+  `WorkspaceError::NotRegularFile`, and a link on its way
+  `WorkspaceError::NotBrowsable`. So no buffer holds the text of a file
+  outside the folder under an inside file's path. `Buffers::open(path)`,
+  for a file of no folder, follows the path's links as it canonicalizes
+  it, then holds the canonical path's parent folder with
+  `platform::file::Root::open` and opens the file's name in it with
+  `open_beneath`, so a link swapped in at any name since is refused and
+  a buffer always holds the text of the file it is named after
+  (ADR-0094). A folder is `WorkspaceError::Load` with
+  `TextError::NotRegularFile`, through either load. Where `platform` cannot
+  open a file that way (macOS until M11.8, Windows until M12.2), both
+  load by the canonical path, as before. A buffer's save still writes by
+  its path, following links, until M4.20 saves beneath the root
+  (ADR-0093).
 - **A save asks before it changes a file's identity.** A save writes a
   temporary file beside the file (`text::file::prepare`), then reads the
   file it would replace (after its links) and the temporary file through
@@ -233,10 +256,10 @@ is authoritative; in short:
   user's own files (their settings, the session and the trust store),
   which dotfile managers often link, are opened with `file::open_regular`,
   which follows links but never waits on a pipe. A file whose size is
-  past the limit is not read at all. A buffer still loads by its path
-  through `text::file::load`, so a link swapped in after the load's
-  check is followed and a pipe waited on, until M4.19 (ADR-0090). On
-  systems without these opens (macOS until M11.8, Windows until M12.2) a
+  past the limit is not read at all. A buffer of the folder's file loads
+  the same way, from the held root (`Buffers::open_in`, M4.19,
+  ADR-0090); its save still writes by its path until M4.20 (ADR-0093).
+  On systems without these opens (macOS until M11.8, Windows until M12.2) a
   folder holds no root, and a read still
   checks a name, and with a folder's files each folder on the way, then
   opens it by name, as before M4.17.
@@ -911,7 +934,22 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   until M12.2). `folder.rs`'s
   `folders_are_equal_by_their_root_and_a_clone_reads_once_the_first_drops`
   compares folders by their root and reads a clone's ignore files after
-  the folder it came from is dropped.
+  the folder it came from is dropped. From M4.19 (ADR-0090), `buffers.rs`
+  loads a folder's file beneath it as the one buffer of the file; refuses
+  a file outside the folder, by its path or through a link in the
+  folder, the root itself, and a folder at a file's name; loads nothing
+  through a root swapped for a link after the folder opened; and runs
+  4,000 loads while another thread swaps the file, and a folder on
+  another file's path, for links outside and back: none loads text from
+  outside, and each returns. Before M4.19 that test loaded the file
+  outside 2 to 12 times a run. From ADR-0094, it also follows a link in
+  the path `Buffers::open` is given, and runs 40,000 such loads while the
+  same swaps run: no buffer holds the text of a file other than the one
+  it is named after; with `open_regular` in its place, 4 of 5 runs found
+  one. A FIFO swapped in is refused by
+  `platform`'s own tests of `open_beneath` and `open_regular` (M4.17),
+  since `workspace`'s tests cannot make one without `unsafe` or a
+  platform `cfg`.
 - The open budget (M4.11): `cargobay-bench`'s `workspace/buffers/open/100mb`
   opens a 100 MB file as a worker and the main loop would
   (`docs/04-quality.md` → "Benchmarks").

@@ -17,6 +17,7 @@
 //! each through the app's own entry points, with the jobs run inline.
 
 use std::fs;
+use std::io::Write as _;
 
 use cargobay_core::geom::{Point, Size};
 use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
@@ -619,6 +620,37 @@ fn a_file_that_does_not_load_says_why() {
         toasts
             .last()
             .is_some_and(|t| t.starts_with("`gone.md` did not open: ")),
+        "{toasts:?}"
+    );
+}
+
+#[test]
+fn a_file_opened_from_the_folder_loads_only_from_inside_it() {
+    let mut b = Bench::new("app-open-in-folder", false);
+    let outside = b.scratch.home().join("outside.md");
+    fs::write(&outside, "outside\n").unwrap();
+    // `fs::soft_link` is deprecated in favor of one function per system,
+    // which would need a platform `cfg` (`AGENTS.md` rule 5).
+    #[expect(deprecated, reason = "the one link function without a platform cfg")]
+    let linked = fs::soft_link(&outside, b.scratch.project().join("link.md"));
+    if let Err(reason) = linked {
+        let _ = writeln!(
+            std::io::stderr(),
+            "SKIPPED: a_file_opened_from_the_folder_loads_only_from_inside_it: no link: {reason}"
+        );
+        return;
+    }
+    b.open_project();
+    // As if the explorer asked: a link out of the folder is not read
+    // (M4.19, ADR-0090).
+    b.open_file("link.md");
+    assert_eq!(b.app.buffers.iter().count(), 0, "nothing was read");
+    let toasts = b.toasts();
+    assert!(
+        toasts.last().is_some_and(|toast| {
+            toast.starts_with("`link.md` did not open: ")
+                && toast.contains("is not inside the folder")
+        }),
         "{toasts:?}"
     );
 }

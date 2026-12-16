@@ -90,6 +90,12 @@ Built, with the roadmap task that built it:
   panics is forgotten, so the widget stops waiting for it; and the find
   widget's golden scenes, `workbench_find_1280x800` and
   `workbench_replace_1280x800`, in `tests/golden.rs` — M4.16 (ADR-0088).
+- loads beneath the folder: a file the explorer opens, and each file a
+  session restores, loads through `cargobay-workspace`'s
+  `Buffers::open_in`, from the root the folder holds open, so a link or
+  a pipe that another program puts at its path after it was checked is
+  refused, and a link out of the folder opens nothing, with a toast
+  saying why — M4.19 (ADR-0090).
 
 Not yet, with the roadmap task that adds it:
 

@@ -18,19 +18,24 @@
 //! file with a second hard link stops for the answer and each answer does
 //! what it says, an answer for a file the path no longer reaches saves as
 //! a checked save, and stale results are dropped (M4.11, M4.12, ADR-0068,
-//! ADR-0069, ADR-0070).
+//! ADR-0069, ADR-0070). A folder's file loads beneath the root the folder
+//! holds open, a file outside it does not load, and links swapped in while
+//! loads run never load a file outside (M4.19, ADR-0090).
 
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Instant;
 
-use cargobay_text::{Group, Place, Selection, Transaction};
+use cargobay_text::{FileStep, Group, Place, Selection, TextError, Transaction};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{
-    BufferId, Buffers, LARGE_FILE_BYTES, ReadOnly, SaveMode, SaveQuestion, SaveReport,
+    BufferId, Buffers, LARGE_FILE_BYTES, Opened, ReadOnly, SaveMode, SaveQuestion, SaveReport,
 };
+use cargobay_workspace::folder::Folder;
 
 /// A fresh scratch folder for one test, removed when the test passes.
 struct Scratch(PathBuf);
@@ -645,4 +650,346 @@ fn debug_output_never_shows_the_text() {
         assert!(!shown.contains("words kept"), "{shown}");
     }
     drop(job);
+}
+
+/// Opens `path` as a file of `folder`, running the load on another thread.
+fn open_in(
+    buffers: &mut Buffers,
+    folder: &Folder,
+    path: &Path,
+) -> Result<BufferId, WorkspaceError> {
+    let job = buffers.open_in(folder, path);
+    let done = thread::spawn(move || job.run()).join().expect("the worker");
+    buffers.finish_load(done).map(|opened| opened.id)
+}
+
+/// Puts a symbolic link to `target` at `at`: `false`, having said that
+/// `test` skipped, where this system or user cannot make one.
+fn linked(test: &str, target: &Path, at: &Path) -> bool {
+    // `fs::soft_link` is deprecated in favor of one function per system,
+    // which would need a platform `cfg` (`AGENTS.md` rule 5).
+    #[expect(deprecated, reason = "the one link function without a platform cfg")]
+    let made = fs::soft_link(target, at);
+    match made {
+        Ok(()) => true,
+        Err(reason) => {
+            skipped(test, &format!("no link: {reason}"));
+            false
+        }
+    }
+}
+
+/// Puts a link to `target` at `at`, where a file or folder is, then puts
+/// it back, as another program writing in the folder would: `true` if the
+/// link was there for a while.
+fn swap_and_back(at: &Path, target: &Path) -> bool {
+    let aside = at.with_extension("aside");
+    if fs::rename(at, &aside).is_err() {
+        return false;
+    }
+    #[expect(deprecated, reason = "the one link function without a platform cfg")]
+    let made = fs::soft_link(target, at);
+    if made.is_ok() {
+        fs::remove_file(at).expect("remove the link");
+    }
+    fs::rename(&aside, at).expect("put it back");
+    made.is_ok()
+}
+
+/// Whether this system holds a folder's root open, so that a load beneath
+/// it never goes by a path; else it says that `test` skipped.
+fn holds_roots(test: &str, path: &Path) -> bool {
+    match cargobay_platform::file::Root::open(&canonical(path)) {
+        Err(cargobay_platform::Error::Unsupported { .. }) => {
+            skipped(
+                test,
+                "this system loads a folder's files by path until M11.8 and M12.2",
+            );
+            false
+        }
+        _ => true,
+    }
+}
+
+#[test]
+fn a_folder_s_file_loads_beneath_it_as_the_one_buffer_of_the_file() {
+    let scratch = Scratch::new("in-folder");
+    fs::create_dir(scratch.0.join("src")).expect("mkdir");
+    let path = scratch.file("src/notes.txt", b"inside\r\n");
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let id = open_in(&mut buffers, &folder, &path).expect("open");
+    let buffer = buffers.get(id).expect("open");
+    assert_eq!(*buffer.text(), "inside\r\n");
+    assert_eq!(buffer.path(), canonical(&path));
+    assert_eq!(buffer.file_len(), 8);
+    assert_eq!(buffer.read_only(), None);
+    // The same file opened without the folder is the same buffer.
+    let job = buffers.open(&path);
+    let opened = buffers.finish_load(job.run()).expect("open");
+    assert_eq!(
+        opened,
+        Opened {
+            id,
+            already_open: true
+        }
+    );
+    assert_eq!(buffers.len(), 1);
+}
+
+#[test]
+fn a_file_outside_the_folder_does_not_load() {
+    let test = "a_file_outside_the_folder_does_not_load";
+    let scratch = Scratch::new("not-in-folder");
+    let outside = Scratch::new("not-in-folder-outside");
+    let secret = outside.file("secret.txt", b"outside\n");
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let outside_of = |error: &WorkspaceError| {
+        matches!(
+            error,
+            WorkspaceError::NotInFolder { path, folder: root }
+                if *path == canonical(&secret) && root == folder.root()
+        )
+    };
+    let error = open_in(&mut buffers, &folder, &secret).expect_err("outside");
+    assert!(outside_of(&error), "{error:?}");
+    // The root itself is a folder, not a file.
+    let error = open_in(&mut buffers, &folder, &scratch.0).expect_err("the root");
+    assert!(
+        matches!(
+            &error,
+            WorkspaceError::Load {
+                path,
+                source: TextError::NotRegularFile { directory: true },
+            } if path == folder.root()
+        ),
+        "{error:?}"
+    );
+    assert!(buffers.is_empty());
+    // A link in the folder to a file outside: its canonical path is out.
+    let link = scratch.0.join("link.txt");
+    if !linked(test, &secret, &link) {
+        return;
+    }
+    let error = open_in(&mut buffers, &folder, &link).expect_err("a link out");
+    assert!(outside_of(&error), "{error:?}");
+    assert!(buffers.is_empty());
+}
+
+#[test]
+fn a_folder_at_a_file_s_name_does_not_load_either_way() {
+    let scratch = Scratch::new("folder-at-name");
+    let path = scratch.0.join("notes.txt");
+    fs::create_dir(&path).expect("mkdir");
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let a_folder = |error: &WorkspaceError| {
+        matches!(
+            error,
+            WorkspaceError::Load {
+                path: at,
+                source: TextError::NotRegularFile { directory: true },
+            } if *at == canonical(&path)
+        )
+    };
+    let error = open_in(&mut buffers, &folder, &path).expect_err("a folder");
+    assert!(a_folder(&error), "{error:?}");
+    // Without the folder, as before M4.19 (ADR-0094).
+    let error = open(&mut buffers, &path).expect_err("a folder");
+    assert!(a_folder(&error), "{error:?}");
+    assert!(buffers.is_empty());
+}
+
+#[test]
+fn a_link_in_the_path_given_is_followed_to_the_file_it_names() {
+    let test = "a_link_in_the_path_given_is_followed_to_the_file_it_names";
+    let scratch = Scratch::new("link-given");
+    fs::create_dir(scratch.0.join("real")).expect("mkdir");
+    let target = scratch.file("real/notes.txt", b"linked\n");
+    let link = scratch.0.join("alias");
+    if !linked(test, &scratch.0.join("real"), &link) {
+        return;
+    }
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &link.join("notes.txt")).expect("open");
+    let buffer = buffers.get(id).expect("open");
+    assert_eq!(*buffer.text(), "linked\n");
+    assert_eq!(buffer.path(), canonical(&target));
+}
+
+#[test]
+fn a_root_swapped_for_a_link_after_it_opened_loads_nothing_outside() {
+    let test = "a_root_swapped_for_a_link_after_it_opened_loads_nothing_outside";
+    let scratch = Scratch::new("root-swapped");
+    let outside = Scratch::new("root-swapped-outside");
+    scratch.file("notes.txt", b"inside\n");
+    let secret = outside.file("notes.txt", b"outside\n");
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    // Another program moves the whole folder aside and puts a link to a
+    // folder outside at its name.
+    let aside = scratch.0.with_extension("aside");
+    fs::rename(&scratch.0, &aside).expect("move the folder aside");
+    if !linked(test, &outside.0, &scratch.0) {
+        fs::rename(&aside, &scratch.0).expect("put it back");
+        return;
+    }
+    let mut buffers = Buffers::new();
+    let loaded = open_in(&mut buffers, &folder, &scratch.0.join("notes.txt"));
+    fs::remove_file(&scratch.0).expect("remove the link");
+    fs::rename(&aside, &scratch.0).expect("put it back");
+    let error = loaded.expect_err("the path now reaches a file outside");
+    assert!(
+        matches!(&error, WorkspaceError::NotInFolder { path, .. } if *path == canonical(&secret)),
+        "{error:?}"
+    );
+    assert!(buffers.is_empty());
+}
+
+/// What [`loads_while_swapping`] counted.
+struct Swapped {
+    /// Loads that gave a buffer, so a load that refused everything shows.
+    loaded: u32,
+    /// Buffers named after a file whose text they do not hold: a file in
+    /// the folder holds "inside", one outside it "outside".
+    misnamed: u32,
+    /// Buffers of a file outside the folder, named after it.
+    outside: u32,
+    /// The errors that were none of the ways a swap refuses a load.
+    unexpected: Vec<String>,
+}
+
+/// Loads `file` and `nested`, a file in the folder `dir`, `rounds` times
+/// each with `load`, while another thread swaps `file`, and `dir`, for
+/// links to the same names in `outside` and back.
+fn loads_while_swapping(
+    file: &Path,
+    dir: &Path,
+    nested: &Path,
+    outside: &Path,
+    rounds: u32,
+    load: impl Fn(&Buffers, &Path) -> cargobay_workspace::buffers::LoadJob,
+) -> Swapped {
+    let outside_root = canonical(outside);
+    let done = Arc::new(AtomicBool::new(false));
+    let swapper = {
+        let done = Arc::clone(&done);
+        let (at, dir, target) = (file.to_path_buf(), dir.to_path_buf(), outside.to_path_buf());
+        thread::spawn(move || {
+            let mut swaps = 0_u32;
+            while !done.load(Ordering::Relaxed) {
+                swaps += u32::from(swap_and_back(&at, &target.join("file.txt")));
+                swaps += u32::from(swap_and_back(&dir, &target.join("dir")));
+            }
+            swaps
+        })
+    };
+    let mut counted = Swapped {
+        loaded: 0,
+        misnamed: 0,
+        outside: 0,
+        unexpected: Vec::new(),
+    };
+    for _ in 0..rounds {
+        for path in [file, nested] {
+            let mut buffers = Buffers::new();
+            match buffers.finish_load(load(&buffers, path).run()) {
+                Ok(opened) => {
+                    let buffer = buffers.get(opened.id).expect("open");
+                    let is_outside = buffer.path().starts_with(&outside_root);
+                    let named = if is_outside { "outside\n" } else { "inside\n" };
+                    counted.loaded += 1;
+                    counted.misnamed += u32::from(*buffer.text() != named);
+                    counted.outside += u32::from(is_outside);
+                }
+                // Each way a swap refuses a load: the path aside, or a link
+                // there, as canonicalizing found it, or at the open.
+                Err(
+                    WorkspaceError::Path(_)
+                    | WorkspaceError::NotInFolder { .. }
+                    | WorkspaceError::NotRegularFile { .. }
+                    | WorkspaceError::NotBrowsable { .. },
+                ) => {}
+                Err(WorkspaceError::Load {
+                    source:
+                        TextError::Io {
+                            step: FileStep::Open,
+                            error,
+                        },
+                    ..
+                }) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(other) => counted.unexpected.push(other.to_string()),
+            }
+        }
+    }
+    done.store(true, Ordering::Relaxed);
+    let swaps = swapper.join().expect("the swapper");
+    assert!(swaps > 0, "nothing was ever swapped");
+    counted
+}
+
+/// A folder with `file.txt` and `dir/file.txt` saying "inside", and one
+/// outside it with the same names saying "outside"; `None`, having said
+/// that `test` skipped, where loads go by path or no link can be made.
+fn swap_scratch(test: &str, name: &str) -> Option<(Scratch, Scratch)> {
+    let scratch = Scratch::new(name);
+    let outside = Scratch::new(&format!("{name}-outside"));
+    fs::create_dir(scratch.0.join("dir")).expect("mkdir");
+    fs::create_dir(outside.0.join("dir")).expect("mkdir");
+    scratch.file("file.txt", b"inside\n");
+    scratch.file("dir/file.txt", b"inside\n");
+    outside.file("file.txt", b"outside\n");
+    outside.file("dir/file.txt", b"outside\n");
+    // By path, as on systems that hold no folder open until M11.8 and
+    // M12.2, a load can still be sent outside (ADR-0090).
+    if !holds_roots(test, &scratch.0) || !linked(test, &outside.0, &scratch.0.join("probe")) {
+        return None;
+    }
+    fs::remove_file(scratch.0.join("probe")).expect("remove the probe");
+    Some((scratch, outside))
+}
+
+#[test]
+fn links_swapped_in_while_loading_never_load_a_file_outside() {
+    let test = "links_swapped_in_while_loading_never_load_a_file_outside";
+    let Some((scratch, outside)) = swap_scratch(test, "swapped") else {
+        return;
+    };
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let counted = loads_while_swapping(
+        &scratch.0.join("file.txt"),
+        &scratch.0.join("dir"),
+        &scratch.0.join("dir/file.txt"),
+        &outside.0,
+        2_000,
+        |buffers, path| buffers.open_in(&folder, path),
+    );
+    assert!(counted.loaded > 0, "no load gave a buffer");
+    assert_eq!(counted.outside, 0, "loads of a file outside");
+    assert_eq!(counted.misnamed, 0, "buffers holding another file's text");
+    assert!(counted.unexpected.is_empty(), "{:?}", counted.unexpected);
+}
+
+#[test]
+fn links_swapped_in_while_loading_with_no_folder_never_load_another_file() {
+    let test = "links_swapped_in_while_loading_with_no_folder_never_load_another_file";
+    let Some((scratch, outside)) = swap_scratch(test, "swapped-no-folder") else {
+        return;
+    };
+    // A link in the path given is followed, so a file outside may load,
+    // but under its own canonical path: a buffer must hold the text of
+    // the file it is named after, never that of a file a link swapped in
+    // since names (ADR-0094). The window between canonicalizing and the
+    // open is narrower than a folder's load had, so more rounds.
+    let counted = loads_while_swapping(
+        &scratch.0.join("file.txt"),
+        &scratch.0.join("dir"),
+        &scratch.0.join("dir/file.txt"),
+        &outside.0,
+        20_000,
+        |buffers, path| buffers.open(path),
+    );
+    assert!(counted.loaded > 0, "no load gave a buffer");
+    assert_eq!(counted.misnamed, 0, "buffers holding another file's text");
+    assert!(counted.unexpected.is_empty(), "{:?}", counted.unexpected);
 }

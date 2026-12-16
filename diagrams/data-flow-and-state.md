@@ -132,8 +132,10 @@ following a link at any name, so another program changing the folder
 cannot make such a read leave it through a link or wait on a pipe
 (M4.17, ADR-0087, ADR-0089), each starting from the root the folder
 holds open since it opened, never from the root's path (M4.18,
-ADR-0091); a buffer still loads by its path through `text` until M4.19
-(ADR-0090). Watching is M4.5's, and recovery M4.9's.
+ADR-0091). A buffer of the folder's file loads the same way, from the
+held root, and `text` decodes the file opened (M4.19, ADR-0090); a save
+still writes by its path until M4.20 (ADR-0093). Watching is M4.5's, and
+recovery M4.9's.
 
 ```mermaid
 flowchart TB

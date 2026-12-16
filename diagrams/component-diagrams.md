@@ -362,7 +362,7 @@ flowchart LR
     i_graph(("pos::grapheme:<br/>is_boundary,<br/>next_boundary,<br/>prev_boundary,<br/>graphemes"))
     i_tx(("ChangeSet: apply,<br/>invert, compose, map<br/>Transaction::change_each"))
     i_hist(("History: commit,<br/>undo, redo, jump_to,<br/>checkpoint, mark_saved"))
-    i_file(("file::load, save,<br/>prepare and commit,<br/>write_in_place"))
+    i_file(("file::load, load_opened,<br/>save, prepare and commit,<br/>write_in_place"))
     i_regex(("Regex: is_match, find,<br/>find_iter, captures,<br/>over &str chunks"))
 
     c_rope["text::rope<br/>M1.1"]
@@ -384,7 +384,7 @@ flowchart LR
     c_editor -->|"one step a command,<br/>undo and redo (M4.2),<br/>in the buffer's<br/>History (M4.13)"| i_hist
     c_workspace -->|"buffers: checkpoint,<br/>mark_saved (M4.11)"| i_hist
     c_workspace -->|"saves settings and<br/>trust.toml (M4.7)"| i_file
-    c_workspace -->|"buffers: load, prepare,<br/>commit, write_in_place;<br/>sessions: save (M4.11)"| i_file
+    c_workspace -->|"buffers: load, prepare,<br/>commit, write_in_place;<br/>sessions: save (M4.11);<br/>load_opened (M4.19)"| i_file
     c_editor -->|"find and replace:<br/>captures, through<br/>search's Pattern (M4.16)"| i_regex
     c_workspace -->|"project search,<br/>Pattern (M4.15)"| i_regex
     c_syntax -.->|"pack lexers,<br/>planned M13.2"| i_regex
@@ -524,7 +524,7 @@ flowchart TB
     c_term["cargobay-term<br/>planned M5.4"]
 
     i_paths(("paths: user_dirs,<br/>dirs: android_sdk,<br/>rustup_home (M2.7)"))
-    i_file(("file: metadata,<br/>new_file_owner<br/>(M4.10)"))
+    i_file(("file: metadata,<br/>new_file_owner (M4.10),<br/>open_beneath, open_regular<br/>(M4.17), Root (M4.18)"))
     i_watch(("watch<br/>planned M4.5"))
     i_process(("process<br/>planned M5.7"))
     i_pty(("Pty::spawn<br/>planned M5.9"))
@@ -534,6 +534,7 @@ flowchart TB
     c_app -->|"settings.toml's<br/>folder (M3.4)"| i_paths
     c_app -->|"the user data folder<br/>of trust.toml and<br/>sessions/ (M4.3)"| i_paths
     c_workspace -->|"metadata of a save's<br/>target and temp file,<br/>before the rename (M4.11)"| i_file
+    c_workspace -->|"a buffer's load:<br/>open_beneath from the<br/>folder's Root, or its<br/>parent's (M4.19)"| i_file
     c_workspace -.->|"debounced events,<br/>planned M4.5"| i_watch
     c_toolchain -.->|"standard locations,<br/>planned M5.1"| i_paths
     c_toolchain -.->|"Spawn,<br/>planned M5.2"| i_process

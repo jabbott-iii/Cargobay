@@ -273,7 +273,8 @@ and the other views come with their tasks.
   so a search ignoring case meets its budget (ADR-0086); and
   `cargobay-bench` suites searching and indexing Cargobay's repository
   and ranking 100,000 paths (M4.15, ADR-0085). The Search view and
-  the finder come with M4.4, after M4.18 and M4.19 (ADR-0090). And in
+  the finder come with M4.4, after M4.18, M4.19 and M4.20 (ADR-0090,
+  ADR-0093). And in
   `cargobay-editor` find and replace in a file, `editor::find` and the
   workbench's find widget: Ctrl+F, or Ctrl+H with the replace row, opens
   a modeless panel at the top right of an editor group, with its query's
@@ -299,8 +300,7 @@ and the other views come with their tasks.
   folder's ignore and settings files and the files a search reads
   beneath its root, and the trust, session and user settings files with
   `open_regular`, a link, pipe or other file swapped in between the
-  check and the open refused rather than read; a buffer still loads by
-  its path through `cargobay-text`, until M4.19 (M4.17, ADR-0087,
+  check and the open refused rather than read (M4.17, ADR-0087,
   ADR-0089, ADR-0090); and the folder's root held open: in
   `cargobay-platform` `file::Root`, one `O_PATH` descriptor its clones
   share, which `file::open_beneath` starts from instead of the root's
@@ -308,7 +308,18 @@ and the other views come with their tasks.
   `cargobay-workspace` `Folder::open` holding it, so every read beneath
   a folder starts from the folder that opened, and a link put at the
   root's path later cannot make a read come from another folder (M4.18,
-  ADR-0091, ADR-0092).
+  ADR-0091, ADR-0092); and a buffer's load beneath its folder: in
+  `cargobay-text` `file::load_opened`, a load of a file its caller
+  opened, checked to be a regular file before anything is read; in
+  `cargobay-workspace` `Buffers::open_in`, which loads a folder's file
+  only when its canonical path is inside the folder, opening it with
+  `open_beneath` from the root the folder holds, and `Buffers::open`
+  opening any other file beneath its parent folder held open with
+  `file::Root` (ADR-0094); and in the binary the
+  explorer's opens and a session's restore loading through the folder,
+  so a link or a pipe swapped in after a load's check is refused rather
+  than read; a save still writes by its path until M4.20 (M4.19,
+  ADR-0090, ADR-0093, ADR-0094).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

@@ -56,14 +56,13 @@ Built, with the roadmap task that built it:
   refuses it (`InPlace::Refused`), so that `workspace::buffers` writes an
   answer only into the file its question asked about — M4.12
   (ADR-0070).
+- In `file`, `load_opened`, a load of a file its caller has already
+  opened, checked to be a regular file from its own metadata before
+  anything is read, so that `cargobay-workspace` loads a buffer from a
+  file it opened beneath its folder, never through a symbolic link —
+  M4.19 (ADR-0090).
 
 All of the crate's planned modules exist.
-
-Not yet, with the roadmap task that adds it:
-
-- in `file`, a load from a file already open, so that
-  `cargobay-workspace` can load a buffer from a file it opened beneath
-  its folder — M4.19 (ADR-0090).
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 

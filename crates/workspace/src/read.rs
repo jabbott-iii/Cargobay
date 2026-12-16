@@ -22,9 +22,11 @@
 //! program changing the folder meanwhile can make one of these reads
 //! leave it through a link or hang (ADR-0087, ADR-0089). Since M4.18 a
 //! read beneath a folder starts from the root the [`Folder`] holds open,
-//! never from the root's path, so swapping the whole root changes nothing
-//! read either (ADR-0091). A buffer loads through `text::file` instead,
-//! by its path.
+//! never from the root's path, so swapping the whole root cannot make a
+//! read come from another folder either (ADR-0091, ADR-0092). A buffer
+//! loads through `buffers` instead, which opens its file the same way,
+//! beneath its folder's held root (M4.19), and decodes it with
+//! `text::file`.
 
 use std::fs::{self, File};
 use std::io::{self, Read};

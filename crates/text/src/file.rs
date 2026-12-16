@@ -12,8 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Text files: [`load`] with the large-file threshold, the atomic [`save`]
-//! of ADR-0025 and its two steps ([`prepare`], then
+//! Text files: [`load`] with the large-file threshold, and
+//! [`load_opened`] of a file a caller opened (ADR-0090), the atomic
+//! [`save`] of ADR-0025 and its two steps ([`prepare`], then
 //! [`PreparedSave::commit`]), and [`write_in_place`] (ADR-0069), with
 //! [`write_in_place_if`], which first asks a caller's check about the file
 //! it opened (ADR-0070).
@@ -24,7 +25,9 @@
 //!   changed: the rope holds the text as it was (ADR-0019), so an unchanged
 //!   file saves byte for byte. A file with bytes that are not text has no
 //!   format and is read-only, so no caller writes it back without choosing a
-//!   format itself.
+//!   format itself. [`load`] opens the file by its path; a caller that must
+//!   open it another way, such as beneath a folder without following a
+//!   link, opens it and hands it to [`load_opened`].
 //! - **Saving** writes a temporary file in the target's directory, syncs it,
 //!   gives it the target's permissions and renames it over the target, so a
 //!   crash leaves either the old file or the new one, never a mix. Symbolic
@@ -279,7 +282,38 @@ pub fn load(path: impl AsRef<Path>) -> Result<Loaded, TextError> {
     let path = path.as_ref();
     let metadata = fs::metadata(path).map_err(|error| io_error(FileStep::Metadata, error))?;
     check_regular(&metadata)?;
-    let mut file = File::open(path).map_err(|error| io_error(FileStep::Open, error))?;
+    let file = File::open(path).map_err(|error| io_error(FileStep::Open, error))?;
+    decode(file)
+}
+
+/// Loads the text of `file`, a file its caller has already opened to read,
+/// as [`load`] loads one by its path (M4.19, ADR-0090).
+///
+/// A caller that must choose how the file is opened opens it, then hands
+/// it here: `workspace::buffers` opens a folder's file beneath the folder
+/// held open, never through a symbolic link and never waiting on a pipe
+/// (`platform::file::open_beneath`). The open file must be a regular
+/// file, checked from its own metadata (`fstat` on Unix) before anything
+/// is read, so a directory or a special file is refused here too. It is
+/// read from where it stands, its start when just opened, to its end, in
+/// 64 KiB blocks into a [`Decoder`], and closed. Nothing is written.
+///
+/// # Errors
+///
+/// [`NotRegularFile`](TextError::NotRegularFile) for a directory or a
+/// special file. [`Io`](TextError::Io) at [`FileStep::Metadata`] when the
+/// file's metadata cannot be read, or at [`FileStep::Read`].
+pub fn load_opened(file: File) -> Result<Loaded, TextError> {
+    let metadata = file
+        .metadata()
+        .map_err(|error| io_error(FileStep::Metadata, error))?;
+    check_regular(&metadata)?;
+    decode(file)
+}
+
+/// Reads `file` to its end and decodes it, for [`load`] and
+/// [`load_opened`], once each has checked that it is a regular file.
+fn decode(mut file: File) -> Result<Loaded, TextError> {
     let mut decoder = Decoder::new();
     let mut block = vec![0; BLOCK];
     let mut file_len = 0u64;
