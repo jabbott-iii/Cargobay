@@ -173,22 +173,26 @@
 mod dialogs;
 mod explorer;
 mod find_widget;
+mod finder;
 mod groups;
+mod search_view;
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use cargobay_core::input::{InputEvent, Key};
-use cargobay_text::ChangeSet;
+use cargobay_text::{ChangeSet, Cursor, Selection};
 use cargobay_ui::input::{Action, ActionKind, Response};
 use cargobay_ui::metrics::TextMetrics;
 use cargobay_ui::widgets::{self, Collection, MAX_TABS, Tab, TabStrip, Toast, ToastKind};
 use cargobay_ui::{NodeId, Tree, UiError};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{BufferId, Buffers, SaveMode, SaveQuestion};
-use cargobay_workspace::files::{FileTree, ReadDirDone, ReadDirJob};
+use cargobay_workspace::files::{FileTree, IndexJob, RankJob, ReadDirDone, ReadDirJob};
 use cargobay_workspace::folder::Folder;
+use cargobay_workspace::search::SearchJob;
 use cargobay_workspace::session::{self, EditorState, Layout, Pane, Scroll, Session, Split};
 use cargobay_workspace::trust::Verdict;
 
@@ -201,9 +205,15 @@ use crate::view::ScrollPosition;
 
 use dialogs::Dialog;
 use explorer::Explorer;
+use finder::FinderPalette;
 use groups::{Group, GroupPlan, Slot};
+use search_view::{SearchView, Toggle};
 
 pub use find_widget::{FIND_PADDING, FindWidget, INVALID_PATTERN};
+pub use finder::{
+    FILES_UNREAD, FINDER_NAME, FINDER_PLACEHOLDER, NO_FILES, NO_FOLDER_FILES, READING_FILES,
+};
+pub use search_view::{NO_RESULTS, SEARCH_DELAY, SEARCH_FAILED, SEARCHING, SearchPanel};
 
 /// The most editor groups side by side.
 pub const MAX_GROUPS: usize = 4;
@@ -279,6 +289,10 @@ pub const CLOSE_TEXT: &str = "These files have changes that are not\n\
 
 /// The most height the close question's files take before they scroll.
 pub const UNSAVED_HEIGHT: f32 = 160.0;
+
+/// The lines a match opened from the Search view shows above it: its
+/// editor scrolls its line to that many below its top (M4.4).
+pub const REVEAL_LINES: usize = 3;
 
 /// The editor's settings, which the workbench gives every editor
 /// (ADR-0082): `editor.soft_wrap` and `editor.tab_size` in the settings
@@ -488,6 +502,59 @@ impl FindCommand {
     }
 }
 
+/// One of the commands of project search and the file finder, from a key
+/// or the palette (M4.4, ADR-0096).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SearchCommand {
+    /// Shows the Search view and focuses its field, its query the
+    /// editor's selection, or the word at its caret, when an editor has
+    /// focus (Ctrl+Shift+F).
+    FindInFiles,
+    /// Opens the file finder over the window (Ctrl+P).
+    GoToFile,
+}
+
+impl SearchCommand {
+    /// Every command, in the order the shell's registry holds them, after
+    /// find's [`FindCommand`]s.
+    pub const ALL: [SearchCommand; 2] = [SearchCommand::FindInFiles, SearchCommand::GoToFile];
+
+    /// Its id, which keymaps bind keys to (ADR-0064).
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::FindInFiles => "search.findInFiles",
+            Self::GoToFile => "file.goTo",
+        }
+    }
+
+    /// Its title in the palette.
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::FindInFiles => "Search: Find in Files",
+            Self::GoToFile => "File: Go to File",
+        }
+    }
+
+    /// The command whose id is `id`, if it is one of these.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|command| command.id() == id)
+    }
+
+    /// Registers every command in `registry`, in [`SearchCommand::ALL`]'s
+    /// order.
+    ///
+    /// # Errors
+    ///
+    /// [`EditorError::TakenCommandId`] if `registry` has one of the ids
+    /// already; the commands before it stay registered.
+    pub fn register(registry: &mut Registry) -> Result<(), EditorError> {
+        for command in Self::ALL {
+            registry.register(command.id(), command.title())?;
+        }
+        Ok(())
+    }
+}
+
 /// The user's answer to the trust prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrustAnswer {
@@ -556,6 +623,18 @@ pub enum Request {
     /// Replace matches for a find widget (M4.16, ADR-0088): run the job on
     /// a worker, then give what it made to [`Workbench::finish_replace`].
     Replace(ReplaceJob),
+    /// Search the open folder for the Search view (M4.4, ADR-0096): run
+    /// the job on a worker, giving each file's matches it hands on to
+    /// [`Workbench::search_found`] as they come, and what it did once it
+    /// ends to [`Workbench::finish_search`].
+    Search(SearchJob),
+    /// Read the open folder's files for the file finder (M4.4): run the
+    /// job on a worker, then give what it read to
+    /// [`Workbench::finish_index`].
+    Index(IndexJob),
+    /// Rank the file finder's files for its query (M4.4): run the job on a
+    /// worker, then give what it found to [`Workbench::finish_rank`].
+    Rank(RankJob),
 }
 
 /// What came of an event ([`Workbench::handle`]).
@@ -576,6 +655,22 @@ enum Guard {
     Until(Instant),
     /// The delay over, the release of every key held.
     Keys,
+}
+
+/// A match the Search view opened (M4.4): selected once its file shows,
+/// then scrolled to once its editor is laid out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Reveal {
+    /// Waiting for the buffer of `path` to show: the match's bytes in the
+    /// text searched, and the line it starts on, from 0.
+    Open {
+        path: PathBuf,
+        range: Range<usize>,
+        line: usize,
+    },
+    /// Waiting for the editor numbered `serial` to be laid out, to scroll
+    /// its selection into view.
+    Scroll { serial: u64 },
 }
 
 /// Where an editor is: its group and its place among the group's tabs.
@@ -613,6 +708,12 @@ pub struct Workbench {
     settings: EditorSettings,
     /// The next find job's number (M4.16).
     next_job: u64,
+    /// The Search view (M4.4).
+    search: SearchView,
+    /// The file finder (M4.4).
+    finder: FinderPalette,
+    /// A match the Search view opened, until it shows.
+    reveal: Option<Reveal>,
 }
 
 impl Workbench {
@@ -627,6 +728,7 @@ impl Workbench {
         let mut shell = Shell::new(tree, panels)?;
         shell.list_every_command();
         let explorer = Explorer::insert(tree, shell.area(Area::SidePanel), shell.side_text())?;
+        let search = SearchView::insert(tree, shell.area(Area::SidePanel))?;
         let area = tree.insert(shell.area(Area::Editor), groups::area())?;
         let built = groups::build(tree, area, 1)?;
         let groups = built
@@ -646,6 +748,9 @@ impl Workbench {
             paste_to: None,
             settings: EditorSettings::default(),
             next_job: 0,
+            search,
+            finder: FinderPalette::default(),
+            reveal: None,
         };
         workbench.sync(tree)?;
         Ok(workbench)
@@ -719,17 +824,18 @@ impl Workbench {
     }
 
     /// When the next timer fires: the shell's ([`Shell::next_deadline`]),
-    /// or the end of an open dialog's [`DIALOG_DELAY`], whichever comes
-    /// first. The main loop waits no longer than this.
+    /// the end of an open dialog's [`DIALOG_DELAY`], or the Search view's
+    /// next search ([`SEARCH_DELAY`]), whichever comes first. The main loop
+    /// waits no longer than this.
     pub fn next_deadline(&self) -> Option<Instant> {
         let delay = match self.guard {
             Some(Guard::Until(end)) => Some(end),
             Some(Guard::Keys) | None => None,
         };
-        match (self.shell.next_deadline(), delay) {
-            (Some(shell), Some(delay)) => Some(shell.min(delay)),
-            (shell, delay) => shell.or(delay),
-        }
+        [self.shell.next_deadline(), delay, self.search.due()]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Follows the tree's tooltip target at `now` ([`Shell::update`]), and
@@ -761,6 +867,9 @@ impl Workbench {
     ) -> Result<Option<ReadDirJob>, EditorError> {
         let name = name_of(folder.root());
         let job = self.explorer.open(tree, folder)?;
+        self.search.reset(tree)?;
+        self.finder.reset(tree)?;
+        self.reveal = None;
         self.shell.set_folder(tree, Some(&name))?;
         self.refresh(tree)?;
         Ok(job)
@@ -793,20 +902,26 @@ impl Workbench {
         id: BufferId,
     ) -> Result<bool, EditorError> {
         let buffer = buffers.get(id).ok_or(WorkspaceError::NoBuffer { id })?;
+        // A match waits for its own file: another that loads meanwhile
+        // leaves it waiting.
+        let reveal = match &self.reveal {
+            Some(Reveal::Open { path, .. }) if path.as_path() == buffer.path() => {
+                self.reveal.take()
+            }
+            Some(_) | None => None,
+        };
         let active = self.active;
         let open = self.groups[active]
             .slots
             .iter()
             .position(|slot| slot.editor.buffer() == id);
         if let Some(slot) = open {
-            self.select(
-                tree,
-                At {
-                    group: active,
-                    slot,
-                },
-                true,
-            )?;
+            let at = At {
+                group: active,
+                slot,
+            };
+            self.select(tree, at, true)?;
+            self.show_match(tree, at, reveal)?;
             self.refresh(tree)?;
             return Ok(true);
         }
@@ -836,16 +951,82 @@ impl Workbench {
         );
         // The first editor shows the groups: a hidden node takes no focus.
         self.refresh(tree)?;
-        self.select(
-            tree,
-            At {
-                group: active,
-                slot: at,
-            },
-            true,
-        )?;
+        let at = At {
+            group: active,
+            slot: at,
+        };
+        self.select(tree, at, true)?;
+        self.show_match(tree, at, reveal)?;
         self.refresh(tree)?;
         Ok(true)
+    }
+
+    /// Selects the match the Search view opened, `reveal`, in the editor at
+    /// `at`, which shows its file, and scrolls its line to [`REVEAL_LINES`]
+    /// below the top; [`reveal`](Self::reveal) then scrolls it into view
+    /// once the editor is laid out. A match that no longer fits the text,
+    /// as the file changed since the search, puts the caret at the start of
+    /// its line, or of the last line.
+    fn show_match(
+        &mut self,
+        tree: &mut Tree,
+        at: At,
+        reveal: Option<Reveal>,
+    ) -> Result<(), EditorError> {
+        let Some(Reveal::Open { range, line, .. }) = reveal else {
+            return Ok(());
+        };
+        let slot = &mut self.groups[at.group].slots[at.slot];
+        let selection = Selection::single(Cursor::new(range.start, range.end));
+        if slot.editor.set_selection(tree, selection).is_err() {
+            let text = slot.editor.view().text(tree)?;
+            let last = text.len_lines().saturating_sub(1);
+            let start = text.line_to_byte(line.min(last)).unwrap_or(0);
+            slot.editor.set_selection(tree, Selection::caret(start))?;
+        }
+        slot.editor.view().set_position(
+            tree,
+            ScrollPosition {
+                line: line.saturating_sub(REVEAL_LINES),
+                ..ScrollPosition::default()
+            },
+        )?;
+        self.reveal = Some(Reveal::Scroll {
+            serial: slot.serial,
+        });
+        Ok(())
+    }
+
+    /// Scrolls the editor a match of the Search view opened in to show the
+    /// match whole, measuring with `metrics`, and returns whether it
+    /// scrolled (M4.4). Call it after each frame: the editor is laid out
+    /// then, unless it is hidden, when the scroll is dropped; either way it
+    /// is done.
+    ///
+    /// # Errors
+    ///
+    /// The tree's errors, which would be a bug in the workbench.
+    pub fn reveal(
+        &mut self,
+        tree: &mut Tree,
+        metrics: &dyn TextMetrics,
+    ) -> Result<bool, EditorError> {
+        let Some(Reveal::Scroll { serial }) = self.reveal else {
+            return Ok(false);
+        };
+        self.reveal = None;
+        let Some(at) = self.find(serial) else {
+            return Ok(false);
+        };
+        let view = self.editor(at).editor.view();
+        let laid_out = tree
+            .bounds(view.text_node())
+            .is_some_and(|bounds| bounds.width > 0.0 && bounds.height > 0.0);
+        if !laid_out {
+            return Ok(false);
+        }
+        let head = view.selection(tree)?.primary().head;
+        view.scroll_into_view(tree, head, metrics)
     }
 
     /// Closes the editor at `index` among group `group`'s tabs, and returns
@@ -947,6 +1128,31 @@ impl Workbench {
         Ok(None)
     }
 
+    /// Runs `command` at `now` (M4.4), and returns what it asks of the
+    /// owner: for [`SearchCommand::GoToFile`], the read of the folder's
+    /// files for the finder, [`Request::Index`], and the ranking of an
+    /// index an earlier read found, [`Request::Rank`]. The search that
+    /// [`SearchCommand::FindInFiles`] makes due comes from
+    /// [`start_search`](Self::start_search).
+    ///
+    /// # Errors
+    ///
+    /// The tree's errors, which would be a bug in the workbench.
+    pub fn run_search(
+        &mut self,
+        tree: &mut Tree,
+        command: SearchCommand,
+        now: Instant,
+    ) -> Result<Vec<Request>, EditorError> {
+        match command {
+            SearchCommand::FindInFiles => {
+                self.find_in_files(tree, now)?;
+                Ok(Vec::new())
+            }
+            SearchCommand::GoToFile => self.open_finder(tree),
+        }
+    }
+
     /// The buffer [`Command::Save`] saves: the one of the editor whose
     /// text has focus, or else of the one the active group shows.
     fn to_save(&self, tree: &Tree) -> Option<BufferId> {
@@ -1008,6 +1214,11 @@ impl Workbench {
         self.act(tree, buffers, &response, event, &mut requests)?;
         let found = self.act_find(tree, buffers, &response.actions, event, metrics)?;
         requests.extend(found);
+        // A press the tree blocked, as after a dialog closes, reaches no
+        // row (ADR-0055).
+        let pressed = if response.blocked { None } else { Some(event) };
+        requests.extend(self.act_search(tree, &response.actions, pressed, now)?);
+        requests.extend(self.act_finder(tree, &response.actions)?);
         let (flow, others) = self.shell.respond(tree, event, &response)?;
         for id in others {
             self.run_id(tree, buffers, &id, now, metrics, &mut requests)?;
@@ -1439,7 +1650,15 @@ impl Workbench {
                 Toast::close(tree, toast)?;
             }
         }
-        requests.extend(self.explorer.act(tree, actions, pressed)?);
+        let opened = self.explorer.act(tree, actions, pressed)?;
+        if opened
+            .iter()
+            .any(|request| matches!(request, Request::Open(_)))
+        {
+            // The user opened another file since: no match waits.
+            self.reveal = None;
+        }
+        requests.extend(opened);
         if let Some(index) = self.explorer.chosen_editor(tree, actions, pressed) {
             let mut seen = 0;
             for (group, g) in self.groups.iter().enumerate() {
@@ -1502,7 +1721,29 @@ impl Workbench {
             requests.extend(self.run(tree, buffers, command)?);
             return Ok(());
         }
+        if let Some(command) = SearchCommand::from_id(id) {
+            requests.extend(self.run_search(tree, command, now)?);
+            return Ok(());
+        }
         if let Some(command) = FindCommand::from_id(id) {
+            // While focus is in the Search view, Alt+C, Alt+W and Alt+R
+            // turn its toggles on and off, not a find widget's.
+            let toggle = match command {
+                FindCommand::ToggleMatchCase => Some(Toggle::MatchCase),
+                FindCommand::ToggleWholeWord => Some(Toggle::WholeWord),
+                FindCommand::ToggleRegex => Some(Toggle::Regex),
+                FindCommand::Open
+                | FindCommand::OpenReplace
+                | FindCommand::Next
+                | FindCommand::Previous
+                | FindCommand::Replace
+                | FindCommand::ReplaceAll => None,
+            };
+            if let Some(toggle) = toggle
+                && self.search.holds_focus(tree)
+            {
+                return self.flip_search(tree, toggle, now);
+            }
             requests.extend(self.run_find(tree, buffers, command, metrics)?);
             return Ok(());
         }
@@ -1702,8 +1943,14 @@ impl Workbench {
     fn sync(&mut self, tree: &mut Tree) -> Result<(), UiError> {
         let editors = self.groups.iter().any(|group| !group.slots.is_empty());
         let explorer = self.shell.view() == View::Explorer;
+        let searching = self.shell.view() == View::Search;
         let folder = self.explorer.files().is_some();
-        groups::set_hidden(tree, self.shell.side_text(), explorer && folder)?;
+        groups::set_hidden(
+            tree,
+            self.shell.side_text(),
+            (explorer || searching) && folder,
+        )?;
+        self.search.sync(tree, searching && folder)?;
         let names: Vec<&str> = self
             .groups
             .iter()

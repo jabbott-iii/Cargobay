@@ -108,7 +108,7 @@ flowchart TB
   group, but is not atomic: a crash or a full disk during it leaves the
   new text's start over the old text's end.
 
-## 2. Data flow: buffers, the file tree, search, watching and sessions around the text engine (built, and planned where watching, recovery and the Search view add to it)
+## 2. Data flow: buffers, the file tree, search, watching and sessions around the text engine (built, and planned where watching and recovery add to it)
 
 The workspace wraps section 1: buffers keyed by canonical path, loaded
 and saved by jobs that a worker runs, a folder's file tree read a folder
@@ -124,9 +124,10 @@ binary shows the workbench in the window (M4.3, ADR-0082): its worker
 threads run the jobs and send each result back to the main loop on a
 channel, Ctrl+S saves, and a folder's session is restored when the
 folder opens and saved when the window closes. Project search and the
-file finder's index are built in `workspace` (M4.15, ADR-0085), headless:
-the Search view and the finder that show them, and the binary's jobs that
-run them, are M4.4's. Every file `workspace` reads but a buffer is
+file finder's index are built in `workspace` (M4.15, ADR-0085); the
+workbench's Search view and finder show them, and the binary's workers
+run their jobs, a search handing each file's matches back as it finds
+them (M4.4, ADR-0096). Every file `workspace` reads but a buffer is
 opened through `platform::file`: a folder's beneath its root without
 following a link at any name, so another program changing the folder
 cannot make such a read leave it through a link or wait on a pipe
@@ -189,10 +190,10 @@ flowchart TB
     disk -->|"the included files'<br/>paths, links not<br/>followed (M4.15)"| finder
     folder -->|"Ignore: only the folders<br/>on the walk's path (M4.15)"| search
     folder -->|"Ignore: only the folders<br/>on the walk's path (M4.15)"| finder
-    wb -.->|"a Query,<br/>planned M4.4"| search
-    search -.->|"FileResults as they come,<br/>an older search's or buffer<br/>version's dropped,<br/>planned M4.4"| wb
-    wb -.->|"the finder's query,<br/>planned M4.4"| finder
-    finder -.->|"the latest query's<br/>Ranking, planned M4.4"| wb
+    wb -->|"Request::Search: a Query's<br/>SearchJob, run on a<br/>worker (M4.4)"| search
+    search -->|"FileResults as they come,<br/>an older search's or buffer<br/>version's dropped (M4.4)"| wb
+    wb -->|"Request::Index and<br/>Request::Rank: the finder's<br/>read and its query,<br/>on workers (M4.4)"| finder
+    finder -->|"the latest query's<br/>Ranking (M4.4)"| wb
     buffers -.->|"reload or merge prompts<br/>after an outside change,<br/>planned M4.5"| user
     fsEvents -.->|"changed paths,<br/>planned M4.5"| watcher
     watcher -.->|"file events,<br/>planned M4.5"| watch

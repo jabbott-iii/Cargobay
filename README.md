@@ -67,7 +67,9 @@ with its activity bar, side and bottom panels, status bar and command
 palette. `cargo cb -- FOLDER` opens a folder in it, untrusted until you
 trust it: its files open from the explorer, are edited and saved with
 Ctrl+S, and its session comes back the next time it opens (M4.3).
-Ctrl+F finds in the file shown, and Ctrl+H replaces (M4.16).
+Ctrl+F finds in the file shown, and Ctrl+H replaces (M4.16);
+Ctrl+Shift+F searches the folder's files as you type, showing each file's
+matches as they are found, and Ctrl+P finds a file by its name (M4.4).
 [`docs/roadmap.md`](docs/roadmap.md) ticks each task as it is done, each
 crate's `README.md` says what it has, and [`diagrams/`](diagrams/) draws
 what is built and what is planned.

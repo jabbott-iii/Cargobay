@@ -5,8 +5,9 @@ Linux and runs the event-driven main loop, showing the workbench in
 jabbott.dev's look; `cargo cb -- FOLDER` opens a folder in it, untrusted
 until the user trusts it, whose files open from the explorer, are edited
 and saved, and whose session is kept (M2.6, M3.8, M3.4, M4.3), with
-find and replace in a file (M4.16). The Search view, language features
-and the other views come with their tasks.
+find and replace in a file (M4.16), and the Search view and the file
+finder (M4.4). Language features and the other views come with their
+tasks.
 `docs/roadmap.md` ticks each task once it is done and verified.
 
 - **Built:** the guarded workspace and its checks (M0.1–M0.4,
@@ -272,9 +273,7 @@ and the other views come with their tasks.
   next byte a match can start with when a pattern has no literal prefix,
   so a search ignoring case meets its budget (ADR-0086); and
   `cargobay-bench` suites searching and indexing Cargobay's repository
-  and ranking 100,000 paths (M4.15, ADR-0085). The Search view and
-  the finder come with M4.4, after M4.18, M4.19 and M4.20 (ADR-0090,
-  ADR-0093). And in
+  and ranking 100,000 paths (M4.15, ADR-0085). And in
   `cargobay-editor` find and replace in a file, `editor::find` and the
   workbench's find widget: Ctrl+F, or Ctrl+H with the replace row, opens
   a modeless panel at the top right of an editor group, with its query's
@@ -332,7 +331,20 @@ and the other views come with their tasks.
   `text::encoding::encode`, so a link put at the file's path, or at a
   folder on its way, never makes a save write, rename or remove a file
   outside the folder; a buffer of no folder saves by its path (M4.20,
-  ADR-0093, ADR-0095).
+  ADR-0093, ADR-0095); and the Search view and the file finder, in
+  `cargobay-editor`'s workbench and the binary: Ctrl+Shift+F shows the
+  Search view, its query the editor's selection or the word at its
+  caret, which searches the folder on a worker 300 ms after the last
+  change to the query, or at once on Enter or a toggle, each search
+  stopping the one before; each file's matches show as the worker finds
+  them, grouped by file and collapsible, an older search's results and
+  an open buffer's from before it changed dropped; a match opens its
+  file beneath the folder with the match selected; Ctrl+P opens the file
+  finder over the window, listing the folder's files before a query and
+  ranking each query on a worker, an older ranking dropped, and Enter
+  opens the file chosen; `ui`'s `Palette::set_empty_text`; with
+  `crates/editor/tests/search.rs`, and the project search budget met on
+  the reference machine (M4.4, ADR-0096).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

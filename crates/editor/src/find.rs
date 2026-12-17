@@ -643,7 +643,7 @@ pub(crate) fn count(current: Option<usize>, total: usize, more: bool) -> String 
 }
 
 /// `n` with a comma between each three digits, as prose writes counts.
-fn thousands(n: usize) -> String {
+pub(crate) fn thousands(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, digit) in digits.chars().enumerate() {

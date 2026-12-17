@@ -7125,7 +7125,7 @@ to its new name.
 
 ## ADR-0083 — M4.3's security review: closing waits for a save that writes in place, a warned folder's settings are read only after Trust, a folder argument must be UTF-8, and a session restores only files really inside the folder
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0096 keeps opening a folder from the window out of M4.4, in the backlog
 - **Date:** 2026-12-10
 - **Context:**
   - M4.3's security review, on 2026-12-10, of the binary that ADR-0082
@@ -8212,3 +8212,91 @@ to its new name.
 - **Revisit when:** the two copies of the save drift, so that a test of
   one passes and the same test of the other fails; or a second caller
   needs a save beneath a folder held open.
+
+## ADR-0096 — M4.4's Search view searches as the user types and only searches; the file finder lists every file before a query; opening a folder from the window stays in the backlog
+
+- **Status:** Accepted
+- **Date:** 2026-12-17
+- **Context:**
+  - M4.4 (`search: find and replace, project search, file finder`) has
+    no `Decide first` line. ADR-0085 (M4.4 splits in three) left it the
+    Search view, the file finder and the binary's jobs for both, with
+    results streamed to the main loop; M4.15 built `workspace::search`
+    and the finder's index and ranking, and M4.16 find and replace in a
+    file.
+  - Reading the code and the docs on 2026-12-17 to start it showed four
+    points that change what M4.4 builds:
+    - `crates/app/README.md` lists "opening a folder from the window,
+      and opening files from a path" as M4.4's, and ADR-0083 (M4.3's
+      security review) says a folder whose name is not UTF-8 waits for a
+      folder "chosen in the window (M4.4)". M4.4's `Do` lines and
+      ADR-0085 do not include it, and the roadmap's backlog lists "a
+      command that opens a folder from a typed path, and switching
+      folders while one is open", triggered by users asking for it
+      (ADR-0070).
+    - Nothing says when a project search runs: on each change to the
+      query, or only on Enter. Visual Studio Code searches as the user
+      types, 300 ms after the last change (its
+      `search.searchOnTypeDebouncePeriod`), and ADR-0085 chose its
+      defaults for how a query reads.
+    - M4.4's title still says "find and replace", which M4.16 built in a
+      file. Nothing says whether the Search view replaces across files,
+      which would load, edit and perhaps save many files at once.
+    - Nothing says what the finder lists before the user types.
+      `FileIndex::rank` gives an empty query every path, in the index's
+      order (the explorer's), up to 1,000 (M4.15).
+  - On 2026-12-17 the user was asked the four questions, each with a
+    recommended option.
+- **Decision** (the user chose the recommended option of each of the
+  four on 2026-12-17):
+  - **No folder opens from the window in M4.4.** The backlog item stays
+    as it is, with its trigger. `crates/app/README.md` points to it, and
+    ADR-0083's status line says so. M4.4 opens files from a path only
+    as the explorer does: a path inside the open folder, given to the
+    owner as `Request::Open`, which loads it beneath the folder's held
+    root (`Buffers::open_in`, M4.19, ADR-0090).
+  - **The Search view searches as the user types.** A change to its
+    query starts a search 300 ms after the last change; Enter in its
+    field, or a toggle turned on or off, starts one at once. Each search
+    stops the one before it (`ProjectSearch::start`), and an empty
+    query stops the search and clears the results.
+  - **The Search view only searches.** It shows the matches grouped by
+    file, each opening its file in the active editor group with the
+    match selected. Replacing across files is a backlog item, triggered
+    by users asking for it.
+  - **The finder lists every file before a query.** Ctrl+P opens it in
+    the command palette's overlay (`ui::widgets::Palette`), listing what
+    the ranking of an empty query gives, the folder's files in the
+    explorer's order, up to 1,000, then the ranking of each query,
+    each run on a worker (ADR-0085).
+- **Consequences:**
+  - Good: M4.4 stays within `editor` and the binary, as ADR-0085 planned.
+    Users of Visual Studio Code find the Search view and the finder
+    behave as they expect. The finder shows the folder's files at once,
+    so it also browses.
+  - Good: a search runs at most once a pause in typing, not once a
+    key, and the one before it stops, so a long search never queues
+    behind another.
+  - Bad: a folder whose name is not UTF-8 still cannot be opened, from
+    the command line or the window (ADR-0083). Changing many files'
+    text means find and replace in each file, one at a time.
+  - Bad: the main loop gains a deadline, the end of the 300 ms, while the
+    user types in the Search view.
+  - Follow-up, in M4.4: the Search view, the finder, their commands and
+    keys, the binary's jobs, with results streamed, their tests and
+    golden scenes, and the docs. A backlog row for replacing across
+    files.
+- **Alternatives considered:**
+  - Opening a folder from the window in M4.4: more code, a new decision
+    on switching folders while one is open, and work the backlog keeps
+    until users ask.
+  - A search only on Enter: less code and fewer searches started, but
+    no results until Enter, unlike Visual Studio Code.
+  - Replacing across files in M4.4: much larger, as it edits many
+    buffers and must decide whether to save them, with its own risks to
+    review.
+  - A finder empty until the first key: one keystroke more to see any
+    file.
+- **Revisit when:** users ask to open a folder from inside Cargobay, or to
+  replace across files; or a search started as the user types shows in
+  a profile as work that holds up a worker another job waits for.

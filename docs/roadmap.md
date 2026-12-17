@@ -3778,7 +3778,7 @@ jabbott.dev, reads as the same design (human review).
   - Note (2026-12-16): ADR-0093 records this task, added as the user
     chose that day, from M4.19's `Decide first` question.
 
-- [ ] **M4.4 — search: find and replace, project search, file finder**
+- [x] **M4.4 — search: find and replace, project search, file finder**
   - Note (2026-12-14): as the user chose that day, this task now also
     depends on M4.17, so no search result reaches the window while a
     read can follow a link or wait on a pipe swapped in after its check
@@ -3790,6 +3790,29 @@ jabbott.dev, reads as the same design (human review).
   - Note (2026-12-16): as the user chose that day, this task now also
     depends on M4.20, so no file opened from the Search view or the
     finder saves through a link swapped in at its path (ADR-0093).
+  - Note (2026-12-17): ADR-0096 records four answers the user chose that
+    day, each the recommended one: no folder opens from the window here,
+    which stays in the backlog; the Search view searches 300 ms after
+    the last change to its query, or at once on Enter or a toggle; it
+    only searches, and replacing across files goes to the backlog; and
+    the finder, on Ctrl+P, lists every file before a query.
+  - Note (2026-12-17): built in `editor::workbench` (`search_view.rs`,
+    `finder.rs`) and the binary (`app.rs`, `jobs.rs`, `workers.rs`): a
+    search job hands each file's matches to its worker, which sends them
+    to the main loop as they come (`Job::run_with`), and the loop checks
+    each turn whether the 300 ms have passed. `cargo xtask bench search`
+    on the reference machine, at a load average of about 3 (a browser
+    busy): `workspace/search/repo_literal` 211 ms median, 257 ms p95, and
+    `repo_regex` 231 ms and 240 ms, 10 samples each, both within the
+    300 ms budget; neither was saved to the baseline. Two behaviors chosen
+    here, each Visual Studio Code's: a match opened waits for its own
+    file, so another file that loads first leaves it waiting, and a file
+    opened from the explorer or the finder drops it; and a ranking of a
+    new query selects its best match, while the same query ranked again,
+    as when the finder's read ends, keeps the user's pick (ADR-0054). No
+    golden scenes of the view or the finder were added, as the task asks
+    for none; the view's look is checked only by its accessibility tree
+    and layout in `crates/editor/tests/search.rs`.
   - Note (2026-12-14): ADR-0085 splits this task, as the user chose that
     day: M4.15 builds `workspace::search`, the finder's index and its
     ranking, and the bench suites that measure the project search
@@ -4697,5 +4720,6 @@ the release checklist is complete.
 | Undo history that survives a restart, and history pruning | Undo must persist, or history memory shows in profiles (ADR-0020) |
 | `codec`: the YAML subset, CSV and INI (`docs/subsystems/text-and-formats.md`) | A viewer, a validator or a language pack needs to parse them, not only highlight them |
 | A command that opens a folder from a typed path, and switching folders while one is open | Users ask to open a folder from inside Cargobay (ADR-0070) |
+| Replacing across files in the Search view: M4.4's view only searches, and changing many files' text means find and replace in each (ADR-0096) | Users ask to replace across files |
 | Test coverage measured with Rust's own `llvm-tools` component, a floor that only rises, and mutation testing written here, as `.claude/rules/testing.md` asks; none runs today (ADR-0071) | The user decides how `xtask` or CI may run a program other than `cargo` (ADR-0017), or a review finds a change that no test catches |
 | A check that fails when a benchmark goes over its budget, as `.claude/rules/testing.md` asks, where `cargo xtask bench` only marks a slower median (ADR-0035, ADR-0071) | A budget regression reaches `main` unnoticed, or a runner of the owner's own can measure on the reference machine |

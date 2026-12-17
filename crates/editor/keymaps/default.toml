@@ -44,6 +44,13 @@ f3 = "find.next"
 "ctrl+shift+1" = "find.replace"
 "ctrl+alt+enter" = "find.replaceAll"
 
+# Project search and the file finder (M4.4, ADR-0096), Visual Studio Code's
+# keys: show the Search view, its field focused; open the finder over the
+# window. Alt+C, Alt+W and Alt+R above turn the Search view's toggles on
+# and off while focus is in it.
+"ctrl+shift+f" = "search.findInFiles"
+"ctrl+p" = "file.goTo"
+
 # Motions; with Shift, each selects as it moves.
 left = "editor.cursorLeft"
 "shift+left" = "editor.cursorLeftSelect"

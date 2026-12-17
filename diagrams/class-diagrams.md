@@ -6185,6 +6185,17 @@ M4.16 (ADR-0088) gives each group a find widget (29.6): `run_find` runs a
 `searches`, `finish_find`, `finish_replace` and `forget_job` trade
 `Request::Find`'s and `Request::Replace`'s jobs with the owner's workers.
 
+M4.4 (ADR-0096) adds the Search view, a `SearchView` whose parts, a
+`SearchPanel`, sit in the side panel, and the file finder, a
+`FinderPalette` over a `ui` palette: `run_search` runs a
+`SearchCommand`, two more in the registry; `start_search`,
+`search_found`, `finish_search` and `forget_search` trade
+`Request::Search`'s job and the `FileResults` it hands on with the
+owner's workers, and `finish_index`, `finish_rank` and `forget_index`
+the finder's `Request::Index` and `Request::Rank`; a match opened waits
+as a `Reveal` until its file shows, and `reveal` scrolls it into view
+after the next frame.
+
 ```mermaid
 classDiagram
     direction LR
@@ -6201,6 +6212,9 @@ classDiagram
         -paste_to: Option~u64~
         -settings: EditorSettings
         -next_job: u64
+        -search: SearchView
+        -finder: FinderPalette
+        -reveal: Option~Reveal~
         +new(tree, panels) Result~Workbench~
         +shell() Shell
         +shell_mut() Shell
@@ -6239,6 +6253,17 @@ classDiagram
         +finish_find(tree, buffers, done, metrics) Result~bool~
         +finish_replace(tree, buffers, done, now, metrics) Result~bool~
         +forget_job(id)
+        +search_panel() SearchPanel
+        +run_search(tree, command, now) Result~Vec~Request~~
+        +start_search(tree, buffers, now) Result~Option~Request~~
+        +search_found(tree, buffers, results) Result~bool~
+        +finish_search(tree, done) Result~bool~
+        +forget_search(tree, search) Result
+        +reveal(tree, metrics) Result~bool~
+        +finder() Option~NodeId~
+        +finish_index(tree, done) Result~Option~Request~~
+        +finish_rank(tree, done) Result~bool~
+        +forget_index(tree) Result
     }
     class WorkbenchMod["editor::workbench"] {
         <<module>>
@@ -6261,6 +6286,17 @@ classDiagram
         +UNSAVED_HEIGHT: f32
         +FIND_PADDING: f32
         +INVALID_PATTERN: str
+        +REVEAL_LINES: usize
+        +SEARCH_DELAY: Duration
+        +SEARCHING: str
+        +NO_RESULTS: str
+        +SEARCH_FAILED: str
+        +FINDER_NAME: str
+        +FINDER_PLACEHOLDER: str
+        +READING_FILES: str
+        +NO_FILES: str
+        +NO_FOLDER_FILES: str
+        +FILES_UNREAD: str
     }
     class WbCommand["editor::workbench::Command"] {
         <<enumeration>>
@@ -6294,6 +6330,51 @@ classDiagram
         +from_id(id) Option~FindCommand~
         +register(registry) Result
     }
+    class SearchCommand["editor::workbench::SearchCommand"] {
+        <<enumeration>>
+        FindInFiles
+        GoToFile
+        +ALL: 2 commands
+        +id() str
+        +title() str
+        +from_id(id) Option~SearchCommand~
+        +register(registry) Result
+    }
+    class SearchPanel["editor::workbench::SearchPanel"] {
+        +field: NodeId
+        +match_case: NodeId
+        +whole_word: NodeId
+        +regex: NodeId
+        +status: NodeId
+        +notes: NodeId
+        +results: NodeId
+    }
+    class SearchView["editor::workbench::search_view::SearchView"] {
+        -panel: SearchPanel
+        -shown: bool
+        -query: Query
+        -revision: u64
+        -searched: Option~u64~
+        -due: Option~Instant~
+        -search: ProjectSearch
+        -files: Vec of hits
+        -collapsed: BTreeSet~usize~
+        -rows: Vec of places
+        -matches: usize
+        -state: State
+    }
+    class FinderPalette["editor::workbench::finder::FinderPalette"] {
+        -node: Option~NodeId~
+        -finder: Finder
+        -paths: Vec~PathBuf~
+        -asked: String
+        -shown: Option~String~
+    }
+    class Reveal["editor::workbench::Reveal"] {
+        <<enumeration>>
+        Open: path, range, line
+        Scroll: serial
+    }
     class WbRequest["editor::workbench::Request"] {
         <<enumeration>>
         ReadDir(ReadDirJob)
@@ -6305,6 +6386,9 @@ classDiagram
         SaveFile(BufferId)
         Find(FindJob)
         Replace(ReplaceJob)
+        Search(SearchJob)
+        Index(IndexJob)
+        Rank(RankJob)
     }
     class CloseAnswer["editor::workbench::CloseAnswer"] {
         <<enumeration>>
@@ -6389,6 +6473,13 @@ classDiagram
     class Find["editor::workbench::find_widget::Find"]
     class FindJob["editor::find::FindJob"]
     class ReplaceJob["editor::find::ReplaceJob"]
+    class Query["workspace::search::Query"]
+    class ProjectSearch["workspace::search::ProjectSearch"]
+    class SearchJob["workspace::search::SearchJob"]
+    class Finder["workspace::files::Finder"]
+    class IndexJob["workspace::files::IndexJob"]
+    class RankJob["workspace::files::RankJob"]
+    class Palette["ui::widgets::Palette"]
 
     Workbench *-- Shell
     Workbench *-- Explorer
@@ -6418,6 +6509,19 @@ classDiagram
     Dialog ..> WbRequest : answer and<br/>declined make
     WbReply *-- Flow
     WbReply *-- "0..*" WbRequest
+    Workbench *-- SearchView : the Search view
+    Workbench *-- FinderPalette : the file finder
+    Workbench *-- "0..1" Reveal : a match opened,<br/>until it shows
+    Workbench ..> SearchCommand : run_search takes
+    SearchView *-- SearchPanel : its parts in<br/>the side panel
+    SearchView *-- Query
+    SearchView *-- ProjectSearch : the current search
+    SearchView --> Collection : results, a tree view
+    ProjectSearch ..> SearchJob : start makes
+    FinderPalette *-- Finder : the index and<br/>its rankings
+    FinderPalette --> Palette : node, while open
+    Finder ..> IndexJob : read makes
+    Finder ..> RankJob : rank makes
     WbRequest *-- ReadDirJob : ReadDir
     WbRequest *-- EditRequest : Clipboard
     WbRequest *-- TrustAnswer : Trust

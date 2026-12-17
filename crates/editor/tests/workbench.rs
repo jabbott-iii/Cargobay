@@ -1587,8 +1587,8 @@ fn the_palette_lists_every_command_and_runs_the_workbench_s() {
     let count = b.tree.widget::<Collection>(list).expect("a list").len();
     assert_eq!(count, b.workbench.shell().registry().len());
     // The shell's 14, the editing commands' 40, the workbench's 6, its
-    // save (M4.3) among them, and find's 9 (M4.16).
-    assert_eq!(count, 14 + 40 + 6 + 9);
+    // save (M4.3) among them, find's 9 (M4.16), and search's 2 (M4.4).
+    assert_eq!(count, 14 + 40 + 6 + 9 + 2);
     for c in "split editor".chars() {
         b.typed(&c.to_string());
     }
@@ -1619,14 +1619,19 @@ fn the_explorer_s_parts_show_only_in_the_explorer_view() {
     b.open("a.txt", "a\n");
     assert!(b.shows(Role::Heading, "Files"));
     assert!(b.shows(Role::Heading, "Open editors"));
+    assert!(!b.shows(Role::SearchInput, "Search"));
     b.press(Role::Tab, "Search");
     assert_eq!(b.workbench.shell().view(), View::Search);
     assert!(!b.shows(Role::Heading, "Files"));
     assert!(!b.shows(Role::Heading, "Open editors"));
-    assert!(b.label_shows(Area::SidePanel, "Open a folder to search it."));
+    // With a folder open, the Search view shows its own parts in place of
+    // the view's empty text (M4.4).
+    assert!(!b.label_shows(Area::SidePanel, "Open a folder to search it."));
+    assert!(b.shows(Role::SearchInput, "Search"));
     b.press(Role::Tab, "Explorer");
     assert!(b.shows(Role::Heading, "Files"));
     assert!(b.shows(Role::Heading, "Open editors"));
+    assert!(!b.shows(Role::SearchInput, "Search"));
 }
 
 #[test]

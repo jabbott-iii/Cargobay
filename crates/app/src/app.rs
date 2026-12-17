@@ -52,6 +52,18 @@
 //! A folder the store trusts but the check warns about is untrusted until
 //! **Trust**: its settings file is not read before then.
 //!
+//! # Search and the file finder
+//!
+//! The Search view's search of the folder, the file finder's read of its
+//! files, and each ranking of them run on the workers (M4.4, ADR-0096). A
+//! search hands each file's matches back as it finds them, and the view
+//! shows them as they come; a newer search stops the one before, and a
+//! result of an older search, or of a buffer's older version, is dropped
+//! (`workspace::search`). A search is due 300 ms after the last change to
+//! the view's query, so the main loop asks for one at each turn
+//! ([`App::tick`]). A match opened from the view loads its file as the
+//! explorer does, beneath the folder's held root.
+//!
 //! # Closing
 //!
 //! A close request, or a command that closes the window, asks first if a
@@ -382,15 +394,65 @@ impl App {
                 .workbench
                 .finish_replace(&mut self.tree, &mut self.buffers, done, now, metrics)
                 .map(drop),
+            Done::SearchFound(found) => self
+                .workbench
+                .search_found(&mut self.tree, &self.buffers, found)
+                .map(drop),
+            Done::Searched(done) => {
+                log_problems("the search", done.problems().iter());
+                self.workbench
+                    .finish_search(&mut self.tree, &done)
+                    .map(drop)
+            }
+            Done::Indexed(done) => {
+                log_problems("the file finder", done.index().problems());
+                if let Some(request) = self.workbench.finish_index(&mut self.tree, done)? {
+                    self.request(request, now)?;
+                }
+                Ok(())
+            }
+            Done::Ranked(done) => self.workbench.finish_rank(&mut self.tree, done).map(drop),
             Done::Panicked(kind) => self.panicked(kind),
         }
     }
 
+    /// Starts what is due at `now`: the Search view's search, once
+    /// [`SEARCH_DELAY`](cargobay_editor::workbench::SEARCH_DELAY) has
+    /// passed since its query last changed (M4.4). The main loop calls it
+    /// each turn, as the deadline it waits for may pass with no event.
+    ///
+    /// # Errors
+    ///
+    /// The workbench's errors, which would be a bug.
+    pub(crate) fn tick(&mut self, now: Instant) -> Result<(), EditorError> {
+        if self.quitting.is_some() {
+            return Ok(());
+        }
+        self.search(now)
+    }
+
+    /// Scrolls an editor that a match of the Search view opened in to show
+    /// the match whole, now that a frame laid it out, measuring with
+    /// `metrics` ([`Workbench::reveal`]); returns whether it scrolled, so
+    /// there is a new frame to draw.
+    ///
+    /// # Errors
+    ///
+    /// The workbench's errors, which would be a bug.
+    pub(crate) fn after_frame(&mut self, metrics: &dyn TextMetrics) -> Result<bool, EditorError> {
+        self.workbench.reveal(&mut self.tree, metrics)
+    }
+
     /// Queues the find widgets' searches that are due
     /// ([`Workbench::searches`]), after an event or a result changed a
-    /// buffer, an editor shown or a query (M4.16).
+    /// buffer, an editor shown or a query (M4.16), and the Search view's
+    /// ([`Workbench::start_search`], M4.4).
     fn search(&mut self, now: Instant) -> Result<(), EditorError> {
-        let requests = self.workbench.searches(&mut self.tree, &self.buffers)?;
+        let mut requests = self.workbench.searches(&mut self.tree, &self.buffers)?;
+        requests.extend(
+            self.workbench
+                .start_search(&mut self.tree, &self.buffers, now)?,
+        );
         for request in requests {
             self.request(request, now)?;
         }
@@ -422,6 +484,9 @@ impl App {
             Request::SaveFile(id) => self.save(id, SaveMode::Check)?,
             Request::Find(job) => self.jobs.push(Job::Find(job)),
             Request::Replace(job) => self.jobs.push(Job::Replace(job)),
+            Request::Search(job) => self.jobs.push(Job::Search(job)),
+            Request::Index(job) => self.jobs.push(Job::Index(job)),
+            Request::Rank(job) => self.jobs.push(Job::Rank(job)),
             // `Request` may grow (it is `non_exhaustive`); what it holds
             // is not logged, as it may be a file's text.
             _ => warn!("a request of the workbench the binary does not know was dropped"),
@@ -748,7 +813,15 @@ impl App {
                 self.writing_in_place.remove(&id);
             }
             Kind::Find(id) | Kind::Replace(id) => self.workbench.forget_job(id),
-            Kind::Load(Opening::User) | Kind::ReadDir | Kind::OpenFolder | Kind::Trust => {}
+            Kind::Search(id) => self.workbench.forget_search(&mut self.tree, id)?,
+            Kind::Index => self.workbench.forget_index(&mut self.tree)?,
+            // The finder keeps the last ranking it showed; the next change
+            // to its query ranks again.
+            Kind::Load(Opening::User)
+            | Kind::ReadDir
+            | Kind::OpenFolder
+            | Kind::Trust
+            | Kind::Rank => {}
         }
         let text =
             format!("A {kind} stopped with an error that is a bug in Cargobay. The log has more.");
@@ -825,6 +898,27 @@ fn read_only_reason(why: ReadOnly) -> String {
 /// The toast that says the file `name` opened read-only, and why.
 fn read_only_text(name: &str, why: ReadOnly) -> String {
     format!("`{name}` opened, but {}", read_only_reason(why))
+}
+
+/// The most problems of one search or one read of the finder's files that
+/// the log lists; a count says how many more there were.
+const MAX_LOGGED_PROBLEMS: usize = 16;
+
+/// Logs what `what` could not read, `problems`: the first
+/// [`MAX_LOGGED_PROBLEMS`] of them, then how many more, so a folder of
+/// many unreadable files does not flood the log.
+fn log_problems<'a>(what: &str, problems: impl Iterator<Item = &'a WorkspaceError>) {
+    let mut more = 0_usize;
+    for (n, problem) in problems.enumerate() {
+        if n < MAX_LOGGED_PROBLEMS {
+            warn!("{what} could not read all of the folder: {problem}");
+        } else {
+            more = more.saturating_add(1);
+        }
+    }
+    if more > 0 {
+        warn!("{what} had {more} more problems, not listed");
+    }
 }
 
 #[cfg(test)]

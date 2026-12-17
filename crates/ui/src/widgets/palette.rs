@@ -349,6 +349,42 @@ impl Palette {
         Ok(())
     }
 
+    /// Makes the palette `palette` say `text` while it has no items, in
+    /// place of its empty text, kept as one line as
+    /// [`empty_text`](Self::empty_text) keeps it: an owner whose items are
+    /// still being read says so, then what it says once they are.
+    ///
+    /// # Errors
+    ///
+    /// [`UiError::UnknownNode`] if `palette` is not in the tree, and
+    /// [`UiError::WrongWidget`] if it is not a palette. Nothing changes
+    /// then.
+    pub fn set_empty_text(
+        tree: &mut Tree,
+        palette: NodeId,
+        text: impl AsRef<str>,
+    ) -> Result<(), UiError> {
+        if !tree.contains(palette) {
+            return Err(UiError::UnknownNode { id: palette });
+        }
+        let empty = tree
+            .widget::<PaletteView>(palette)
+            .ok_or(UiError::WrongWidget { id: palette })?
+            .empty;
+        let text = one_line(text.as_ref());
+        let line = tree
+            .widget::<EmptyLine>(empty)
+            .ok_or(UiError::WrongWidget { id: palette })?;
+        if line.text == text {
+            return Ok(());
+        }
+        tree.set_semantics(empty, Semantics::new(Role::Status, text.as_str()))?;
+        if let Some(line) = tree.widget_mut::<EmptyLine>(empty) {
+            line.text = text;
+        }
+        Ok(())
+    }
+
     /// The palette's field, if `palette` is one.
     pub fn field(tree: &Tree, palette: NodeId) -> Option<NodeId> {
         tree.widget::<PaletteView>(palette).map(|view| view.field)

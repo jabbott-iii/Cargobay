@@ -1025,6 +1025,47 @@ fn the_palette_opens_at_the_top_with_focus_in_its_field() {
 }
 
 #[test]
+fn the_palettes_empty_text_changes_while_it_is_open() {
+    let mut tree = Tree::new();
+    let palette = Palette::new("Go to file")
+        .empty_text("Reading the folder")
+        .open(&mut tree)
+        .expect("opened");
+    tree.frame(WINDOW, &METRICS);
+    assert!(
+        tree.accessibility()
+            .to_string()
+            .ends_with("  status \"Reading the folder\"\n")
+    );
+    // Kept as one line, cut and cleaned, as the builder keeps it.
+    Palette::set_empty_text(&mut tree, palette, "No files\u{202E} match.\nsecond line")
+        .expect("set");
+    tree.frame(WINDOW, &METRICS);
+    assert_eq!(
+        tree.accessibility().to_string(),
+        "dialog \"Go to file\" modal\n  \
+         combo box \"Go to file\" = \"\" focusable focused expanded\n  \
+         status \"No files match.\"\n"
+    );
+    // The same text again changes nothing; items hide the line.
+    Palette::set_empty_text(&mut tree, palette, "No files match.").expect("set");
+    Palette::set_items(&mut tree, palette, commands(1)).expect("items");
+    tree.frame(WINDOW, &METRICS);
+    assert!(!tree.accessibility().to_string().contains("No files"));
+    // A node that is not a palette, or not in the tree, is refused.
+    let field = Palette::field(&tree, palette).expect("a field");
+    assert_eq!(
+        Palette::set_empty_text(&mut tree, field, "x"),
+        Err(UiError::WrongWidget { id: field })
+    );
+    tree.close_overlay(palette).expect("closed");
+    assert_eq!(
+        Palette::set_empty_text(&mut tree, palette, "x"),
+        Err(UiError::UnknownNode { id: palette })
+    );
+}
+
+#[test]
 fn the_palettes_keys_move_its_selection_and_enter_activates_it() {
     let (mut tree, palette, field) = palette(25);
     assert_eq!(Palette::selected(&tree, palette), Some(0));

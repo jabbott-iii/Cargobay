@@ -137,10 +137,25 @@ Built, with the roadmap task that built it:
   a newer search stopping the one before; at most 10,000 matches are
   kept, and Replace All run again goes on from there; a result made for
   an older version of the buffer is dropped — M4.16 (ADR-0088).
+- the Search view and the file finder (`workbench::SearchCommand`,
+  `workbench::SearchPanel`): Ctrl+Shift+F shows the Search view, its
+  field holding the editor's selection or the word at its caret; it
+  searches the folder 300 ms after the last change to its query, or at
+  once on Enter or a toggle (**Case**, **Word**, **Regex**, or Alt+C,
+  Alt+W and Alt+R in the view), each search stopping the one before;
+  each file's matches show as the search finds them, grouped by file and
+  collapsible, with a status that counts them and notes on the files
+  skipped; a result of an older search, or of an open buffer that changed
+  since, is dropped; a match opens its file with the match selected and
+  its line near the top. Ctrl+P opens the file finder over the window,
+  listing the folder's files before a query and the best matches for one,
+  its best match selected, and Enter opens the file. The search, the
+  finder's read of the files and each ranking are jobs the owner runs on
+  a worker (`workbench::Request::Search`, `Request::Index` and
+  `Request::Rank`) — M4.4 (ADR-0085, ADR-0096).
 
 Not yet, with the roadmap task that adds it:
 
-- the Search view and the file finder — M4.4.
 - the terminal panel — M5.4.
 - the Toolchains panel — M5.6.
 - highlighting — M6.2.

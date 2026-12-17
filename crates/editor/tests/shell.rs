@@ -551,10 +551,10 @@ fn the_palette_lists_the_shell_s_fourteen_commands_opening_it_among_them() {
     let (mut tree, mut shell) = shell_in(size, Panels::default());
     let now = Instant::now();
     // The registry holds the editing commands (M4.2), the workbench's
-    // (M4.13, and its save from M4.3) and find's (M4.16) too, which a
-    // shell's own palette does not list: a workbench's, which runs them,
-    // does.
-    assert_eq!(shell.registry().len(), 14 + 40 + 6 + 9);
+    // (M4.13, and its save from M4.3), find's (M4.16) and search's (M4.4)
+    // too, which a shell's own palette does not list: a workbench's, which
+    // runs them, does.
+    assert_eq!(shell.registry().len(), 14 + 40 + 6 + 9 + 2);
     send(&mut tree, &mut shell, size, &[ctrl_shift(Key::P)], now);
     assert_eq!(palette_rows(&tree, &shell), Command::ALL.len());
     let undo: Vec<InputEvent> = "edit undo".chars().map(|c| text(&c.to_string())).collect();

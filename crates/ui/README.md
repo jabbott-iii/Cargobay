@@ -300,7 +300,8 @@ Built, with the roadmap task that built it:
     its search field (ADR-0054), which emits `Change` on each edit, over
     a list of the items its owner ranks and gives with
     `Palette::set_items` (`ui` matches nothing), the first selected, or a
-    line saying there are none. Up and Down move the selection, wrapping;
+    line saying there are none, which `Palette::set_empty_text` changes
+    while it is open (M4.4). Up and Down move the selection, wrapping;
     Page Up and Page Down ten rows, stopping at the ends; Home and End
     stay the field's; a key that moves nothing emits nothing. Enter
     emits `Activate`, Escape `Dismiss`, and every `Select`, `Activate`

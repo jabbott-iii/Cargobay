@@ -96,15 +96,28 @@ Built, with the roadmap task that built it:
   a pipe that another program puts at its path after it was checked is
   refused, and a link out of the folder opens nothing, with a toast
   saying why — M4.19 (ADR-0090).
+- the Search view and the file finder: the Search view's search of the
+  folder runs as a job on the workers, started once its query has not
+  changed for 300 ms, which the loop checks each turn, or at once on
+  Enter or a toggle; the worker sends each file's matches back as it
+  finds them, waking the loop, and the view shows them as they come,
+  dropping those of an older search or of a buffer that changed since; a
+  match opens its file beneath the folder, as the explorer's opens do,
+  and scrolls into view once its editor is laid out. The file finder's
+  read of the folder's files and each ranking of its query are jobs too.
+  A search or a read that panics is forgotten and says so, and what a
+  search or a read could not read is logged, at most 16 lines each —
+  M4.4 (ADR-0096).
 
 Not yet, with the roadmap task that adds it:
 
-- opening a folder from the window, and opening files from a path —
-  M4.4.
 - settings that take effect without a restart — M4.5.
 - crash reports and buffer recovery — M4.9.
 - `--tui` — M7.1, M7.5.
 - `--smoke-test` — M14.4.
+
+Opening a folder from the window is not planned yet: it waits in the
+roadmap's backlog until users ask for it (ADR-0096).
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 

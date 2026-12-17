@@ -20,18 +20,23 @@
 //! saves and folder reads, and the binary's own work of opening a folder,
 //! trusting it and saving its session. So is every search and replacement
 //! of a find widget, which a regular expression can make take long
-//! (M4.16, ADR-0088). [`Job::run`] does the work, on the worker that calls
-//! it, and returns a [`Done`] for the main loop.
+//! (M4.16, ADR-0088), and the Search view's search of the folder, the
+//! file finder's read of its files and each ranking of them (M4.4,
+//! ADR-0096). [`Job::run_with`] does the work, on the worker that calls
+//! it, and returns a [`Done`] for the main loop; a search also hands each
+//! file's matches on as it finds them.
 
 use std::fmt;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use cargobay_core::path;
 use cargobay_editor::find::{FindDone, FindJob, JobId, ReplaceDone, ReplaceJob};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{BufferId, LoadDone, LoadJob, SaveDone, SaveJob};
-use cargobay_workspace::files::{ReadDirDone, ReadDirJob};
+use cargobay_workspace::files::{IndexDone, IndexJob, RankDone, RankJob, ReadDirDone, ReadDirJob};
 use cargobay_workspace::folder::Folder;
+use cargobay_workspace::search::{FileResults, SearchDone, SearchId, SearchJob};
 use cargobay_workspace::session::Session;
 use cargobay_workspace::settings::SettingsFile;
 use cargobay_workspace::trust::{self, TrustStore, Verdict};
@@ -60,6 +65,12 @@ pub(crate) enum Job {
     Find(FindJob),
     /// Replace matches for a find widget.
     Replace(ReplaceJob),
+    /// Search the open folder for the Search view.
+    Search(SearchJob),
+    /// Read the open folder's files for the file finder.
+    Index(IndexJob),
+    /// Rank the file finder's files for its query.
+    Rank(RankJob),
 }
 
 /// What a [`Job`] did, for the main loop.
@@ -84,6 +95,15 @@ pub(crate) enum Done {
     Found(FindDone),
     /// What a find widget's replacement made.
     Replaced(ReplaceDone),
+    /// One file's matches that a running search found, handed on before
+    /// the search ends.
+    SearchFound(FileResults),
+    /// What a search did, once it ended.
+    Searched(SearchDone),
+    /// The folder's files, read for the file finder.
+    Indexed(IndexDone),
+    /// The file finder's files, ranked for a query.
+    Ranked(RankDone),
     /// A job of this kind panicked, which is a bug: what it would have
     /// sent back is lost.
     Panicked(Kind),
@@ -123,6 +143,13 @@ pub(crate) enum Kind {
     /// [`Job::Replace`], with its id, so that a replacement that panicked
     /// is no longer waited for.
     Replace(JobId),
+    /// [`Job::Search`], with its search's id, so that a search that
+    /// panicked is no longer waited for.
+    Search(SearchId),
+    /// [`Job::Index`].
+    Index,
+    /// [`Job::Rank`].
+    Rank,
 }
 
 impl fmt::Display for Kind {
@@ -136,6 +163,9 @@ impl fmt::Display for Kind {
             Self::SaveSession => "session save",
             Self::Find(_) => "find",
             Self::Replace(_) => "replace",
+            Self::Search(_) => "project search",
+            Self::Index => "file finder's read",
+            Self::Rank => "file finder's ranking",
         })
     }
 }
@@ -220,12 +250,17 @@ impl Job {
             Self::SaveSession(_) => Kind::SaveSession,
             Self::Find(job) => Kind::Find(job.id()),
             Self::Replace(job) => Kind::Replace(job.id()),
+            Self::Search(job) => Kind::Search(job.search()),
+            Self::Index(_) => Kind::Index,
+            Self::Rank(_) => Kind::Rank,
         }
     }
 
     /// Does the work, blocking on the file system, and returns what it
-    /// did.
-    pub(crate) fn run(self) -> Done {
+    /// did. A search hands each file's matches to `partial` as a
+    /// [`Done::SearchFound`] as it finds them, and stops once `partial`
+    /// breaks, as when the main loop is gone; no other job calls it.
+    pub(crate) fn run_with(self, partial: &mut dyn FnMut(Done) -> ControlFlow<()>) -> Done {
         match self {
             Self::Load(job) => Done::Load(job.run(), Opening::User),
             Self::Restore(job, root) => restore_file(job, &root),
@@ -236,7 +271,17 @@ impl Job {
             Self::SaveSession(job) => Done::SessionSaved(job.session.save(&job.data_dir)),
             Self::Find(job) => Done::Found(job.run()),
             Self::Replace(job) => Done::Replaced(job.run()),
+            Self::Search(job) => Done::Searched(job.run(|found| partial(Done::SearchFound(found)))),
+            Self::Index(job) => Done::Indexed(job.run()),
+            Self::Rank(job) => Done::Ranked(job.run()),
         }
+    }
+
+    /// Does the work as [`run_with`](Self::run_with) does, dropping a
+    /// search's matches as it hands them on.
+    #[cfg(test)]
+    pub(crate) fn run(self) -> Done {
+        self.run_with(&mut |_| ControlFlow::Continue(()))
     }
 }
 
@@ -325,6 +370,7 @@ mod tests {
 
     use cargobay_workspace::buffers::{Buffers, SaveMode};
     use cargobay_workspace::folder::{CONFIG_DIR, SETTINGS_FILE};
+    use cargobay_workspace::search::End;
     use cargobay_workspace::session::Layout;
     use cargobay_workspace::trust::{FILE_NAME, Refusal};
 
@@ -542,6 +588,9 @@ mod tests {
             Kind::SaveSession,
             Kind::Find(JobId::new(1)),
             Kind::Replace(JobId::new(2)),
+            Job::Search(search_job(&scratch)).kind(),
+            Kind::Index,
+            Kind::Rank,
         ]
         .iter()
         .map(ToString::to_string)
@@ -556,7 +605,10 @@ mod tests {
                 "trust",
                 "session save",
                 "find",
-                "replace"
+                "replace",
+                "project search",
+                "file finder's read",
+                "file finder's ranking"
             ]
         );
     }
@@ -642,6 +694,84 @@ mod tests {
         let refused = Verdict::Refused(Refusal::Home);
         assert!(clear_settings(Some(&store), &folder, &refused).is_none());
         assert!(clear_settings(None, &folder, &clear).is_none(), "no store");
+    }
+
+    /// A search of `cat` in a project of two files that hold it.
+    fn search_job(scratch: &Scratch) -> SearchJob {
+        let project = scratch.project();
+        fs::write(project.join("a.txt"), "cat\n").unwrap();
+        fs::write(project.join("b.txt"), "a cat\n").unwrap();
+        let folder = Folder::open(&project).unwrap();
+        let pattern = cargobay_workspace::search::Query::new("cat")
+            .compile()
+            .unwrap();
+        cargobay_workspace::search::ProjectSearch::new().start(&folder, pattern, &Buffers::new())
+    }
+
+    #[test]
+    fn a_search_hands_on_each_file_s_matches_before_it_ends() {
+        let scratch = Scratch::new("jobs-search");
+        let job = Job::Search(search_job(&scratch));
+        assert!(matches!(job.kind(), Kind::Search(_)));
+        let mut handed = Vec::new();
+        let done = job.run_with(&mut |partial| {
+            handed.push(partial);
+            ControlFlow::Continue(())
+        });
+        let paths: Vec<PathBuf> = handed
+            .iter()
+            .map(|partial| match partial {
+                Done::SearchFound(found) => found.path().to_path_buf(),
+                other => panic!("not a file's matches: {other:?}"),
+            })
+            .collect();
+        assert_eq!(paths, [PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
+        let Done::Searched(done) = done else {
+            panic!("{done:?}")
+        };
+        assert_eq!(done.summary().matches, 2);
+        assert_eq!(done.summary().end, End::Finished);
+    }
+
+    #[test]
+    fn a_search_whose_partial_results_have_nowhere_to_go_stops() {
+        let scratch = Scratch::new("jobs-search-stop");
+        let job = Job::Search(search_job(&scratch));
+        let mut handed = 0;
+        let done = job.run_with(&mut |_| {
+            handed += 1;
+            ControlFlow::Break(())
+        });
+        assert_eq!(handed, 1, "it stopped after the first");
+        let Done::Searched(done) = done else {
+            panic!("{done:?}")
+        };
+        assert_eq!(done.summary().end, End::Stopped);
+        assert_eq!(done.summary().files_with_matches, 1);
+    }
+
+    #[test]
+    fn the_finder_s_read_and_ranking_run_as_jobs() {
+        let scratch = Scratch::new("jobs-finder");
+        let project = scratch.project();
+        fs::write(project.join("main.rs"), "").unwrap();
+        fs::write(project.join("notes.md"), "").unwrap();
+        let folder = Folder::open(&project).unwrap();
+        let mut finder = cargobay_workspace::files::Finder::new();
+        let job = Job::Index(finder.read(&folder));
+        assert_eq!(job.kind(), Kind::Index);
+        let Done::Indexed(done) = job.run() else {
+            panic!("not a read")
+        };
+        assert!(finder.finish_read(done));
+        let job = Job::Rank(finder.rank("md").unwrap());
+        assert_eq!(job.kind(), Kind::Rank);
+        let Done::Ranked(done) = job.run() else {
+            panic!("not a ranking")
+        };
+        let ranking = finder.finish_rank(done).unwrap();
+        let paths: Vec<&Path> = ranking.matches.iter().map(|r| r.path.as_path()).collect();
+        assert_eq!(paths, [Path::new("notes.md")]);
     }
 
     #[test]

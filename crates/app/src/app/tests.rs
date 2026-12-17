@@ -14,14 +14,16 @@
 
 //! The app's tests: a folder opened, trusted or not, files opened, edited
 //! and saved, the session saved and restored, the clipboard and closing,
-//! each through the app's own entry points, with the jobs run inline.
+//! the Search view and the file finder, each through the app's own entry
+//! points, with the jobs run inline.
 
 use std::fs;
 use std::io::Write as _;
+use std::ops::ControlFlow;
 
 use cargobay_core::geom::{Point, Size};
 use cargobay_core::input::{InputEvent, Key, Modifiers, MouseButton};
-use cargobay_editor::workbench::DIALOG_DELAY;
+use cargobay_editor::workbench::{DIALOG_DELAY, FILES_UNREAD, SEARCH_DELAY, SEARCH_FAILED};
 use cargobay_text::Selection as TextSelection;
 use cargobay_ui::a11y::{AccessNode, Role};
 use cargobay_ui::metrics::FixedMetrics;
@@ -76,7 +78,9 @@ impl Bench {
         let _ = self.app.tree.frame(SIZE, &METRICS);
     }
 
-    /// Runs the jobs queued, and those their results queue, until none is.
+    /// Runs the jobs queued, and those their results queue, until none is;
+    /// a search's results for each file come first, as a worker sends
+    /// them.
     fn settle(&mut self) {
         for _ in 0..64 {
             let jobs = self.app.take_jobs();
@@ -84,12 +88,24 @@ impl Bench {
                 return;
             }
             for job in jobs {
-                let done = job.run();
-                self.app.finish(done, self.now, &METRICS).expect("finished");
+                let mut partial = Vec::new();
+                let done = job.run_with(&mut |found| {
+                    partial.push(found);
+                    ControlFlow::Continue(())
+                });
+                for done in partial.into_iter().chain([done]) {
+                    self.app.finish(done, self.now, &METRICS).expect("finished");
+                }
             }
             self.frame();
         }
         panic!("the jobs never settled");
+    }
+
+    /// What the status named `name` says, if it shows.
+    fn status(&self, name: &str) -> Option<String> {
+        self.find(Role::Status, name)
+            .map(|node| node.value.unwrap_or_default())
     }
 
     fn send(&mut self, event: Event) {
@@ -1053,4 +1069,160 @@ fn a_replacement_that_panicked_is_no_longer_waited_for() {
         .finish(jobs.into_iter().next().unwrap().run(), b.now, &METRICS)
         .unwrap();
     assert_eq!(b.text("notes.md"), "1 two 1\n");
+}
+
+#[test]
+fn the_search_view_searches_on_the_workers_once_typing_stops_and_opens_a_match() {
+    let mut b = Bench::new("app-search", false);
+    let project = b.scratch.project();
+    fs::write(project.join("notes.md"), "one cat\ntwo\n").unwrap();
+    fs::write(project.join("todo.md"), "the cat sat\n").unwrap();
+    b.open_project();
+    b.key(Key::F, Modifiers::CTRL.union(Modifiers::SHIFT));
+    b.typed("cat");
+    assert!(b.app.take_jobs().is_empty(), "not yet: typing goes on");
+    assert_eq!(b.app.next_deadline(), Some(b.now + SEARCH_DELAY));
+    // The loop wakes at the deadline with no event.
+    b.now += SEARCH_DELAY;
+    b.app.tick(b.now).unwrap();
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Search(_)]), "{jobs:?}");
+    for job in jobs {
+        let mut partial = Vec::new();
+        let done = job.run_with(&mut |found| {
+            partial.push(found);
+            ControlFlow::Continue(())
+        });
+        assert_eq!(partial.len(), 2, "one for each file");
+        for found in partial {
+            b.app.finish(found, b.now, &METRICS).unwrap();
+        }
+        b.frame();
+        assert_eq!(
+            b.status("Search status").as_deref(),
+            Some("2 results in 2 files\u{2026}"),
+            "shown before the search ends"
+        );
+        b.app.finish(done, b.now, &METRICS).unwrap();
+    }
+    b.frame();
+    assert_eq!(
+        b.status("Search status").as_deref(),
+        Some("2 results in 2 files")
+    );
+    assert_eq!(b.app.next_deadline(), None);
+    // A match opens its file, loaded beneath the folder, the match
+    // selected.
+    b.press(Role::TreeItem, "1: the cat sat");
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Load(_)]), "{jobs:?}");
+    for job in jobs {
+        b.app.finish(job.run(), b.now, &METRICS).unwrap();
+    }
+    b.frame();
+    let editor = b.app.workbench.shown(0).expect("an editor");
+    assert_eq!(
+        editor.view().text(&b.app.tree).unwrap().to_string(),
+        "the cat sat\n"
+    );
+    assert_eq!(
+        editor.view().selection(&b.app.tree).unwrap(),
+        &TextSelection::single(cargobay_text::Cursor::new(4, 7))
+    );
+    // The match shows whole once laid out: nothing more to scroll.
+    assert!(!b.app.after_frame(&METRICS).unwrap());
+}
+
+#[test]
+fn a_search_that_panicked_says_so_and_the_view_says_it_failed() {
+    let mut b = Bench::new("app-search-panic", false);
+    fs::write(b.scratch.project().join("notes.md"), "cat\n").unwrap();
+    b.open_project();
+    b.key(Key::F, Modifiers::CTRL.union(Modifiers::SHIFT));
+    b.typed("cat");
+    b.key(Key::Enter, Modifiers::NONE);
+    let jobs = b.app.take_jobs();
+    let [job] = &jobs[..] else { panic!("{jobs:?}") };
+    let kind = job.kind();
+    assert!(matches!(kind, Kind::Search(_)), "{kind:?}");
+    b.app.finish(Done::Panicked(kind), b.now, &METRICS).unwrap();
+    b.frame();
+    assert!(
+        b.toasts()
+            .iter()
+            .any(|toast| toast.starts_with("A project search stopped with an error")),
+        "{:?}",
+        b.toasts()
+    );
+    assert_eq!(b.status("Search status").as_deref(), Some(SEARCH_FAILED));
+}
+
+#[test]
+fn the_file_finder_reads_and_ranks_on_the_workers_and_opens_the_file_chosen() {
+    let mut b = Bench::new("app-finder", false);
+    let project = b.scratch.project();
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(project.join("src").join("main.rs"), "fn main() {}\n").unwrap();
+    fs::write(project.join("notes.md"), "# Notes\n").unwrap();
+    b.open_project();
+    b.ctrl(Key::P);
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Index(_)]), "{jobs:?}");
+    for job in jobs {
+        b.app.finish(job.run(), b.now, &METRICS).unwrap();
+    }
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Rank(_)]), "{jobs:?}");
+    b.app
+        .finish(jobs.into_iter().next().unwrap().run(), b.now, &METRICS)
+        .unwrap();
+    b.frame();
+    // Every file is listed before a query, in the explorer's order.
+    let main = Path::new("src").join("main.rs").display().to_string();
+    let items = |b: &Bench| -> Vec<String> {
+        b.app
+            .tree
+            .accessibility()
+            .nodes()
+            .iter()
+            .filter(|node| node.role == Role::ListItem)
+            .map(|node| node.name.clone())
+            .collect()
+    };
+    assert_eq!(items(&b), [main.clone(), "notes.md".to_string()]);
+    // Each keystroke is ranked on a worker.
+    b.typed("main");
+    let jobs = b.app.take_jobs();
+    assert!(matches!(jobs[..], [Job::Rank(_)]), "{jobs:?}");
+    for job in jobs {
+        b.app.finish(job.run(), b.now, &METRICS).unwrap();
+    }
+    b.frame();
+    assert_eq!(items(&b), [main]);
+    b.key(Key::Enter, Modifiers::NONE);
+    b.settle();
+    assert_eq!(b.app.workbench.finder(), None);
+    assert_eq!(b.text("src/main.rs"), "fn main() {}\n");
+}
+
+#[test]
+fn a_finder_read_that_panicked_says_the_files_could_not_be_read() {
+    let mut b = Bench::new("app-finder-panic", false);
+    b.open_project();
+    b.ctrl(Key::P);
+    let jobs = b.app.take_jobs();
+    let [job] = &jobs[..] else { panic!("{jobs:?}") };
+    assert_eq!(job.kind(), Kind::Index);
+    b.app
+        .finish(Done::Panicked(Kind::Index), b.now, &METRICS)
+        .unwrap();
+    b.frame();
+    assert!(b.find(Role::Status, FILES_UNREAD).is_some());
+    assert!(
+        b.toasts()
+            .iter()
+            .any(|toast| toast.starts_with("A file finder's read stopped with an error")),
+        "{:?}",
+        b.toasts()
+    );
 }

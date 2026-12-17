@@ -17,15 +17,18 @@
 //!
 //! [`Workers::start`] starts [`count`] plain `std` threads, which take
 //! jobs from one channel, run each, and send what it did back on another,
-//! then wake the main loop's wait. A job that panics sends
-//! [`Done::Panicked`] instead, with its kind, and the worker goes on.
+//! then wake the main loop's wait; a search also sends each file's
+//! matches as it finds them, waking the loop for each (M4.4). A job that
+//! panics sends [`Done::Panicked`] instead, with its kind, and the worker
+//! goes on.
 //!
 //! Both channels are unbounded, and that is deliberate: a bounded one would
 //! make the main thread wait when it is full, which it never does
 //! (`AGENTS.md` rule 6). Each job comes from something the user did, or
 //! from a folder read the explorer asked for, so what is queued stays
-//! within what the user asks for; the main loop takes at most
-//! [`MAX_RESULTS_PER_TURN`] results a turn.
+//! within what the user asks for, and a search hands on at most
+//! `workspace::search::MAX_MATCHES` matches, each file's with at least one;
+//! the main loop takes at most [`MAX_RESULTS_PER_TURN`] results a turn.
 //!
 //! The threads are not joined: when [`Workers`] is dropped, its end of the
 //! job channel closes, and each thread ends once its job, if it has one,
@@ -35,6 +38,7 @@
 
 use std::io;
 use std::num::NonZero;
+use std::ops::ControlFlow;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -54,8 +58,8 @@ pub(crate) const MAX_RESULTS_PER_TURN: usize = 64;
 /// What a worker calls after it sends a result: the main loop's waker.
 pub(crate) type Wake = Arc<dyn Fn() + Send + Sync>;
 
-/// What a worker does with a job: [`Job::run`], but for tests.
-type Run = fn(Job) -> Done;
+/// What a worker does with a job: [`Job::run_with`], but for tests.
+type Run = fn(Job, &mut dyn FnMut(Done) -> ControlFlow<()>) -> Done;
 
 /// How many workers to start: one fewer than the processors the system
 /// reports, from 1 to [`MAX_WORKERS`], leaving one for the main thread.
@@ -85,7 +89,7 @@ impl Workers {
     /// The system's error if not even one thread could be started. If some
     /// could, the rest are not, and the error is logged.
     pub(crate) fn start(count: usize, wake: &Wake) -> io::Result<Self> {
-        Self::start_with(count, wake, Job::run)
+        Self::start_with(count, wake, Job::run_with)
     }
 
     /// As [`start`](Self::start), each worker running each job with `run`.
@@ -156,7 +160,17 @@ fn work(
             return;
         };
         let kind = job.kind();
-        let result = panic::catch_unwind(AssertUnwindSafe(|| run(job))).unwrap_or_else(|_| {
+        // What a search hands on goes back at once; once the main loop is
+        // gone, the search stops.
+        let mut partial = |found: Done| {
+            if done.send(found).is_err() {
+                return ControlFlow::Break(());
+            }
+            wake();
+            ControlFlow::Continue(())
+        };
+        let result = panic::catch_unwind(AssertUnwindSafe(|| run(job, &mut partial)));
+        let result = result.unwrap_or_else(|_| {
             error!("a {kind} panicked, which is a bug; what it did is lost");
             Done::Panicked(kind)
         });
@@ -233,12 +247,12 @@ mod tests {
 
     /// Runs `job`, but panics on a folder open of a path that ends in
     /// `panics`.
-    fn panicky(job: Job) -> Done {
+    fn panicky(job: Job, partial: &mut dyn FnMut(Done) -> ControlFlow<()>) -> Done {
         match job {
             Job::OpenFolder(ref open) if open.path.ends_with("panics") => {
                 panic!("a test panic, on purpose")
             }
-            job => job.run(),
+            job => job.run_with(partial),
         }
     }
 
@@ -296,5 +310,40 @@ mod tests {
         let wake: Wake = Arc::new(|| {});
         let workers = Workers::start(2, &wake).expect("threads start");
         drop(workers);
+    }
+
+    #[test]
+    fn a_search_sends_each_file_s_matches_as_it_goes_and_wakes_the_loop_for_each() {
+        let woken = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&woken);
+        let wake: Wake = Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        let workers = Workers::start(1, &wake).expect("a thread starts");
+        let scratch = Scratch::new("workers-search");
+        let project = scratch.project();
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            std::fs::write(project.join(name), "cat\n").unwrap();
+        }
+        let folder = cargobay_workspace::folder::Folder::open(&project).unwrap();
+        let pattern = cargobay_workspace::search::Query::new("cat")
+            .compile()
+            .unwrap();
+        let job = cargobay_workspace::search::ProjectSearch::new().start(
+            &folder,
+            pattern,
+            &cargobay_workspace::buffers::Buffers::new(),
+        );
+        workers.send(Job::Search(job));
+        let got = results(&workers, 4);
+        assert_eq!(got.len(), 4, "{got:?}");
+        assert!(
+            got[..3]
+                .iter()
+                .all(|done| matches!(done, Done::SearchFound(_))),
+            "{got:?}"
+        );
+        assert!(matches!(got[3], Done::Searched(_)), "{got:?}");
+        assert_eq!(woken.load(Ordering::SeqCst), 4, "one wake a result");
     }
 }

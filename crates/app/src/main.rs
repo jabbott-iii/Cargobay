@@ -28,12 +28,14 @@
 //! Each turn waits on the window until something happens, a worker wakes
 //! it, or the earliest deadline passes (`gui`'s, the most the first present
 //! waits for the backdrop; the workbench's, a tooltip's or a dialog's
-//! delay; and, while closing, the end of the wait for the saves). It hands
+//! delay, or the Search view's search; and, while closing, the end of the wait for the saves). It hands
 //! every event to the app, which gives input to the tree before anything
 //! else; takes at most [`workers::MAX_RESULTS_PER_TURN`] of the workers'
-//! results; sends the workers the jobs the app queued and gives the window
-//! its clipboard requests; ends once closing is done; fires the timers;
-//! and then renders, which presents only what changed. So an idle Cargobay
+//! results; starts the Search view's search if it is due; sends the
+//! workers the jobs the app queued and gives the window its clipboard
+//! requests; ends once closing is done; fires the timers; and then
+//! renders, which presents only what changed, rendering again if a match
+//! the Search view opened scrolls into view once its editor is laid out. So an idle Cargobay
 //! waits and draws nothing, and the main thread never waits on the file
 //! system (`AGENTS.md` rule 6).
 //!
@@ -227,6 +229,8 @@ fn run(options: &Options, start: Instant, out: &mut dyn Write) -> Result<(), Err
             }
             more = take_results(&mut app, &workers, now, &metrics).map_err(Error::Editor)?;
         }
+        // The Search view's search may be due with no event (M4.4).
+        app.tick(now).map_err(Error::Editor)?;
         for job in app.take_jobs() {
             workers.send(job);
         }
@@ -241,9 +245,12 @@ fn run(options: &Options, start: Instant, out: &mut dyn Write) -> Result<(), Err
         }
         app.update(Instant::now()).map_err(Error::Ui)?;
         let mut presented = gui.render(app.tree_mut()).map_err(Error::Gui)?;
+        // An editor a match of the Search view opened in is laid out now,
+        // so it can scroll the match into view (M4.4).
+        let revealed = app.after_frame(&gui.metrics()).map_err(Error::Editor)?;
         // A layout can move a node under the pointer at rest, which opens
         // or closes a tooltip: drawn at once, not at the next event.
-        if app.update(Instant::now()).map_err(Error::Ui)? {
+        if app.update(Instant::now()).map_err(Error::Ui)? || revealed {
             presented |= gui.render(app.tree_mut()).map_err(Error::Gui)?;
         }
         if presented && first {

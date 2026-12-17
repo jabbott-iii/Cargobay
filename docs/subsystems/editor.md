@@ -224,7 +224,8 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
 
 Also built (M4.15, ADR-0085, ADR-0086, ADR-0087): `search`, and the file finder's
 index and ranking in `files`, headless; the Search view, the finder and
-the binary's jobs come with M4.4. Find and replace in a file uses its
+the binary's jobs that run them are M4.4's ("Search view and file
+finder" below). Find and replace in a file uses its
 `Query` and `Pattern` ("Find and replace" below, M4.16). Their rustdoc
 is authoritative; in short:
 
@@ -738,6 +739,92 @@ Left for later: no preserve case, find in the selection or history of
 queries; the count does not say how many of the matches lie before the
 caret while it is on none.
 
+### Search view and file finder
+
+What is built (M4.4, ADR-0085, ADR-0096): the Search view of the side
+panel and the file finder, in `editor::workbench`, over M4.15's
+`workspace::search` and `files::Finder`, with the jobs that run them on
+the binary's workers. Their rustdoc is authoritative; in short:
+
+- **The Search view.** While the side panel shows the Search view and a
+  folder is open, the view holds a search field named `Search`; the
+  chips **Case**, **Word** and **Regex** in a row of their own, since the
+  panel can be 160 wide; a status line, `Search status`; a line of notes,
+  `Search notes`; and the results, a tree view named `Search results`.
+  With no folder open, the view's line says to open one, as before.
+  **Search: Find in Files** (`search.findInFiles`, Ctrl+Shift+F) shows the
+  view and focuses its field, its text selected to type over; from an
+  editor, the editor's selection, or the word at its caret, becomes the
+  query, as find's does.
+- **When it searches** (ADR-0096, the user's choice on 2026-12-17): 300 ms
+  (`SEARCH_DELAY`, Visual Studio Code's `search.searchOnTypeDebouncePeriod`)
+  after the last change to the query, or at once on Enter in its field or
+  a toggle; Alt+C, Alt+W and Alt+R turn the toggles on and off while
+  focus is in the view, and a find widget's otherwise. The workbench's
+  `next_deadline` includes the delay, and the owner asks
+  `Workbench::start_search` after each event and result and once a turn,
+  as the delay can pass with no event; it gives a `Request::Search` when
+  a search is due. Each search stops the one before and clears the
+  results. An empty query searches nothing and clears them; a regular
+  expression the engine refuses searches nothing, and the status says
+  `Invalid pattern`.
+- **Results as they come.** The owner runs the search on a worker, which
+  hands each file's matches back as it finds them (`SearchJob::run`), in
+  the explorer's order, and the workbench shows them at once
+  (`Workbench::search_found`): a row for the file, `path (count)`, its
+  path from the folder's root, over a row for each match, `line: text`,
+  its line numbered from 1 with the white space before it left out and
+  each tab a space, the match marked as a palette marks what a query
+  matched (`Row::matched`). A result of an older search, or of an open
+  buffer whose version changed since the search took its text, is
+  dropped (`ProjectSearch::accepts`). The status says `Searching…`, then
+  `N results in F files…` while the search runs, and once it ends
+  `N results in F files`, `10,000+ results in F files` at
+  `MAX_MATCHES`, or `No results`; the notes say how many files were
+  skipped as over 16 MiB or binary, whether a folder was too large or too
+  deep to search whole, and how many files or folders could not be read,
+  which the binary logs, at most 16 of them a search. A search whose job
+  panicked says `The search failed`.
+- **Rows.** A press or Enter on a file's row, or Left and Right, collapses
+  and expands its matches, as the explorer opens and closes a folder; the
+  rows below move, and the selection stays on its row. A press or Enter
+  on a match asks to open its file (`Request::Open`), which the binary
+  loads beneath the folder's held root as the explorer's opens are
+  (M4.19). When that file shows, its editor selects the match and puts
+  its line `REVEAL_LINES` (3) below the top; once laid out, it scrolls the
+  match into view whole (`Workbench::reveal`, which the binary calls
+  after each frame). A match that no longer fits the file, as it changed
+  since the search, puts the caret at the start of its line. Another
+  file that loads first leaves the match waiting for its own; a file
+  opened from the explorer or the finder drops it.
+- **The file finder.** **File: Go to File** (`file.goTo`, Ctrl+P) opens a
+  palette named `Go to file` over the window, focused, and asks the
+  owner to read the folder's files into an index on a worker
+  (`Request::Index`), keeping an earlier index, ranked at once, until the
+  read ends. Each change to its query is ranked on a worker
+  (`Request::Rank`), and a ranking of an older query is dropped. Before
+  a query it lists every file, at most 1,000, in the explorer's order
+  (ADR-0096); after one, the best matches first, their matched letters
+  marked. A ranking of a new query selects its first file, so Enter opens
+  the best match; a ranking of the same query again, as when the read
+  ends, keeps the file the user selected (ADR-0054). Enter opens the file
+  selected (`Request::Open`) and closes the finder; Escape closes it. Its
+  empty line says `Reading the folder's files…` until the read ends, `No
+  files match.` after, `Open a folder to find its files.` with no folder
+  open, and `The folder's files could not be read.` if the read's job
+  panicked; a folder with more than `MAX_INDEXED` (100,000) files says
+  so in a toast.
+- **The accessibility tree** names the view's field `Search`, its chips
+  toggle buttons by their labels, its two lines statuses, `Search status`
+  and `Search notes`, whose value is their text, and its results' rows
+  tree items by their text; the finder is a palette named `Go to file`.
+
+Left for later: replacing across files (ADR-0096, in the backlog); no
+include or exclude patterns, history of queries, or search in open
+editors only; a file's row shows its path, not its name with its folder
+dimmed; the results do not follow edits made after the search, which
+runs again only when asked; and the finder has no recently opened files.
+
 ### Shell layout (jabbott.dev look, `docs/subsystems/ui-and-theme.md`)
 
 ```
@@ -771,8 +858,9 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   and at least 160 wide, and the bottom panel under one, the editor area
   above it at 70% of the height; each panel can be hidden, and its space
   goes to the editor area;
-- every view and bottom tab empty until its task, saying so in a line;
-  the editor area shows the backdrop, with a welcome line;
+- every view and bottom tab empty until its task, saying so in a line,
+  the Explorer and, with a folder open, the Search view built since
+  (M4.13, M4.4); the editor area shows the backdrop, with a welcome line;
 - the command palette lists the 14 commands of the shell's command
   registry (M4.6), and in the workbench every command of it, ranked by a
   subsequence matcher that scores word starts
@@ -1039,6 +1127,34 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   frames of the widget, searching and with its replace row, are drawn by
   the binary's `tests/golden.rs` (`workbench_find_1280x800` and
   `workbench_replace_1280x800`).
+- The Search view and the file finder, headless
+  (`crates/editor/tests/search.rs`, M4.4, ADR-0096), each search, read
+  and ranking run on a thread of its own as the binary's workers run
+  them: Ctrl+Shift+F showing the view, its field focused and the word at
+  the caret searched; a search 300 ms after the last change to the
+  query, and not a millisecond before, and at once on Enter, a chip, or
+  Alt+C, Alt+W and Alt+R in the view; a refused pattern; each file's
+  matches shown as they come, in the explorer's order, with the status
+  counting them and the notes naming a binary file skipped; an older
+  search's results dropped; an open buffer searched, and its results
+  dropped once it changes; an empty query clearing the results; files
+  collapsed and expanded by press, Enter, Left and Right, the selection
+  on its row; a match opened, selected and its line near the top, scrolled
+  into view on a long line, put at its line when it no longer fits, kept
+  waiting while another file loads and dropped by the explorer's open; a
+  search that panicked; no folder; the palette running both commands;
+  and the finder listing every file before a query, ranking each query,
+  an older ranking dropped, its best match selected and a refresh keeping
+  the user's pick, Enter and Escape, no folder, and a read that panicked.
+  Unit tests in `workbench/search_view.rs` check a match's row and the
+  status's counts. The binary's unit tests run a search through its
+  jobs, streamed before it ends and started once typing stops, open a
+  match beneath the folder, run the finder's read and rankings and open
+  its file, and check that a search or a read that panicked says so
+  (`crates/app/src/app/tests.rs`); its jobs' tests check that a search
+  hands each file's matches on and stops once they have nowhere to go
+  (`jobs.rs`), and its workers' that each is sent as it comes, waking the
+  loop (`workers.rs`).
 - Golden frames of the workbench at 1280 × 800, drawn by the binary's
   `tests/golden.rs` (M4.13): the explorer with a folder open, ignored
   entries dimmed and a file open; two groups after a split, a file in

@@ -258,7 +258,7 @@ fn hidden(node: Node) -> Node {
 /// Whether `event` is a press of the primary button on a row of the
 /// collection at `node`: a node in its body, which its rows are. A press
 /// the tree blocked, `None`, is on no row.
-fn pressed_row(tree: &Tree, node: NodeId, event: Option<&InputEvent>) -> bool {
+pub(super) fn pressed_row(tree: &Tree, node: NodeId, event: Option<&InputEvent>) -> bool {
     let Some(&InputEvent::MouseDown {
         button: MouseButton::Left,
         position,

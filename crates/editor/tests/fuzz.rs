@@ -612,8 +612,9 @@ fn the_driver_presses_every_default_binding_and_changes_modes() {
     let keymap = Keymap::bundled(&registry, None, None);
     let bindings = keymap.bindings("insert");
     // The shell's 4, the workbench's 5 (M4.13), its save, Ctrl+S (M4.3),
-    // find's 9 (M4.16), and M4.2's 41 editing bindings.
-    assert_eq!(bindings.len(), 60);
+    // find's 9 (M4.16), search's and the finder's 2 (M4.4), and M4.2's 41
+    // editing bindings.
+    assert_eq!(bindings.len(), 62);
     for (at, binding) in bindings.iter().enumerate() {
         let expected: Vec<InputEvent> = binding
             .keys()
