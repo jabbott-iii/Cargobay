@@ -39,6 +39,9 @@
 //! - [`open`]: opening a regular file beneath a folder without following
 //!   a link, and without waiting on a pipe, for [`file`](crate::file)
 //!   (M4.17).
+//! - [`place`]: a file's place beneath a folder held open, where a save
+//!   makes, writes, renames and removes files without following a link,
+//!   for [`file`](crate::file) (M4.20).
 //!
 //! Everything that needs no X server (the display's rules, the key map,
 //! the modifiers, the translation of events, the resource lookup, the
@@ -53,6 +56,7 @@ mod input;
 mod keymap;
 mod library;
 mod open;
+mod place;
 mod selection;
 mod waker;
 mod window;
@@ -60,9 +64,10 @@ mod xdg;
 mod xresources;
 
 pub(crate) use self::file::{
-    file_acl, file_metadata, new_file_owner, open_file_metadata, process_owner,
+    file_acl, file_metadata, new_file_owner, open_file_metadata, process_owner, set_permissions,
 };
 pub(crate) use self::open::{Root, hold_root, open_beneath, open_regular};
+pub(crate) use self::place::{Place, place};
 pub(crate) use self::waker::Waker;
 pub(crate) use self::window::Window;
 pub(crate) use self::xdg::{android_sdk, rustup_home, user_dirs};

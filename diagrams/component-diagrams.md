@@ -363,6 +363,7 @@ flowchart LR
     i_tx(("ChangeSet: apply,<br/>invert, compose, map<br/>Transaction::change_each"))
     i_hist(("History: commit,<br/>undo, redo, jump_to,<br/>checkpoint, mark_saved"))
     i_file(("file::load, load_opened,<br/>save, prepare and commit,<br/>write_in_place"))
+    i_enc(("encoding:<br/>decode, encode"))
     i_regex(("Regex: is_match, find,<br/>find_iter, captures,<br/>over &str chunks"))
 
     c_rope["text::rope<br/>M1.1"]
@@ -370,6 +371,7 @@ flowchart LR
     c_tx["text::transaction<br/>M1.2"]
     c_hist["text::history<br/>M1.2"]
     c_file["text::file<br/>M1.3, M4.11"]
+    c_enc["text::encoding<br/>M1.3"]
     c_regex["cargobay-regex<br/>parse, compile, vm,<br/>input, unicode<br/>M4.8"]
 
     c_editor -->|"the view: text<br/>from the rope (M4.1)"| i_rope
@@ -385,6 +387,7 @@ flowchart LR
     c_workspace -->|"buffers: checkpoint,<br/>mark_saved (M4.11)"| i_hist
     c_workspace -->|"saves settings and<br/>trust.toml (M4.7)"| i_file
     c_workspace -->|"buffers: load, prepare,<br/>commit, write_in_place;<br/>sessions: save (M4.11);<br/>load_opened (M4.19)"| i_file
+    c_workspace -->|"search: decode (M4.15);<br/>a folder's buffer's save<br/>beneath its root: encode<br/>(M4.20)"| i_enc
     c_editor -->|"find and replace:<br/>captures, through<br/>search's Pattern (M4.16)"| i_regex
     c_workspace -->|"project search,<br/>Pattern (M4.15)"| i_regex
     c_syntax -.->|"pack lexers,<br/>planned M13.2"| i_regex
@@ -395,12 +398,13 @@ flowchart LR
     i_tx --- c_tx
     i_hist --- c_hist
     i_file --- c_file
+    i_enc --- c_enc
     i_regex --- c_regex
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class c_rope,c_pos,c_tx,c_hist,c_file,c_regex,c_ui,c_editor,c_workspace built
-    class i_rope,i_pos,i_graph,i_tx,i_hist,i_file,i_regex built
+    class c_rope,c_pos,c_tx,c_hist,c_file,c_enc,c_regex,c_ui,c_editor,c_workspace built
+    class i_rope,i_pos,i_graph,i_tx,i_hist,i_file,i_enc,i_regex built
     class c_syntax,c_lang,c_agent planned
 ```
 
@@ -476,7 +480,7 @@ flowchart TB
 
     c_platform["cargobay-platform<br/>the crate root, M0.1<br/>window, events, surface<br/>on X11, M2.2<br/>clipboard, M2.7<br/>file metadata, M4.10<br/>more planned M4.5 on"]
     i_decl(("dynlib, libc, x11,<br/>evdev declarations<br/>M2.1, M2.2, M2.7"))
-    c_sys["cargobay-sys<br/>the crate root, M0.1<br/>dynlib, linux::libc,<br/>linux::x11, M2.1<br/>linux::evdev, write(2),<br/>typed text, M2.2<br/>selections, M2.7<br/>geteuid, getegid, M4.10<br/>more planned M4.5 on"]
+    c_sys["cargobay-sys<br/>the crate root, M0.1<br/>dynlib, linux::libc,<br/>linux::x11, M2.1<br/>linux::evdev, write(2),<br/>typed text, M2.2<br/>selections, M2.7<br/>geteuid, getegid, M4.10<br/>renameat, unlinkat, M4.20<br/>more planned M4.5 on"]
     e_os["OS libraries<br/>libc and libX11 on Linux<br/>AppKit, Win32 later"]
 
     c_gui -->|"M2.6"| i_window
@@ -524,7 +528,7 @@ flowchart TB
     c_term["cargobay-term<br/>planned M5.4"]
 
     i_paths(("paths: user_dirs,<br/>dirs: android_sdk,<br/>rustup_home (M2.7)"))
-    i_file(("file: metadata,<br/>new_file_owner (M4.10),<br/>open_beneath, open_regular<br/>(M4.17), Root (M4.18)"))
+    i_file(("file: metadata,<br/>new_file_owner (M4.10),<br/>open_beneath, open_regular<br/>(M4.17), Root (M4.18),<br/>Place, set_permissions<br/>(M4.20)"))
     i_watch(("watch<br/>planned M4.5"))
     i_process(("process<br/>planned M5.7"))
     i_pty(("Pty::spawn<br/>planned M5.9"))
@@ -535,6 +539,7 @@ flowchart TB
     c_app -->|"the user data folder<br/>of trust.toml and<br/>sessions/ (M4.3)"| i_paths
     c_workspace -->|"metadata of a save's<br/>target and temp file,<br/>before the rename (M4.11)"| i_file
     c_workspace -->|"a buffer's load:<br/>open_beneath from the<br/>folder's Root, or its<br/>parent's (M4.19)"| i_file
+    c_workspace -->|"a folder's buffer's save:<br/>a Place beneath the<br/>folder's Root, made,<br/>renamed and removed<br/>there (M4.20)"| i_file
     c_workspace -.->|"debounced events,<br/>planned M4.5"| i_watch
     c_toolchain -.->|"standard locations,<br/>planned M5.1"| i_paths
     c_toolchain -.->|"Spawn,<br/>planned M5.2"| i_process

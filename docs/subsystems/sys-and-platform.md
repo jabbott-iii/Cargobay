@@ -73,7 +73,14 @@ crates/sys/src/
   `std::fs::Dir`, which opens names in a folder it holds, is unstable in
   Rust 1.100.0; the root's own open, once when the folder is held
   (`file::Root`, M4.18, ADR-0091), and every metadata read and close,
-  still go through `std`.
+  still go through `std`. A save beneath a folder (M4.20, ADR-0095) makes
+  its temporary file with `openat` and `O_CREAT | O_EXCL | O_NOFOLLOW`,
+  its mode as `openat`'s variadic fourth argument, a `mode_t` (a C
+  `unsigned int`, which a variadic call passes unchanged), and renames
+  and removes it with `renameat` and `unlinkat` in the folder held:
+  `std`'s `rename` and `remove_file` take whole paths, which follow every
+  link on the way. Its permission bits go through `std`
+  (`File::set_permissions`, `fchmod(2)`).
 - Every struct gets `const _: () = assert!(size_of::<T>() == N && align_of::<T>() == A);`
   per target, and `offset_of!` for its fields. An opaque type, which only
   the OS looks inside or which is only passed by pointer (`Display`, `_XGC`),
@@ -102,7 +109,7 @@ crates/sys/src/
 | `process` | Low-level spawn helpers `toolchain` builds on, over `std::process::Command` (ADR-0074): pipes, process groups, kill-tree |
 | `watch` | Directory watching (inotify / FSEvents / ReadDirectoryChangesW) |
 | `paths` | `user_dirs()`: `UserDirs`, the config, data, cache and log folders per OS |
-| `file` | `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078); `Root::open(path)`: a folder held open to open files beneath, one `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` descriptor that its clones share, each name of its path opened in the one before from `/` or the current folder, refusing a link at every name (`Error::NotAFolder`) (M4.18, ADR-0091, ADR-0092); `open_beneath(&root, relative)`: a regular file opened to read beneath a held folder, starting from its descriptor, never its path, each folder on the way opened by its name in the one before with `openat(2)` and `O_NOFOLLOW`, the file's own name checked with `O_PATH` first, which opens no pipe or device, then opened with `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, refusing a link at every name (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not plain and relative (`Error::NotBeneath`); `open_regular(path)`: the same two opens by the path, links followed, for the user's own files (M4.17, ADR-0087, ADR-0089) |
+| `file` | `Place::open(&root, relative)`: the folder that holds a file beneath a held `Root`, opened from it one name at a time with `O_NOFOLLOW`, held while a save runs: `look()` the file's name without following a link (`None` when nothing is there, `Error::NotRegularFile` for a link or anything but a regular file), `open_to_write()` the regular file looked at, opened with `O_WRONLY`, `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, `create_beside(name, NewFile)` a new file only where nothing is at the name (`NewFile::Private`, 0600, or `NewFile::Usual`, 0666 less the umask), `replace_with(name)` that file renamed over the name with `renameat(2)`, `remove_beside(name)` with `unlinkat(2)`, and `sync_folder()`, skipped where the folder cannot be opened to read or the file system refuses; `set_permissions(&File, bits)`: an open file's permission bits (M4.20, ADR-0095); `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078); `Root::open(path)`: a folder held open to open files beneath, one `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` descriptor that its clones share, each name of its path opened in the one before from `/` or the current folder, refusing a link at every name (`Error::NotAFolder`) (M4.18, ADR-0091, ADR-0092); `open_beneath(&root, relative)`: a regular file opened to read beneath a held folder, starting from its descriptor, never its path, each folder on the way opened by its name in the one before with `openat(2)` and `O_NOFOLLOW`, the file's own name checked with `O_PATH` first, which opens no pipe or device, then opened with `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, refusing a link at every name (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not plain and relative (`Error::NotBeneath`); `open_regular(path)`: the same two opens by the path, links followed, for the user's own files (M4.17, ADR-0087, ADR-0089) |
 | `dirs` | Standard tool locations: `android_sdk()`, `rustup_home()` |
 
 ### Invariants
@@ -130,7 +137,16 @@ crates/sys/src/
   (ADR-0043).
 - `paths` and `dirs` only find paths: they make no folder. Off Linux they
   fail with `Error::Unsupported` until M11.8 and M12.2.
-- `file` only reads: it makes and changes nothing, and opens a file
+- `file` changes nothing but through a `Place` and `set_permissions`,
+  which a save uses (M4.20, ADR-0095): a `Place` writes only the regular
+  file at its name, opened without following a link, makes a file only
+  where nothing is at its name, a dangling link included, and renames
+  and removes only names in the folder it holds, so a link put at the
+  file's name is what a rename replaces, never the file it names, and a
+  link put at a folder on the way leaves every step in the folder held,
+  wherever its name now is. Every descriptor it opens is close-on-exec,
+  and its folder's is `O_PATH`, only to look names up in. Otherwise it
+  opens a file
   only to read it (`open_beneath`, `open_regular`), never waiting on a
   pipe and never reading anything but a regular file: something another
   program puts at a file's name between its two opens is opened without
@@ -217,7 +233,21 @@ crates/sys/src/
   open a name in a folder held open, read a folder held open after a
   link takes its name, refuse a link with `O_NOFOLLOW` and a file with
   `O_DIRECTORY`, open a FIFO with `O_PATH` and with `O_NONBLOCK` without
-  waiting, and refuse a socket with `ENXIO`. The window tests are
+  waiting, and refuse a socket with `ENXIO`; from M4.20, they make a file
+  with `O_CREAT` and `O_EXCL` and its mode and refuse a file, a link and
+  a dangling link at the name, replace a link with `renameat`, leaving
+  the file it named, and remove a name and a link itself with `unlinkat`.
+  `linux::place`'s tests (M4.20) look at a regular file and a missing
+  one; refuse a link, a FIFO and a folder at the name, a link or a file
+  on the way, and a path not plain; open the file to write, refuse one
+  the user may not write (skipped with `SKIPPED:` as root), and refuse a
+  link, a FIFO or another file put at the name after the look; make a
+  private and a usual file beside, never over a name, and refuse a name
+  that is not one plain name; replace the name and a link there, never
+  what the link names; keep the folder held when a link takes its name;
+  remove a name and a link itself; sync the folder, and skip one that
+  cannot be read; and hold the folder only to look names up in,
+  close-on-exec. The window tests are
   `#[cfg(test)]` tests inside
   `platform`'s library, since only its library target may call Xlib,
   and they run only with `CARGOBAY_IT_X11=1`, printing `SKIPPED:`

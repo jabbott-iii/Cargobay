@@ -133,8 +133,10 @@ cannot make such a read leave it through a link or wait on a pipe
 (M4.17, ADR-0087, ADR-0089), each starting from the root the folder
 holds open since it opened, never from the root's path (M4.18,
 ADR-0091). A buffer of the folder's file loads the same way, from the
-held root, and `text` decodes the file opened (M4.19, ADR-0090); a save
-still writes by its path until M4.20 (ADR-0093). Watching is M4.5's, and
+held root, and `text` decodes the file opened (M4.19, ADR-0090), and
+saves beneath that root through a `platform::file::Place`, never
+through a link, `text` only encoding its bytes (M4.20, ADR-0095).
+Watching is M4.5's, and
 recovery M4.9's.
 
 ```mermaid
@@ -147,7 +149,7 @@ flowchart TB
     cmds(["editor commands, editor::edit<br/>edits as Transactions,<br/>one command one<br/>undo step (M4.2), on a<br/>buffer (M4.13)"])
     buffers(["workspace::buffers<br/>Buffers keyed by canonical<br/>path, each a Rope, its<br/>History and a Version;<br/>read-only above<br/>16 MiB (M4.11)"])
     worker(["LoadJob, SaveJob and<br/>ReadDirJob (M4.11), run<br/>by the binary's workers,<br/>1 to 4 threads (M4.3)"])
-    meta(["platform::file<br/>metadata: link count,<br/>owner and group (M4.10),<br/>the FileId (M4.12)"])
+    meta(["platform::file<br/>metadata: link count,<br/>owner and group (M4.10),<br/>the FileId (M4.12);<br/>Place (M4.20)"])
     files(["workspace::files<br/>FileTree: a folder at a<br/>time, at most 10,000<br/>entries a folder, each<br/>with its ignore<br/>state (M4.11)"])
     folder(["workspace::folder<br/>the ignore files (M4.7)"])
     search(["workspace::search<br/>ProjectSearch, SearchJob:<br/>the included files and<br/>open buffers' text, at<br/>most 10,000 matches<br/>(M4.15)"])
@@ -164,11 +166,13 @@ flowchart TB
     cmds -->|"Transactions through<br/>Buffer::edit (M4.13)"| buffers
     buffers -->|"History::new, checkpoint,<br/>mark_saved, clear_saved<br/>(M4.11)"| text
     buffers -->|"LoadJob: a path;<br/>SaveJob: the Checkpoint's<br/>text, Format, SaveMode<br/>(M4.11)"| worker
-    worker -->|"load; prepare, then<br/>commit or drop; save;<br/>write_in_place (M4.11)"| text
+    worker -->|"load; prepare, then<br/>commit or drop; save;<br/>write_in_place (M4.11);<br/>a folder's buffer:<br/>encoding::encode (M4.20)"| text
     disk -->|"bytes"| text
     text -->|"the atomic save,<br/>or a write in place"| disk
     disk -->|"link count, owner,<br/>group (M4.10)"| meta
     meta -->|"the target's links, owner<br/>and group, and the temp<br/>file's owner and group,<br/>before the rename (M4.11)"| worker
+    worker -->|"a folder's buffer's save:<br/>Place beneath the root,<br/>no link followed (M4.20)"| meta
+    meta -->|"the temp file made,<br/>renamed over the name,<br/>the folder synced,<br/>in the folder held (M4.20)"| disk
     worker -->|"LoadDone; SaveDone:<br/>saved, asks with a<br/>SaveQuestion, or failed,<br/>with the buffer's<br/>version (M4.11)"| buffers
     buffers -->|"SaveReport::Asks: the<br/>SaveQuestion, for<br/>Workbench::ask_save (M4.13)"| wb
     wb -->|"Request::Save: the<br/>SaveMode the question<br/>makes (M4.13), and<br/>Request::SaveFile on<br/>Ctrl+S (M4.3), for<br/>Buffers::save"| buffers

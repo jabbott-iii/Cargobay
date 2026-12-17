@@ -51,7 +51,11 @@ Built, with the roadmap task that built it:
   file beneath a folder one name at a time without following a link,
   since `std` opens a file only by its whole path; and `mkfifo`, with
   which its tests put a pipe where a file is to be opened — M4.17
-  (ADR-0089).
+  (ADR-0089). `renameat` and `unlinkat`, and `O_WRONLY`, `O_CREAT` and
+  `O_EXCL` with `openat`'s mode as its variadic fourth argument, with
+  which `platform` makes, renames and removes a save's temporary file
+  in a folder held open, since `std` renames and removes only by whole
+  paths, which follow links — M4.20 (ADR-0095).
 - `linux::evdev`, ported in part from Nadir: the kernel's 118 key codes
   (`linux/input-event-codes.h`) that `cargobay-platform`'s key map gives a
   `Key`, which an X server reports shifted by 8 (ADR-0039) — M2.2.

@@ -25,7 +25,11 @@
 //! folder ([`open_beneath`]) or waiting on a pipe ([`open_regular`] too),
 //! which every read of `workspace` uses (M4.17, ADR-0087, ADR-0089), from
 //! the folder's [`Root`], held open since the folder opened (M4.18,
-//! ADR-0091).
+//! ADR-0091); and saving a file beneath that root without following a
+//! link at any name: a file's [`Place`], where a save looks at the file,
+//! writes it in place, makes its temporary file beside it, renames that
+//! over it and syncs the folder, and [`set_permissions`], which gives the
+//! temporary file the file's permission bits (M4.20, ADR-0095).
 //!
 //! New in Cargobay.
 //!
@@ -84,6 +88,20 @@
 //! name of its path, so it is the folder its canonical path named
 //! (ADR-0092).
 //!
+//! # Why a save needs its own place
+//!
+//! A save by path follows the links at the path, as `text::file`'s save
+//! does (ADR-0025), so a link that another program puts at a buffer's
+//! path, or at a folder on its way, after the buffer loaded would send the
+//! save out of the folder (ADR-0093). A [`Place`] holds the folder that
+//! holds the file, opened from the folder's [`Root`] as [`open_beneath`]
+//! opens its way, refusing a link at any name, and does every step of the
+//! save there: it looks at the file's own name without following a link,
+//! makes the temporary file only where nothing is at its name, and renames
+//! it over the file's name, which replaces the name itself, never a file
+//! that a link there names. `workspace::buffers` drives the steps in the
+//! order `text::file`'s save takes them (ADR-0095).
+//!
 //! # Systems
 //!
 //! Linux reads them with `stat(2)` through `std`, the process's
@@ -91,9 +109,12 @@
 //! cannot fail, and access control lists with `getxattr(2)`, which `std`
 //! does not have; and opens a file beneath a folder with `openat(2)`, one
 //! name at a time (ADR-0089), which `std` has only in its unstable
-//! `std::fs::Dir`. Every other system fails with [`Error::Unsupported`]
-//! until macOS (M11.8) and Windows (M12.2) add theirs.
+//! `std::fs::Dir`, and makes, renames and removes a file there with
+//! `openat(2)`, `renameat(2)` and `unlinkat(2)` (M4.20). Every other system
+//! fails with [`Error::Unsupported`] until macOS (M11.8) and Windows
+//! (M12.2) add theirs.
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
@@ -476,6 +497,199 @@ pub fn open_beneath(root: &Root, relative: &Path) -> Result<File, Error> {
 /// Windows (M12.2).
 pub fn open_regular(path: &Path) -> Result<File, Error> {
     backend::open_regular(path)
+}
+
+/// How the permission bits of a file that [`Place::create_beside`] makes
+/// start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NewFile {
+    /// Only the owner may read and write it (mode 0600 on Linux), whatever
+    /// the process's umask lets others do, so that no other process can
+    /// open it, and read what is written to it, until it is given the
+    /// bits it is to keep ([`set_permissions`]). A save's temporary file
+    /// for a file that exists starts so (ADR-0025).
+    Private,
+    /// The bits a new file gets: read and write for everyone, less what the
+    /// process's umask takes away (0666 less the umask on Linux), as
+    /// `std::fs::File::create` gives them. A save's temporary file for a
+    /// file that does not exist yet starts so, as that file would.
+    Usual,
+}
+
+/// A file's place beneath a folder held open: the folder that holds the
+/// file, held open, and the file's name in it, where a save does every
+/// step without following a symbolic link (M4.20, ADR-0095).
+///
+/// [`Place::open`] opens the folders of the file's path beneath a
+/// [`Root`] one name at a time, refusing a link at any of them, as
+/// [`open_beneath`] does, and holds the last. Once open, that folder is
+/// the one every step works in, whatever another program then puts at
+/// its name or at a name above it: a folder moved elsewhere after it was
+/// opened is still the one written in, as [`open_beneath`] still reads
+/// through it. The file itself is not opened until a step needs it, so
+/// the file at the name can change between two steps; each step says what
+/// it does then.
+///
+/// On Linux it holds one descriptor, opened with `O_PATH`, which closes
+/// when the place drops. It can be sent to and shared between threads.
+#[derive(Debug)]
+pub struct Place {
+    held: backend::Place,
+}
+
+impl Place {
+    /// Opens the place of the file at `relative` beneath the folder `root`:
+    /// each folder of `relative` by its name in the one before it, without
+    /// following a link, holding the last, which holds the file. The file
+    /// need not exist.
+    ///
+    /// This blocks on the file system, so call it on a worker, never on the
+    /// main thread (`AGENTS.md` rule 6).
+    ///
+    /// # Errors
+    ///
+    /// On Linux:
+    ///
+    /// - [`Error::NotBeneath`] when `relative` is empty, starts at a root,
+    ///   or holds `.` or `..`.
+    /// - [`Error::NotAFolder`] when a folder of `relative` is a symbolic
+    ///   link, or something else that is not a folder, naming the folders
+    ///   down to it.
+    /// - [`Error::Io`] at `openat` when a folder cannot be opened (not
+    ///   there, [`std::io::ErrorKind::NotFound`], or one that cannot be
+    ///   searched), or a name holds a NUL byte
+    ///   ([`std::io::ErrorKind::InvalidInput`]); and at `fcntl` when the
+    ///   root's descriptor cannot be copied, for a file in the root itself.
+    ///
+    /// No [`Root`] exists on any other system, where [`Root::open`] fails.
+    pub fn open(root: &Root, relative: &Path) -> Result<Place, Error> {
+        backend::place(&root.held, relative).map(|held| Place { held })
+    }
+
+    /// The link count, owner, group, permission bits and identity of the
+    /// regular file at the name, as [`metadata`] reads them, but without
+    /// following a symbolic link at the name; `None` when nothing is
+    /// there.
+    ///
+    /// The name is opened only to read the metadata, which opens no pipe or
+    /// device, so it never waits.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotRegularFile`] when the name is a symbolic link, a
+    ///   folder, a pipe, a device or a socket, naming the path the place
+    ///   was opened with.
+    /// - [`Error::Io`] at `openat` or `fstat` when the name cannot be
+    ///   looked at otherwise.
+    pub fn look(&self) -> Result<Option<Metadata>, Error> {
+        self.held.look()
+    }
+
+    /// Opens the regular file at the name to write, without creating or
+    /// cutting it, never through a symbolic link and never waiting on a
+    /// pipe, so that a save can write over it in place.
+    ///
+    /// As [`open_beneath`] opens a file to read, it first looks at the
+    /// name, which must be a regular file's, then opens it to write,
+    /// non-blocking and close-on-exec, and checks that it is the same
+    /// file. Something another program puts at the name between the two
+    /// is refused before anything is written: a pipe put there so is
+    /// opened without waiting, and a device's driver sees an open, as for
+    /// [`open_beneath`].
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotRegularFile`] as for [`Place::look`], or when the name
+    ///   changed between the look and the open.
+    /// - [`Error::Io`] at `openat` when nothing is at the name
+    ///   ([`std::io::ErrorKind::NotFound`]); at `open` when the file cannot
+    ///   be opened to write: the user may not write it
+    ///   ([`std::io::ErrorKind::PermissionDenied`]), its file system is
+    ///   read-only ([`std::io::ErrorKind::ReadOnlyFilesystem`]), it is a
+    ///   program running, or another program holds a lease on it
+    ///   ([`std::io::ErrorKind::WouldBlock`]); and at `fstat`.
+    pub fn open_to_write(&self) -> Result<File, Error> {
+        self.held.open_to_write()
+    }
+
+    /// Makes the file `name` in the folder beside the file, opened to
+    /// write and close-on-exec, with the permission bits `new` says, only
+    /// if nothing is at `name`: not a file, and not a symbolic link, even
+    /// one to nothing, which is neither followed nor replaced.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotBeneath`] when `name` is not one plain name: empty,
+    ///   `.`, `..`, or holding a separator.
+    /// - [`Error::Io`] at `openat`: something is at `name`
+    ///   ([`std::io::ErrorKind::AlreadyExists`]), the folder cannot be
+    ///   written, or `name` holds a NUL byte
+    ///   ([`std::io::ErrorKind::InvalidInput`]).
+    pub fn create_beside(&self, name: &OsStr, new: NewFile) -> Result<File, Error> {
+        self.held.create_beside(name, new)
+    }
+
+    /// Renames the file `name`, in the folder beside the file, over the
+    /// file's name, replacing whatever is there, in one step: a crash
+    /// leaves either. A symbolic link at the file's name is replaced
+    /// itself, never the file it names.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotBeneath`] when `name` is not one plain name.
+    /// - [`Error::Io`] at `renameat`: nothing is at `name`
+    ///   ([`std::io::ErrorKind::NotFound`]), a folder is at the file's
+    ///   name, or the folder cannot be written.
+    pub fn replace_with(&self, name: &OsStr) -> Result<(), Error> {
+        self.held.replace_with(name)
+    }
+
+    /// Removes the name `name` from the folder beside the file: a file, or
+    /// a symbolic link itself, never the file it names, and never a folder.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotBeneath`] when `name` is not one plain name.
+    /// - [`Error::Io`] at `unlinkat`: nothing is at `name`
+    ///   ([`std::io::ErrorKind::NotFound`]), it is a folder
+    ///   ([`std::io::ErrorKind::IsADirectory`]), or the folder cannot be
+    ///   written.
+    pub fn remove_beside(&self, name: &OsStr) -> Result<(), Error> {
+        self.held.remove_beside(name)
+    }
+
+    /// Syncs the folder to the disk, so that a rename in it survives a
+    /// crash. A folder that cannot be opened to read (the user may search
+    /// and write it, but not list it) is skipped, as is one whose file
+    /// system refuses to sync a folder (`EINVAL` or `ENOTSUP`): the rename
+    /// is then as durable as the file system makes it, as for
+    /// `text::file`'s save.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] at `fsync` when the sync fails otherwise; whatever
+    /// was renamed in the folder is there, but may not survive a crash.
+    pub fn sync_folder(&self) -> Result<(), Error> {
+        self.held.sync_folder()
+    }
+}
+
+/// Gives the open `file` the permission bits `permissions`, as
+/// [`Metadata::permissions`] spells them: `0o7777` at most, and any other
+/// bit is ignored (`fchmod(2)` on Linux, through `std`).
+///
+/// A save gives its temporary file the permission bits of the file it
+/// replaces, less setuid and setgid, before the rename (ADR-0025,
+/// M4.20).
+///
+/// # Errors
+///
+/// - [`Error::Io`] at `fchmod` on Linux when the bits cannot be set: the
+///   process does not own the file, or its file system is read-only.
+/// - [`Error::Unsupported`] on every other system, until macOS (M11.8)
+///   and Windows (M12.2).
+pub fn set_permissions(file: &File, permissions: u32) -> Result<(), Error> {
+    backend::set_permissions(file, permissions)
 }
 
 #[cfg(test)]

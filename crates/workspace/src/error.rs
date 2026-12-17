@@ -57,7 +57,12 @@ pub enum WorkspaceError {
     },
     /// A file Cargobay reads is not a regular file: a directory, a device
     /// or a pipe, or a symbolic link where links are not followed (an
-    /// ignore file, as Git reads them).
+    /// ignore file, as Git reads them). A save of a folder's buffer,
+    /// beneath the folder's root, refuses such a file at the buffer's
+    /// path too, but a folder, which is
+    /// [`WorkspaceError::Save`] with
+    /// [`TextError::NotRegularFile`](cargobay_text::TextError::NotRegularFile)
+    /// (M4.20, ADR-0095).
     NotRegularFile {
         /// The file.
         path: PathBuf,
@@ -271,8 +276,9 @@ pub enum WorkspaceError {
     /// A folder the [file tree](crate::files) does not read: one outside
     /// the root, named with `..`, or reached through a symbolic link or
     /// something that is not a folder, as Git does not follow a link.
-    /// A read beneath a folder's root, and a buffer's load
-    /// ([`crate::buffers`]), refuse a file whose way down holds such a
+    /// A read beneath a folder's root, a buffer's load
+    /// ([`crate::buffers`]), and the save of a folder's buffer beneath its
+    /// root (M4.20, ADR-0095) refuse a file whose way down holds such a
     /// name with it too.
     NotBrowsable {
         /// The folder, relative to the root; in a load of a file of no

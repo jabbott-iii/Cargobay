@@ -150,9 +150,9 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
   (ADR-0094). A folder is `WorkspaceError::Load` with
   `TextError::NotRegularFile`, through either load. Where `platform` cannot
   open a file that way (macOS until M11.8, Windows until M12.2), both
-  load by the canonical path, as before. A buffer's save still writes by
-  its path, following links, until M4.20 saves beneath the root
-  (ADR-0093).
+  load by the canonical path, as before. A buffer of a folder's file
+  saves beneath the root too ("A folder's file saves beneath its root"
+  below, M4.20).
 - **A save asks before it changes a file's identity.** A save writes a
   temporary file beside the file (`text::file::prepare`), then reads the
   file it would replace (after its links) and the temporary file through
@@ -177,6 +177,37 @@ Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
   `mark_saved`.
   On systems whose metadata `platform` cannot read yet (macOS until
   M11.8, Windows until M12.2), every save over a file asks.
+- **A folder's file saves beneath its root** (M4.20, ADR-0093,
+  ADR-0095). A buffer that `Buffers::open_in` loaded keeps its `Folder`,
+  and so does one opened with `Buffers::open` once a folder's load finds
+  it. Every save of it, in every `SaveMode`, runs the steps above beneath
+  the root the folder holds open, never through a symbolic link: a
+  `platform::file::Place` holds the folder the file is in, reached from
+  the root one name at a time, refusing a link at any name. The save
+  looks at the file's own name without following a link, refusing
+  anything but a regular file, and opens it to check the user may write
+  it. It then makes the temporary file beside it, named with
+  `text::file::TEMP_PREFIX`, only where nothing is at that name, and
+  writes the text with `text::encoding::encode`. It looks at the file and
+  the temporary file, gives the temporary file the file's permission
+  bits less setuid and setgid, and renames it over the file's name with
+  `renameat`, which replaces the name itself, a link put there included,
+  never the file such a link names. Last, it syncs the folder. "Write in
+  place" opens the file beneath the root too and writes only into the
+  file asked about. So a link that another program puts at the file's
+  path, or at a folder on its way, cannot make a save write, rename or
+  remove a file outside the folder: the save fails, or writes in the
+  folder it held, wherever that folder's name now is. A link or anything
+  but a regular file at the file's name is
+  `WorkspaceError::NotRegularFile`, a folder there `WorkspaceError::Save`
+  with `TextError::NotRegularFile`, and a link or a file where a folder
+  on the way was `WorkspaceError::NotBrowsable`, as for a load. The
+  order of these steps lives twice, in `text::file`'s save by path and
+  in `workspace::buffers`' save beneath a root, which `text` cannot
+  reach, since `text` may not depend on `platform` (ADR-0095); a change
+  to one changes the other. A buffer of no folder, and every buffer on
+  a system where `platform` holds no folder open (macOS until M11.8,
+  Windows until M12.2), saves by its path, following its links.
 - **The file tree reads a folder at a time,** when it is opened, at most
   10,000 entries, folders first, each with its kind and its ignore state
   from the ignore files above it. Ignored entries are kept and marked,
@@ -258,7 +289,7 @@ is authoritative; in short:
   which follows links but never waits on a pipe. A file whose size is
   past the limit is not read at all. A buffer of the folder's file loads
   the same way, from the held root (`Buffers::open_in`, M4.19,
-  ADR-0090); its save still writes by its path until M4.20 (ADR-0093).
+  ADR-0090), and saves beneath it (M4.20, ADR-0095).
   On systems without these opens (macOS until M11.8, Windows until M12.2) a
   folder holds no root, and a read still
   checks a name, and with a folder's files each folder on the way, then

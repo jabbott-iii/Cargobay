@@ -446,8 +446,10 @@ opened (always on Windows, where `std` cannot open one; on Unix, one the
 user may not read) or the file system refuses to sync one (`EINVAL`,
 `ENOTSUP`); any other error syncing it fails the save, with the new text
 already in place. 6.1 draws the save, which is also two public steps,
-`prepare` and `PreparedSave::commit` (ADR-0069), and 6.2 how a buffer
-uses those steps to look before it renames (M4.11).
+`prepare` and `PreparedSave::commit` (ADR-0069), 6.2 how a buffer
+uses those steps to look before it renames (M4.11), and 6.3 how a
+folder's buffer takes the same steps beneath the folder's root, never
+through a link (M4.20).
 
 ### 6.1 The save, in its two steps
 
@@ -620,6 +622,81 @@ sequenceDiagram
   as a checked save would.
 - Where `platform` cannot read metadata yet (macOS until M11.8, Windows
   until M12.2), every save over an existing file asks.
+- A folder's buffer takes these steps beneath the folder's root instead
+  of by its path (6.3, M4.20).
+
+### 6.3 A folder's buffer saves beneath its root (M4.20)
+
+`text::file`'s save follows the links at the buffer's path, so a link
+that another program puts there, or at a folder on the way, could send
+the save outside the folder. A buffer that `Buffers::open_in` loaded
+keeps its `Folder`, and its `SaveJob` takes 6.2's steps through a
+`platform::file::Place` instead (ADR-0093, ADR-0095): the folder that
+holds the file, opened from the root the folder holds open (M4.18) one
+name at a time, refusing a link at any name, and kept open while the
+save runs. `text` writes only the bytes, with `encoding::encode`, since
+`text` may not depend on `platform`. Where `platform` holds no folder
+open (macOS until M11.8, Windows until M12.2), and for a buffer of no
+folder, the save goes by its path, as 6.2 draws.
+
+```mermaid
+sequenceDiagram
+    participant Worker as a worker thread:<br/>SaveJob run
+    participant Place as platform file Place,<br/>the file's folder held
+    participant Enc as text encoding encode
+    participant Fs as file system
+
+    Worker->>Place: Place::open(the folder's Root,<br/>the path relative to it)
+    Place->>Fs: openat each folder on the way,<br/>O_NOFOLLOW, from the held root
+    alt a link or a file where a folder was
+        Place-->>Worker: refused: NotBrowsable,<br/>nothing written
+    else the folder that holds the file
+        Place-->>Worker: the Place
+    end
+    alt InPlace, the answer to a question
+        Worker->>Place: open_to_write()
+        Place->>Fs: look at the name with O_PATH and<br/>O_NOFOLLOW, then open it to write<br/>and check it is the file looked at
+        alt a link, a pipe or another file there
+            Place-->>Worker: refused: NotRegularFile,<br/>nothing written
+        else the file asked about, by its FileId
+            Worker->>Enc: encode over it, cut it to<br/>the new length, sync_all
+        else another file, or none
+            Worker->>Worker: run as in Check mode, below
+        end
+    else Check, or NewFile
+        Worker->>Place: look(), then open_to_write()<br/>to check it may be written
+        Place-->>Worker: a regular file, none,<br/>or refused: NotRegularFile
+        Worker->>Place: create_beside(a .cargobay-save- name,<br/>Private 0600 over a file, else Usual)
+        Place->>Fs: openat with O_CREAT, O_EXCL<br/>and O_NOFOLLOW: never over a name
+        Worker->>Enc: encode into the temp file<br/>through a 64 KiB BufWriter
+        Worker->>Fs: sync_all
+        Worker->>Place: look() again, and the<br/>temp file's metadata
+        alt nothing to ask, or the question answered
+            Worker->>Fs: set_permissions: the file's,<br/>less setuid and setgid; sync_all
+            Worker->>Place: replace_with(the temp name)
+            Place->>Fs: renameat in the held folder: it<br/>replaces the name, a link there<br/>included, never what a link names
+            Worker->>Place: sync_folder()
+        else a question, or a link or anything but<br/>a regular file at the name now, refused:<br/>NotRegularFile, as the first look refuses it
+            Worker->>Place: remove_beside(the temp name)
+            Place->>Fs: unlinkat in the held folder
+        end
+    end
+    Worker-->>Worker: a SaveDone: Saved, Asks<br/>or Failed, as in 6.2
+```
+
+- Each step names a file in the folder the `Place` holds, so a link put
+  at the file's name after the look is what the rename replaces, and a
+  link put at a folder on the way after `Place::open` leaves the save in
+  the folder it held, wherever that folder's name now is: no step
+  writes, renames or removes a file outside the folder (the tests in
+  `crates/workspace/src/buffers.rs` and
+  `crates/workspace/tests/buffers.rs`).
+- The temporary file is made only where nothing is at its name, a
+  dangling link included, and stays private until the commit, as in
+  6.1. A save that fails or asks removes it by its name in the held
+  folder.
+- The order of these steps lives twice, in `text::file`'s save and in
+  `workspace::buffers`' save beneath a root (ADR-0095).
 
 ## 7. An edit, its undo and its redo
 

@@ -60,8 +60,8 @@
 //! way from its parent folder, held open for the load, so its buffer
 //! holds the text of the file its canonical path names (ADR-0094).
 //! [`LoadJob::run`] says what each kind of load does, and what it does
-//! where `platform` cannot open a file that way yet. A save still writes
-//! by its path until M4.20 (ADR-0093).
+//! where `platform` cannot open a file that way yet. A folder's file keeps
+//! its folder, and saves beneath its root too ([Saving](self#saving)).
 //!
 //! # Large files
 //!
@@ -155,17 +155,52 @@
 //! On systems where `platform` cannot read a file's metadata yet (macOS
 //! until M11.8, Windows until M12.2), the check cannot know, so every save
 //! over an existing file asks.
+//!
+//! # A folder's file saves beneath its root
+//!
+//! A buffer that [`Buffers::open_in`] loaded, or found open, keeps its
+//! folder, and every save of it, in every [`SaveMode`], writes beneath the
+//! root the folder holds open, never through a symbolic link (M4.20,
+//! ADR-0093, ADR-0095). `platform::file::Place` holds the folder that
+//! holds the file, opened from the root one name at a time and refusing a
+//! link at any name, and the save takes the steps above there, in the
+//! same order as [`cargobay_text::file::save`]: it looks at the file's own
+//! name without following a link, refusing anything but a regular file,
+//! and checks that the user may write it; makes the temporary file beside
+//! it, named [`TEMP_PREFIX`], only where nothing is at that name, private
+//! until the commit; writes the text with
+//! [`cargobay_text::encoding::encode`] and syncs it; looks at the file and
+//! the temporary file; gives the temporary file the file's permission bits
+//! less setuid and setgid; renames it over the file's name, which replaces
+//! the name itself, a link put there included, never the file such a link
+//! names; and syncs the folder. "Write in place" opens the file beneath the
+//! root too, never through a link, and writes only into the file asked
+//! about. So a link that another program puts at the file's path, or at a
+//! folder on its way, cannot make a save write, rename or remove a file
+//! outside the folder.
+//!
+//! A link, a pipe or anything else that is not a regular file at the
+//! file's name is refused ([`WorkspaceError::NotRegularFile`]; a folder
+//! there is [`WorkspaceError::Save`] with
+//! [`TextError::NotRegularFile`]), and so is a link or a file where a
+//! folder on the way was ([`WorkspaceError::NotBrowsable`]), as a load
+//! refuses them (ADR-0094). A buffer of no folder, and every buffer where
+//! `platform` holds no folder open (every system but Linux, until M11.8
+//! and M12.2), saves by its path, following its links.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fmt;
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{self, BufWriter, ErrorKind, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use cargobay_core::path;
-use cargobay_platform::file::{self as platform_file, FileId, Metadata};
-use cargobay_text::file::{self as text_file, InPlace, LineEndings, Loaded};
+use cargobay_platform::file::{self as platform_file, FileId, Metadata, NewFile, Place};
+use cargobay_text::encoding::encode;
+use cargobay_text::file::{self as text_file, InPlace, LineEndings, Loaded, TEMP_PREFIX};
 use cargobay_text::{Checkpoint, FileStep, Format, History, LineBreak, Rope, TextError};
 
 use crate::WorkspaceError;
@@ -297,6 +332,16 @@ impl Look {
         }
     }
 
+    /// What a [`Place`]'s look answered: a missing file is a look that
+    /// failed, as it is for a look by path.
+    fn of_place(found: Result<Option<Metadata>, cargobay_platform::Error>) -> Self {
+        match found {
+            Ok(Some(metadata)) => Self::Read(metadata),
+            Ok(None) => Self::Failed,
+            Err(error) => Self::of(Err(error)),
+        }
+    }
+
     /// The metadata, if it was read.
     fn metadata(self) -> Option<Metadata> {
         match self {
@@ -323,6 +368,10 @@ pub struct Buffer {
     version: Version,
     saving: Option<Saving>,
     asked: Option<SaveQuestion>,
+    /// The folder whose file this is, which its saves write beneath
+    /// (M4.20): the folder of [`Buffers::open_in`], or `None` for
+    /// [`Buffers::open`].
+    folder: Option<Folder>,
 }
 
 /// The save a buffer waits for.
@@ -523,6 +572,12 @@ impl Buffers {
     /// ([`ReadOnly::Large`]), as is one of a file that is not text
     /// ([`ReadOnly::NotText`]).
     ///
+    /// A buffer that a folder's load ([`Buffers::open_in`]) opened or found
+    /// keeps that folder, and its saves write beneath the folder's root
+    /// (the [module documentation](self#a-folders-file-saves-beneath-its-root),
+    /// M4.20): one opened with [`Buffers::open`] takes the folder of the
+    /// first such load of its file, which found the file inside it.
+    ///
     /// # Errors
     ///
     /// The load's error: [`WorkspaceError::Path`] when the path could not
@@ -539,6 +594,11 @@ impl Buffers {
     pub fn finish_load(&mut self, done: LoadDone) -> Result<Opened, WorkspaceError> {
         let (path, loaded) = done.result?;
         if let Some(&id) = self.by_path.get(&path) {
+            if let Some(buffer) = self.buffers.get_mut(&id)
+                && buffer.folder.is_none()
+            {
+                buffer.folder = done.folder;
+            }
             return Ok(Opened {
                 id,
                 already_open: true,
@@ -576,6 +636,7 @@ impl Buffers {
                 version: Version(0),
                 saving: None,
                 asked: None,
+                folder: done.folder,
             },
         );
         Ok(Opened {
@@ -704,6 +765,7 @@ impl Buffers {
             format,
             mode,
             answered,
+            folder: buffer.folder.clone(),
         };
         buffer.saving = Some(Saving { ticket, checkpoint });
         Ok(job)
@@ -835,6 +897,7 @@ impl LoadJob {
         LoadDone {
             requested: self.path,
             result,
+            folder: self.folder,
         }
     }
 }
@@ -941,6 +1004,8 @@ fn open_error(canonical: &Path, error: std::io::Error) -> WorkspaceError {
 pub struct LoadDone {
     requested: PathBuf,
     result: Result<(PathBuf, Loaded), WorkspaceError>,
+    /// The folder of a folder's load, which its buffer keeps.
+    folder: Option<Folder>,
 }
 
 impl LoadDone {
@@ -970,6 +1035,8 @@ pub struct SaveJob {
     /// The question `mode` answers, taken from the buffer: `None` in
     /// [`SaveMode::Check`].
     answered: Option<SaveQuestion>,
+    /// The buffer's folder, beneath whose root the save writes (M4.20).
+    folder: Option<Folder>,
 }
 
 impl SaveJob {
@@ -994,9 +1061,12 @@ impl SaveJob {
         self.mode
     }
 
-    /// Writes the text, as the [module documentation](self#saving) says.
-    /// It blocks on the file system, so run it on a worker, never on the
-    /// main thread.
+    /// Writes the text, as the [module documentation](self#saving) says:
+    /// beneath its folder's root for a folder's file, where `platform`
+    /// holds the root open
+    /// ([below](self#a-folders-file-saves-beneath-its-root), M4.20), and
+    /// by its path otherwise. It blocks on the file system, so run it on a
+    /// worker, never on the main thread.
     pub fn run(self) -> SaveDone {
         self.run_with(
             |path| Look::of(platform_file::metadata(path)),
@@ -1006,16 +1076,25 @@ impl SaveJob {
 
     /// [`SaveJob::run`], reading the metadata a check compares with
     /// `at_path` for a path and `of_file` for an open file, which a test
-    /// replaces to make a file's owner, group or identity differ.
+    /// replaces to make a file's owner, group or identity differ. A save
+    /// beneath a folder's root looks at the file it replaces through its
+    /// [`Place`], never by path, and at the temporary file and the file it
+    /// writes in place with `of_file`.
     fn run_with(
         self,
         at_path: impl Fn(&Path) -> Look,
         of_file: impl Fn(&File) -> Look,
     ) -> SaveDone {
-        let outcome = match (self.mode, &self.answered) {
-            (SaveMode::InPlace(_), Some(question)) => self.in_place(question, &at_path, &of_file),
-            (SaveMode::NewFile(_), Some(question)) => self.check(Some(question), &at_path),
-            _ => self.check(None, &at_path),
+        let outcome = match self.place() {
+            Some(Ok(place)) => self.save_in(place, &of_file),
+            Some(Err(error)) => Outcome::Failed(error),
+            None => match (self.mode, &self.answered) {
+                (SaveMode::InPlace(_), Some(question)) => {
+                    self.in_place(question, &at_path, &of_file)
+                }
+                (SaveMode::NewFile(_), Some(question)) => self.check(Some(question), &at_path),
+                _ => self.check(None, &at_path),
+            },
         };
         SaveDone {
             id: self.id,
@@ -1073,21 +1152,35 @@ impl SaveJob {
     ) -> Outcome {
         let file = at_path(prepared.target());
         let new = at_path(prepared.temp_path());
-        // A file that appeared since `prepare` found none is asked about
-        // too, rather than renamed over.
-        let appeared = !prepared.replaces() && file.metadata().is_some();
-        let question = if prepared.replaces() || appeared {
-            SaveQuestion::build(self.id, self.ticket, prepared.target(), file, new, appeared)
-        } else {
-            None
-        };
-        match question {
+        match self.question(prepared.target(), prepared.replaces(), file, new, answered) {
             None => self.commit(prepared),
-            Some(question) if answered.is_some_and(|asked| asked.is_answered_by(&question)) => {
-                self.commit(prepared)
-            }
             Some(question) => Outcome::Asks(question),
         }
+    }
+
+    /// The question a save over `target` asks before its rename, from the
+    /// looks at the file, `file`, and at the temporary file, `new`: `None`
+    /// when it renames, because there is nothing to ask, or because the
+    /// question is the one `answered`. `replaces` says whether the file
+    /// was there when the save began; one that appeared since is asked
+    /// about too, rather than renamed over.
+    fn question(
+        &self,
+        target: &Path,
+        replaces: bool,
+        file: Look,
+        new: Look,
+        answered: Option<&SaveQuestion>,
+    ) -> Option<SaveQuestion> {
+        let appeared = !replaces && file.metadata().is_some();
+        if !replaces && !appeared {
+            return None;
+        }
+        let question = SaveQuestion::build(self.id, self.ticket, target, file, new, appeared)?;
+        if answered.is_some_and(|asked| asked.is_answered_by(&question)) {
+            return None;
+        }
+        Some(question)
     }
 
     /// Renames the prepared save over its target.
@@ -1100,10 +1193,381 @@ impl SaveJob {
 
     /// The outcome of a save that failed with `source`.
     fn failed(&self, source: TextError) -> Outcome {
-        Outcome::Failed(WorkspaceError::Save {
+        Outcome::Failed(self.save_error(source))
+    }
+
+    /// [`WorkspaceError::Save`] of this save's file.
+    fn save_error(&self, source: TextError) -> WorkspaceError {
+        WorkspaceError::Save {
             path: self.path.clone(),
             source,
+        }
+    }
+
+    /// The place of a folder's file beneath the root its folder holds open
+    /// (M4.20): `None` for a file of no folder, or where the folder holds
+    /// no root, whose save goes by its path.
+    fn place(&self) -> Option<Result<Place, WorkspaceError>> {
+        let folder = self.folder.as_ref()?;
+        let root = folder.held()?;
+        let Some(relative) = folder
+            .relative(&self.path)
+            .filter(|relative| !relative.as_os_str().is_empty())
+        else {
+            // Not reached: the buffer loaded the file inside the folder.
+            return Some(Err(WorkspaceError::NotInFolder {
+                path: self.path.clone(),
+                folder: folder.root().to_path_buf(),
+            }));
+        };
+        Some(Place::open(root, relative).map_err(|error| self.refused(error, FileStep::Metadata)))
+    }
+
+    /// A save of a folder's file beneath its root, through `place`, in
+    /// this job's mode: as [`SaveJob::run_with`] saves by path, step for
+    /// step.
+    fn save_in(&self, place: Place, of_file: &impl Fn(&File) -> Look) -> Outcome {
+        match (self.mode, &self.answered) {
+            (SaveMode::InPlace(_), Some(question)) => self.in_place_in(place, question, of_file),
+            (SaveMode::NewFile(_), Some(question)) => self.check_in(place, Some(question), of_file),
+            _ => self.check_in(place, None, of_file),
+        }
+    }
+
+    /// The answer "write in place" to `question`, beneath the root: writes
+    /// over the file at `place` if it is the file asked about, else saves
+    /// as a checked save, as [`SaveJob::in_place`] does by path.
+    fn in_place_in(
+        &self,
+        place: Place,
+        question: &SaveQuestion,
+        of_file: &impl Fn(&File) -> Look,
+    ) -> Outcome {
+        let file = match place.open_to_write() {
+            Ok(file) => file,
+            // No file there now: a checked save makes it anew.
+            Err(cargobay_platform::Error::Io { source, .. })
+                if source.kind() == ErrorKind::NotFound =>
+            {
+                return self.check_in(place, None, of_file);
+            }
+            Err(error) => return Outcome::Failed(self.unwritable(error)),
+        };
+        // Another file than the one asked about: the answer is not for it
+        // (ADR-0070).
+        if !question.is_file(of_file(&file)) {
+            drop(file);
+            return self.check_in(place, None, of_file);
+        }
+        match write_over(file, &self.text, self.format) {
+            Ok(()) => Outcome::Saved,
+            Err(source) => self.failed(source),
+        }
+    }
+
+    /// A checked save beneath the root: prepares the temporary file beside
+    /// the file at `place`, looks at both, and commits or asks, as
+    /// [`SaveJob::check`] does by path.
+    fn check_in(
+        &self,
+        place: Place,
+        answered: Option<&SaveQuestion>,
+        of_file: &impl Fn(&File) -> Look,
+    ) -> Outcome {
+        match self.prepare_in(place) {
+            Ok(prepared) => self.decide_in(prepared, answered, of_file),
+            Err(error) => Outcome::Failed(error),
+        }
+    }
+
+    /// Looks again at the file `prepared` would replace, and at its
+    /// temporary file, and commits when there is nothing to ask, or when
+    /// the question is the one `answered`; otherwise drops `prepared`,
+    /// which removes the temporary file, and asks. Something not a regular
+    /// file now at the file's name, which appeared since the first look,
+    /// is refused as that look refuses it, never renamed over or asked
+    /// about (M4.20's security review).
+    fn decide_in(
+        &self,
+        prepared: PreparedIn,
+        answered: Option<&SaveQuestion>,
+        of_file: &impl Fn(&File) -> Look,
+    ) -> Outcome {
+        let file = match prepared.place.look() {
+            Err(error @ cargobay_platform::Error::NotRegularFile { .. }) => {
+                return Outcome::Failed(self.refused(error, FileStep::Metadata));
+            }
+            found => Look::of_place(found),
+        };
+        let new = of_file(&prepared.temp);
+        match self.question(&self.path, prepared.replaces(), file, new, answered) {
+            None => match prepared.commit() {
+                Ok(()) => Outcome::Saved,
+                Err(source) => self.failed(source),
+            },
+            Some(question) => Outcome::Asks(question),
+        }
+    }
+
+    /// [`cargobay_text::file::prepare`] beneath the root: looks at the
+    /// file at `place`, which must be a regular file the user may write if
+    /// it is there, and writes the text to a new temporary file beside it,
+    /// synced, private if it is to replace the file.
+    fn prepare_in(&self, place: Place) -> Result<PreparedIn, WorkspaceError> {
+        let permissions = match place
+            .look()
+            .map_err(|error| self.refused(error, FileStep::Metadata))?
+        {
+            Some(file) => {
+                // The user must be able to write the file, as for a save by
+                // path, even if they may write its folder.
+                drop(
+                    place
+                        .open_to_write()
+                        .map_err(|error| self.unwritable(error))?,
+                );
+                Some(file.permissions & !SETUID_SETGID)
+            }
+            None => None,
+        };
+        let new = if permissions.is_some() {
+            NewFile::Private
+        } else {
+            NewFile::Usual
+        };
+        let (temp, temp_name) =
+            create_temp(&place, new).map_err(|source| self.save_error(source))?;
+        let mut prepared = PreparedIn {
+            temp,
+            temp_name,
+            place,
+            permissions,
+            armed: true,
+        };
+        prepared
+            .write(&self.text, self.format)
+            .map_err(|source| self.save_error(source))?;
+        Ok(prepared)
+    }
+
+    /// What a refusal from `platform` at `step` means for the save, as a
+    /// load's refusal does (ADR-0094, ADR-0095): something that is not a
+    /// regular file at the file's name, or a link or a file where a folder
+    /// on the way was, is refused as such; anything else failed at `step`.
+    fn refused(&self, error: cargobay_platform::Error, step: FileStep) -> WorkspaceError {
+        match error {
+            cargobay_platform::Error::NotRegularFile { .. } => not_regular_save(&self.path),
+            cargobay_platform::Error::NotAFolder { path }
+            | cargobay_platform::Error::NotBeneath { path } => {
+                WorkspaceError::NotBrowsable { path }
+            }
+            other => self.save_error(TextError::Io {
+                step,
+                error: io_error(other),
+            }),
+        }
+    }
+
+    /// A refused open of the file to write: [`TextError::NotWritable`]
+    /// when the user may not write it, as [`cargobay_text::file::save`]
+    /// says, else as [`SaveJob::refused`] at [`FileStep::CheckWritable`].
+    fn unwritable(&self, error: cargobay_platform::Error) -> WorkspaceError {
+        match error {
+            cargobay_platform::Error::Io { source, .. }
+                if matches!(
+                    source.kind(),
+                    ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+                ) =>
+            {
+                self.save_error(TextError::NotWritable { error: source })
+            }
+            other => self.refused(other, FileStep::CheckWritable),
+        }
+    }
+}
+
+/// The permission bits a save never carries over to its new file: setuid
+/// and setgid, which the new file, made by the saver, must not get with the
+/// saver as its owner, as a write in place by another user clears them
+/// (ADR-0025).
+const SETUID_SETGID: u32 = 0o6000;
+
+/// How many names a save beneath a root tries for its temporary file, as
+/// [`cargobay_text::file::save`] tries.
+const TEMP_ATTEMPTS: u32 = 16;
+
+/// Bytes buffered for writing at a time, as [`cargobay_text::file`] does.
+const BLOCK: usize = 64 * 1024;
+
+/// Temporary files made by this process's saves beneath a root, for their
+/// names.
+static TEMPS: AtomicU32 = AtomicU32::new(0);
+
+/// A fresh name for a temporary file, in [`cargobay_text::file`]'s shape:
+/// [`TEMP_PREFIX`], the process id, a count and the time, in hex, so a
+/// later cleanup finds both kinds by the prefix.
+fn temp_name() -> String {
+    // Unique, not ordered: no other memory depends on it.
+    let count = TEMPS.fetch_add(1, Ordering::Relaxed);
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.subsec_nanos() ^ since.as_secs() as u32);
+    format!(
+        "{TEMP_PREFIX}{:08x}-{count:08x}-{time:08x}.tmp",
+        std::process::id()
+    )
+}
+
+/// Makes a temporary file beside the file at `place`, with the permission
+/// bits `new` says, trying [`TEMP_ATTEMPTS`] names: never one where
+/// anything is.
+fn create_temp(place: &Place, new: NewFile) -> Result<(File, OsString), TextError> {
+    let mut last = io::Error::from(ErrorKind::AlreadyExists);
+    for _ in 0..TEMP_ATTEMPTS {
+        let name = OsString::from(temp_name());
+        match place.create_beside(&name, new) {
+            Ok(file) => return Ok((file, name)),
+            Err(cargobay_platform::Error::Io { source, .. })
+                if source.kind() == ErrorKind::AlreadyExists =>
+            {
+                last = source;
+            }
+            Err(error) => {
+                return Err(TextError::Io {
+                    step: FileStep::CreateTemp,
+                    error: io_error(error),
+                });
+            }
+        }
+    }
+    Err(TextError::Io {
+        step: FileStep::CreateTemp,
+        error: last,
+    })
+}
+
+/// Writes `text` in `format` over `file`, opened to write at its start,
+/// cuts it to the text's length and syncs it, as
+/// [`cargobay_text::file::write_in_place`] does.
+fn write_over(file: File, text: &Rope, format: Format) -> Result<(), TextError> {
+    let step = |step| move |error| TextError::Io { step, error };
+    let mut out = BufWriter::with_capacity(BLOCK, file);
+    encode(text, format, &mut out).map_err(step(FileStep::WriteInPlace))?;
+    let mut file = out
+        .into_inner()
+        .map_err(|error| step(FileStep::WriteInPlace)(error.into_error()))?;
+    // Opened at its start without appending, so the position is the bytes
+    // written.
+    let len = file.stream_position().map_err(step(FileStep::SetLength))?;
+    file.set_len(len).map_err(step(FileStep::SetLength))?;
+    file.sync_all().map_err(step(FileStep::SyncInPlace))
+}
+
+/// The operating system's error inside `error`, or `error` itself as one.
+fn io_error(error: cargobay_platform::Error) -> io::Error {
+    match error {
+        cargobay_platform::Error::Io { source, .. } => source,
+        other => io::Error::other(other),
+    }
+}
+
+/// A save refused because something that is not a regular file is at the
+/// file's name, worded as [`not_regular`] words a load's.
+fn not_regular_save(canonical: &Path) -> WorkspaceError {
+    if std::fs::symlink_metadata(canonical).is_ok_and(|found| found.is_dir()) {
+        WorkspaceError::Save {
+            path: canonical.to_path_buf(),
+            source: TextError::NotRegularFile { directory: true },
+        }
+    } else {
+        WorkspaceError::NotRegularFile {
+            path: canonical.to_path_buf(),
+        }
+    }
+}
+
+/// A save beneath a folder's root, written but not yet renamed: the
+/// temporary file beside the file holds the text, synced, still private
+/// (M4.20), as [`cargobay_text::PreparedSave`] does by path. Dropping it
+/// before [`PreparedIn::commit`] removes the temporary file, and the file
+/// stays as it was.
+struct PreparedIn {
+    /// The temporary file. It stays open through the rename, which Linux,
+    /// the one system with a [`Place`] until M11.8 and M12.2, allows.
+    temp: File,
+    /// Its name, beside the file.
+    temp_name: OsString,
+    /// The file's place, whose folder holds both.
+    place: Place,
+    /// The permission bits the temporary file gets at the commit: the
+    /// file's, less setuid and setgid, or `None` when there was no file,
+    /// and the temporary file keeps a new file's.
+    permissions: Option<u32>,
+    /// Whether dropping it removes the temporary file.
+    armed: bool,
+}
+
+impl PreparedIn {
+    /// Whether the file was there when the save began, so that the rename
+    /// replaces it.
+    fn replaces(&self) -> bool {
+        self.permissions.is_some()
+    }
+
+    /// Writes `text` in `format` to the temporary file through a buffer,
+    /// and syncs it.
+    fn write(&mut self, text: &Rope, format: Format) -> Result<(), TextError> {
+        let written = {
+            let mut out = BufWriter::with_capacity(BLOCK, &mut self.temp);
+            encode(text, format, &mut out).and_then(|()| out.flush())
+        };
+        written.map_err(|error| TextError::Io {
+            step: FileStep::Write,
+            error,
+        })?;
+        self.temp.sync_all().map_err(|error| TextError::Io {
+            step: FileStep::Sync,
+            error,
         })
+    }
+
+    /// Gives the temporary file the file's permission bits and syncs it
+    /// again, renames it over the file's name, and syncs the folder, as
+    /// [`cargobay_text::PreparedSave::commit`] does.
+    fn commit(mut self) -> Result<(), TextError> {
+        if let Some(permissions) = self.permissions {
+            platform_file::set_permissions(&self.temp, permissions).map_err(|error| {
+                TextError::Io {
+                    step: FileStep::SetPermissions,
+                    error: io_error(error),
+                }
+            })?;
+            self.temp.sync_all().map_err(|error| TextError::Io {
+                step: FileStep::Sync,
+                error,
+            })?;
+        }
+        self.place
+            .replace_with(&self.temp_name)
+            .map_err(|error| TextError::Io {
+                step: FileStep::Rename,
+                error: io_error(error),
+            })?;
+        self.armed = false;
+        self.place.sync_folder().map_err(|error| TextError::Io {
+            step: FileStep::SyncDirectory,
+            error: io_error(error),
+        })
+    }
+}
+
+impl Drop for PreparedIn {
+    fn drop(&mut self) {
+        if self.armed {
+            // Best effort: a leftover temporary file only takes space, and
+            // its name starts with `TEMP_PREFIX` for a later cleanup.
+            let _ = self.place.remove_beside(&self.temp_name);
+        }
     }
 }
 
@@ -1921,5 +2385,263 @@ mod tests {
         send::<LoadDone>();
         send::<SaveJob>();
         send::<SaveDone>();
+    }
+
+    /// Puts a symbolic link to `target` at `at`: `false`, having said that
+    /// `test` skipped, where this system or user cannot make one.
+    fn linked(test: &str, target: &Path, at: &Path) -> bool {
+        // `fs::soft_link` is deprecated in favor of one function per
+        // system, which would need a platform `cfg` (`AGENTS.md` rule 5).
+        #[expect(deprecated, reason = "the one link function without a platform cfg")]
+        let made = std::fs::soft_link(target, at);
+        match made {
+            Ok(()) => true,
+            Err(reason) => {
+                let _ = writeln!(io::stderr(), "SKIPPED: {test}: no link: {reason}");
+                false
+            }
+        }
+    }
+
+    /// A folder, held open, whose `dir/a.txt` reads `inside`, and another
+    /// whose `dir/a.txt` reads `outside`, with the buffer of the first
+    /// file, opened through its folder and edited: `None`, having said why
+    /// `test` skipped, where this system holds no folder open (M11.8,
+    /// M12.2).
+    fn beneath(test: &str, name: &str) -> Option<(Scratch, Scratch, Buffers, BufferId)> {
+        let scratch = Scratch::new(name);
+        let outside = Scratch::new(&format!("{name}-outside"));
+        for (root, text) in [(&scratch, "inside"), (&outside, "outside")] {
+            std::fs::create_dir(root.0.join("dir")).expect("mkdir");
+            std::fs::write(root.0.join("dir/a.txt"), text).expect("write");
+        }
+        let folder = Folder::open(&scratch.0).expect("open the folder");
+        if folder.held().is_none() {
+            let _ = writeln!(
+                io::stderr(),
+                "SKIPPED: {test}: this system saves a folder's files by path until M11.8 and M12.2"
+            );
+            return None;
+        }
+        let mut buffers = Buffers::new();
+        let path = scratch.0.join("dir/a.txt");
+        let opened = buffers
+            .finish_load(buffers.open_in(&folder, &path).run())
+            .expect("open");
+        assert!(!opened.already_open);
+        let edited = edited(&mut buffers, &path);
+        assert_eq!(edited, opened.id, "the one buffer of the file");
+        Some((scratch, outside, buffers, opened.id))
+    }
+
+    /// A look at an open file, as [`SaveJob::run`] takes it, that first
+    /// runs `swap` the first time it is called: in a checked save beneath
+    /// a root, after the look at the file and before the rename; in a write
+    /// in place, after the open and before the write.
+    fn swapping(swap: impl Fn()) -> impl Fn(&File) -> Look {
+        let swapped = std::cell::Cell::new(false);
+        move |file: &File| {
+            if !swapped.replace(true) {
+                swap();
+            }
+            Look::of(platform_file::metadata_of(file))
+        }
+    }
+
+    /// A look by path, which a save beneath a root never takes.
+    fn by_path(path: &Path) -> Look {
+        panic!("a save beneath a root looked at {path:?} by its path")
+    }
+
+    /// M4.20's first `Accept` line, ADR-0095: a link put at the file's
+    /// name between a checked save's look and its rename is what the
+    /// rename replaces, never the file it names, outside the folder.
+    #[test]
+    fn a_link_put_at_the_file_before_the_rename_is_replaced_not_followed() {
+        let test = "a_link_put_at_the_file_before_the_rename_is_replaced_not_followed";
+        let Some((scratch, outside, mut buffers, id)) = beneath(test, "rename-file") else {
+            return;
+        };
+        let at = scratch.0.join("dir/a.txt");
+        let out = outside.0.join("dir/a.txt");
+        let made = std::cell::Cell::new(false);
+        let swap = || {
+            std::fs::rename(&at, scratch.0.join("dir/a.aside")).expect("move it aside");
+            made.set(linked(test, &out, &at));
+        };
+        let report = save_with(&mut buffers, id, SaveMode::Check, by_path, swapping(swap));
+        if !made.get() {
+            return;
+        }
+        assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+        assert_eq!(std::fs::read(&out).expect("read"), b"outside");
+        assert_eq!(names(&outside.0.join("dir")), ["a.txt"]);
+        let saved = std::fs::symlink_metadata(&at).expect("the saved file");
+        assert!(saved.is_file(), "the link itself is replaced");
+        assert_eq!(std::fs::read(&at).expect("read"), b"inside!");
+        assert_eq!(names(&scratch.0.join("dir")), ["a.aside", "a.txt"]);
+    }
+
+    /// M4.20's first `Accept` line, ADR-0095: a link put at a folder on
+    /// the file's way between a checked save's look and its rename changes
+    /// nothing outside: the rename is in the folder the save held, which
+    /// still holds the file, wherever its name now is.
+    #[test]
+    fn a_link_put_at_a_folder_before_the_rename_sends_nothing_outside() {
+        let test = "a_link_put_at_a_folder_before_the_rename_sends_nothing_outside";
+        let Some((scratch, outside, mut buffers, id)) = beneath(test, "rename-dir") else {
+            return;
+        };
+        let dir = scratch.0.join("dir");
+        let made = std::cell::Cell::new(false);
+        let swap = || {
+            std::fs::rename(&dir, scratch.0.join("dir.aside")).expect("move it aside");
+            made.set(linked(test, &outside.0.join("dir"), &dir));
+        };
+        let report = save_with(&mut buffers, id, SaveMode::Check, by_path, swapping(swap));
+        if !made.get() {
+            return;
+        }
+        assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+        assert_eq!(
+            std::fs::read(outside.0.join("dir/a.txt")).expect("read"),
+            b"outside"
+        );
+        assert_eq!(names(&outside.0.join("dir")), ["a.txt"]);
+        assert_eq!(
+            std::fs::read(scratch.0.join("dir.aside/a.txt")).expect("read"),
+            b"inside!"
+        );
+        assert_eq!(names(&scratch.0.join("dir.aside")), ["a.txt"]);
+    }
+
+    /// M4.20's first `Accept` line, ADR-0070, ADR-0095: a link put at the
+    /// file's name, or at a folder on its way, between a "write in place"
+    /// answer's open and its write changes nothing outside: the write goes
+    /// into the file it opened, the one asked about.
+    #[test]
+    fn a_link_put_before_a_write_in_place_sends_nothing_outside() {
+        let test = "a_link_put_before_a_write_in_place_sends_nothing_outside";
+        for (name, moved) in [("in-place-file", "dir/a.txt"), ("in-place-dir", "dir")] {
+            let Some((scratch, outside, mut buffers, id)) = beneath(test, name) else {
+                return;
+            };
+            std::fs::hard_link(scratch.0.join("dir/a.txt"), scratch.0.join("b.txt"))
+                .expect("a second name");
+            let question = asks(save_with(
+                &mut buffers,
+                id,
+                SaveMode::Check,
+                by_path,
+                |file: &File| Look::of(platform_file::metadata_of(file)),
+            ));
+            assert_eq!(question.links(), Some(2));
+            let at = scratch.0.join(moved);
+            let made = std::cell::Cell::new(false);
+            let swap = || {
+                std::fs::rename(&at, at.with_extension("aside")).expect("move it aside");
+                made.set(linked(test, &outside.0.join(moved), &at));
+            };
+            let report = save_with(
+                &mut buffers,
+                id,
+                question.write_in_place(),
+                by_path,
+                swapping(swap),
+            );
+            if !made.get() {
+                return;
+            }
+            assert!(
+                matches!(report, SaveReport::Saved { .. }),
+                "{name}: {report:?}"
+            );
+            assert_eq!(
+                std::fs::read(outside.0.join("dir/a.txt")).expect("read"),
+                b"outside",
+                "{name}"
+            );
+            assert_eq!(names(&outside.0.join("dir")), ["a.txt"], "{name}");
+            // Written in place: the second name reads the new text.
+            assert_eq!(
+                std::fs::read(scratch.0.join("b.txt")).expect("read"),
+                b"inside!",
+                "{name}"
+            );
+        }
+    }
+
+    /// M4.20's security review: something not a regular file that appears
+    /// at the file's name between a save's first look and its last is
+    /// refused, as the first look refuses it, whether the file was there
+    /// when the save began or not: never renamed over, and never asked
+    /// about. A link is left as it is, with the file it names outside, and
+    /// the temporary file is removed.
+    #[test]
+    fn something_not_a_regular_file_that_appears_before_the_last_look_is_refused() {
+        let test = "something_not_a_regular_file_that_appears_before_the_last_look_is_refused";
+        for (name, deleted, link) in [
+            ("appears-link", false, true),
+            ("appears-link-new", true, true),
+            ("appears-folder", false, false),
+            ("appears-folder-new", true, false),
+        ] {
+            let Some((scratch, outside, mut buffers, id)) = beneath(test, name) else {
+                return;
+            };
+            let at = scratch.0.join("dir/a.txt");
+            let buffer_path = buffers.get(id).expect("open").path().to_path_buf();
+            if deleted {
+                std::fs::remove_file(&at).expect("delete the file");
+            }
+            let job = buffers.save(id, SaveMode::Check).expect("a save");
+            let place = job.place().expect("a folder").expect("its place");
+            let prepared = job.prepare_in(place).expect("prepared");
+            assert_eq!(prepared.replaces(), !deleted, "{name}");
+            if !deleted {
+                std::fs::rename(&at, scratch.0.join("dir/a.aside")).expect("move it aside");
+            }
+            if link {
+                if !linked(test, &outside.0.join("dir/a.txt"), &at) {
+                    return;
+                }
+            } else {
+                std::fs::create_dir(&at).expect("a folder at the name");
+            }
+            let outcome = job.decide_in(prepared, None, &|file: &File| {
+                Look::of(platform_file::metadata_of(file))
+            });
+            let refused = match (&outcome, link) {
+                (Outcome::Failed(WorkspaceError::NotRegularFile { path }), true) => {
+                    *path == buffer_path
+                }
+                (
+                    Outcome::Failed(WorkspaceError::Save {
+                        path,
+                        source: TextError::NotRegularFile { directory: true },
+                    }),
+                    false,
+                ) => *path == buffer_path,
+                _ => false,
+            };
+            assert!(refused, "{name}: {outcome:?}");
+            assert_eq!(
+                std::fs::read(outside.0.join("dir/a.txt")).expect("read"),
+                b"outside",
+                "{name}"
+            );
+            let left = std::fs::symlink_metadata(&at).expect("left at the name");
+            assert_eq!(left.file_type().is_symlink(), link, "{name}");
+            assert_eq!(left.is_dir(), !link, "{name}");
+            let mut expected = vec!["a.txt"];
+            if !deleted {
+                expected.insert(0, "a.aside");
+            }
+            assert_eq!(
+                names(&scratch.0.join("dir")),
+                expected,
+                "{name}: no temporary file"
+            );
+        }
     }
 }

@@ -141,11 +141,21 @@ Built, with the roadmap task that built it:
   way, so a buffer holds the text of the file it is named after. Off
   Linux, until M11.8 and M12.2, both load by the canonical path — M4.19
   (ADR-0090, ADR-0094).
+- a buffer's save beneath its folder's root: a buffer that
+  `Buffers::open_in` opened or found keeps its folder, and its saves, in
+  every `SaveMode`, take the checked save's steps through
+  `cargobay-platform`'s `file::Place`, writing the text with
+  `cargobay-text`'s `encoding::encode`, so a symbolic link that another
+  program puts at the file's path, or at a folder on its way, cannot make
+  a save write, rename or remove a file outside the folder; a link or
+  anything but a regular file at the file's name is
+  `WorkspaceError::NotRegularFile`, and a link on its way
+  `WorkspaceError::NotBrowsable`. A buffer of no folder saves by its
+  path, following links; so does every buffer off Linux, until M11.8 and
+  M12.2 — M4.20 (ADR-0093, ADR-0095).
 
 Not yet, with the roadmap task that adds it:
 
-- a buffer's save beneath its folder's root: a save writes by its path
-  and follows links until then — M4.20 (ADR-0093).
 - `watch` — M4.5.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).

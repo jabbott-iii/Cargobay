@@ -30,7 +30,7 @@ use std::ffi::{CStr, CString};
 use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
 use cargobay_sys::linux::libc::{
@@ -65,7 +65,7 @@ pub(crate) fn open_file_metadata(file: &fs::File) -> Result<Metadata, Error> {
 }
 
 /// The parts of `found` that [`Metadata`] holds.
-fn convert(found: &fs::Metadata) -> Metadata {
+pub(super) fn convert(found: &fs::Metadata) -> Metadata {
     Metadata {
         links: found.nlink(),
         owner: Owner {
@@ -80,6 +80,16 @@ fn convert(found: &fs::Metadata) -> Metadata {
             born: found.created().ok(),
         },
     }
+}
+
+/// Gives the open `file` the permission bits `permissions`, masked to
+/// [`ALLPERMS`], with `fchmod(2)` through `std`.
+pub(crate) fn set_permissions(file: &fs::File, permissions: u32) -> Result<(), Error> {
+    file.set_permissions(fs::Permissions::from_mode(permissions & ALLPERMS))
+        .map_err(|source| Error::Io {
+            call: "fchmod",
+            source,
+        })
 }
 
 /// The owner and group a file this process makes in `folder` gets.

@@ -318,8 +318,21 @@ and the other views come with their tasks.
   `file::Root` (ADR-0094); and in the binary the
   explorer's opens and a session's restore loading through the folder,
   so a link or a pipe swapped in after a load's check is refused rather
-  than read; a save still writes by its path until M4.20 (M4.19,
-  ADR-0090, ADR-0093, ADR-0094).
+  than read (M4.19, ADR-0090, ADR-0093, ADR-0094); and a buffer's save
+  beneath its folder: in `cargobay-sys` `renameat`, `unlinkat`, and
+  `openat`'s `O_WRONLY`, `O_CREAT`, `O_EXCL` and mode; in
+  `cargobay-platform` `file::Place`, the folder that holds a file
+  beneath a held root, opened one name at a time, refusing a link at any
+  name, which looks at the file's name, opens it to write, makes a file
+  beside it only where nothing is at that name, renames that file over
+  the name with `renameat` and removes it with `unlinkat` in the folder
+  held, and syncs the folder, and `file::set_permissions`; and in
+  `cargobay-workspace` a folder's buffer keeping its folder and saving
+  through a `Place` in every `SaveMode`, writing its text with
+  `text::encoding::encode`, so a link put at the file's path, or at a
+  folder on its way, never makes a save write, rename or remove a file
+  outside the folder; a buffer of no folder saves by its path (M4.20,
+  ADR-0093, ADR-0095).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

@@ -993,3 +993,337 @@ fn links_swapped_in_while_loading_with_no_folder_never_load_another_file() {
     assert_eq!(counted.misnamed, 0, "buffers holding another file's text");
     assert!(counted.unexpected.is_empty(), "{:?}", counted.unexpected);
 }
+
+/// The permission bits of the file at `path`, as `platform` reads them.
+fn mode(path: &Path) -> u32 {
+    cargobay_platform::file::metadata(path)
+        .expect("read the file's metadata")
+        .permissions
+}
+
+/// Gives the file at `path` the permission bits `permissions`.
+fn chmod(path: &Path, permissions: u32) {
+    let file = fs::File::open(path).expect("open the file");
+    cargobay_platform::file::set_permissions(&file, permissions).expect("set its bits");
+}
+
+/// Whether `error` refuses a save as something not a regular file at the
+/// buffer's path, `canonical` (ADR-0095).
+fn not_regular_at(error: &WorkspaceError, canonical: &Path) -> bool {
+    matches!(error, WorkspaceError::NotRegularFile { path } if path == canonical)
+}
+
+/// The error in `report`, which must fail.
+fn failed(report: SaveReport) -> WorkspaceError {
+    match report {
+        SaveReport::Failed { error, .. } => error,
+        other => panic!("the save must fail: {other:?}"),
+    }
+}
+
+/// M4.20, ADR-0095: a folder's file saves beneath the folder's root, as a
+/// save by path does: atomically, with the file's permission bits less
+/// setuid and setgid, asking before a rename that would split a link, and
+/// leaving no temporary file behind.
+#[test]
+fn a_folder_s_file_saves_beneath_its_root_as_a_save_by_path_does() {
+    let test = "a_folder_s_file_saves_beneath_its_root_as_a_save_by_path_does";
+    let Some((scratch, outside)) = swap_scratch(test, "save-in-folder") else {
+        return;
+    };
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let path = scratch.0.join("dir/file.txt");
+    chmod(&path, 0o4640);
+    let id = open_in(&mut buffers, &folder, &path).expect("open");
+    append(&mut buffers, id, "saved\n");
+    let report = save(&mut buffers, id, SaveMode::Check);
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert_eq!(fs::read(&path).expect("read"), b"inside\nsaved\n");
+    assert_eq!(mode(&path), 0o640, "the bits kept, less setuid");
+    assert_eq!(
+        fs::read_dir(scratch.0.join("dir")).expect("list").count(),
+        1,
+        "no temporary file left"
+    );
+
+    // A second name: the save asks, about the file by its own path, and
+    // each answer does what it says.
+    let other = scratch.0.join("dir/other.txt");
+    fs::hard_link(&path, &other).expect("a second name");
+    append(&mut buffers, id, "again\n");
+    let question = asks(save(&mut buffers, id, SaveMode::Check));
+    assert_eq!(question.target(), canonical(&path));
+    assert_eq!(question.links(), Some(2));
+    assert_eq!(fs::read(&path).expect("read"), b"inside\nsaved\n");
+    let report = save(&mut buffers, id, question.write_in_place());
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert_eq!(fs::read(&other).expect("read"), b"inside\nsaved\nagain\n");
+    append(&mut buffers, id, "split\n");
+    let question = asks(save(&mut buffers, id, SaveMode::Check));
+    let report = save(&mut buffers, id, question.save_as_new_file());
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        b"inside\nsaved\nagain\nsplit\n"
+    );
+    assert_eq!(fs::read(&other).expect("read"), b"inside\nsaved\nagain\n");
+    let mut names: Vec<_> = fs::read_dir(scratch.0.join("dir"))
+        .expect("list")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["file.txt", "other.txt"]);
+
+    // Deleted since it opened: made again, with a new file's bits.
+    fs::remove_file(&path).expect("delete");
+    let report = save(&mut buffers, id, SaveMode::Check);
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        b"inside\nsaved\nagain\nsplit\n"
+    );
+    let made = scratch.file("made-by-std.txt", b"");
+    assert_eq!(mode(&path), mode(&made));
+    assert_eq!(
+        fs::read(outside.0.join("dir/file.txt")).expect("read"),
+        b"outside\n"
+    );
+}
+
+/// M4.20, ADR-0095: a link put at a folder's file since it loaded fails
+/// every kind of save, which writes nothing, inside or outside; a save by
+/// path followed it out of the folder.
+#[test]
+fn a_link_put_at_a_folder_s_file_fails_its_saves_and_writes_nothing() {
+    let test = "a_link_put_at_a_folder_s_file_fails_its_saves_and_writes_nothing";
+    let Some((scratch, outside)) = swap_scratch(test, "save-link-at-file") else {
+        return;
+    };
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let path = scratch.0.join("dir/file.txt");
+    fs::hard_link(&path, scratch.0.join("dir/other.txt")).expect("a second name");
+    let id = open_in(&mut buffers, &folder, &path).expect("open");
+    let buffer_path = canonical(&path);
+    append(&mut buffers, id, "mine\n");
+    let question = asks(save(&mut buffers, id, SaveMode::Check));
+
+    // Another program moves the file aside and links its name outside.
+    fs::rename(&path, scratch.0.join("dir/file.aside")).expect("move it aside");
+    assert!(linked(test, &outside.0.join("dir/file.txt"), &path));
+    let error = failed(save(&mut buffers, id, question.write_in_place()));
+    assert!(not_regular_at(&error, &buffer_path), "{error:?}");
+    let error = failed(save(&mut buffers, id, SaveMode::Check));
+    assert!(not_regular_at(&error, &buffer_path), "{error:?}");
+    assert_eq!(
+        fs::read(outside.0.join("dir/file.txt")).expect("read"),
+        b"outside\n"
+    );
+    assert_eq!(
+        fs::read(scratch.0.join("dir/file.aside")).expect("read"),
+        b"inside\n"
+    );
+    let link = fs::symlink_metadata(&path).expect("the link");
+    assert!(link.file_type().is_symlink(), "the link is left as it is");
+    assert_eq!(
+        fs::read_dir(scratch.0.join("dir")).expect("list").count(),
+        3,
+        "no temporary file left"
+    );
+    assert!(buffers.get(id).expect("open").is_modified());
+
+    // Put back, the file saves again.
+    fs::remove_file(&path).expect("remove the link");
+    fs::rename(scratch.0.join("dir/file.aside"), &path).expect("put it back");
+    let question = asks(save(&mut buffers, id, SaveMode::Check));
+    let report = save(&mut buffers, id, question.write_in_place());
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert_eq!(fs::read(&path).expect("read"), b"inside\nmine\n");
+}
+
+/// M4.20, ADR-0095: a link put at a folder on a folder's file's way since
+/// it loaded fails every kind of save, which writes nothing outside.
+#[test]
+fn a_link_put_at_a_folder_on_the_way_fails_the_saves_and_writes_nothing() {
+    let test = "a_link_put_at_a_folder_on_the_way_fails_the_saves_and_writes_nothing";
+    let Some((scratch, outside)) = swap_scratch(test, "save-link-on-way") else {
+        return;
+    };
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let path = scratch.0.join("dir/file.txt");
+    fs::hard_link(&path, scratch.0.join("dir/other.txt")).expect("a second name");
+    let id = open_in(&mut buffers, &folder, &path).expect("open");
+    append(&mut buffers, id, "mine\n");
+    let question = asks(save(&mut buffers, id, SaveMode::Check));
+
+    fs::rename(scratch.0.join("dir"), scratch.0.join("dir.aside")).expect("move it aside");
+    assert!(linked(test, &outside.0.join("dir"), &scratch.0.join("dir")));
+    let on_the_way = |error: &WorkspaceError| match error {
+        WorkspaceError::NotBrowsable { path } => path == Path::new("dir"),
+        _ => false,
+    };
+    let error = failed(save(&mut buffers, id, question.write_in_place()));
+    assert!(on_the_way(&error), "{error:?}");
+    let error = failed(save(&mut buffers, id, SaveMode::Check));
+    assert!(on_the_way(&error), "{error:?}");
+    assert_eq!(
+        fs::read(outside.0.join("dir/file.txt")).expect("read"),
+        b"outside\n"
+    );
+    assert_eq!(
+        fs::read_dir(outside.0.join("dir")).expect("list").count(),
+        1,
+        "nothing made outside"
+    );
+    assert_eq!(
+        fs::read(scratch.0.join("dir.aside/file.txt")).expect("read"),
+        b"inside\n"
+    );
+}
+
+/// M4.20: a buffer opened without its folder takes the folder that a
+/// later load of its file through the folder finds it in, so its saves
+/// write beneath the folder's root too.
+#[test]
+fn a_buffer_opened_without_a_folder_takes_the_folder_that_finds_it() {
+    let test = "a_buffer_opened_without_a_folder_takes_the_folder_that_finds_it";
+    let Some((scratch, outside)) = swap_scratch(test, "save-folder-taken") else {
+        return;
+    };
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let path = scratch.0.join("file.txt");
+    let id = open(&mut buffers, &path).expect("open");
+    assert_eq!(open_in(&mut buffers, &folder, &path).expect("open"), id);
+    let buffer_path = canonical(&path);
+    append(&mut buffers, id, "mine\n");
+    fs::rename(&path, scratch.0.join("file.aside")).expect("move it aside");
+    assert!(linked(test, &outside.0.join("file.txt"), &path));
+    let error = failed(save(&mut buffers, id, SaveMode::Check));
+    assert!(not_regular_at(&error, &buffer_path), "{error:?}");
+    assert_eq!(
+        fs::read(outside.0.join("file.txt")).expect("read"),
+        b"outside\n"
+    );
+}
+
+/// What [`saves_while_swapping`] counted.
+struct SavesSwapped {
+    /// Saves that wrote the file.
+    saved: u32,
+    /// Saves that asked, writing nothing.
+    asked: u32,
+    /// The reports that were none of the ways a swap refuses a save.
+    unexpected: Vec<String>,
+}
+
+/// Saves the buffers `ids` of `buffers`, each edited first, `rounds` times,
+/// while another thread swaps `file`, and `dir`, for links to the same
+/// names in `outside` and back.
+fn saves_while_swapping(
+    buffers: &mut Buffers,
+    ids: &[BufferId],
+    file: &Path,
+    dir: &Path,
+    outside: &Path,
+    rounds: u32,
+) -> SavesSwapped {
+    let done = Arc::new(AtomicBool::new(false));
+    let swapper = {
+        let done = Arc::clone(&done);
+        let (at, dir, target) = (file.to_path_buf(), dir.to_path_buf(), outside.to_path_buf());
+        thread::spawn(move || {
+            let mut swaps = 0_u32;
+            while !done.load(Ordering::Relaxed) {
+                swaps += u32::from(swap_and_back(&at, &target.join("file.txt")));
+                swaps += u32::from(swap_and_back(&dir, &target.join("dir")));
+            }
+            swaps
+        })
+    };
+    let mut counted = SavesSwapped {
+        saved: 0,
+        asked: 0,
+        unexpected: Vec::new(),
+    };
+    for _ in 0..rounds {
+        for &id in ids {
+            append(buffers, id, "x");
+            let job = buffers.save(id, SaveMode::Check).expect("a save starts");
+            match buffers.finish_save(job.run()) {
+                SaveReport::Saved { .. } => counted.saved += 1,
+                SaveReport::Asks { .. } => counted.asked += 1,
+                // Each way a swap refuses a save: a link, or nothing, where
+                // the file or a folder on its way was.
+                SaveReport::Failed {
+                    error:
+                        WorkspaceError::NotRegularFile { .. } | WorkspaceError::NotBrowsable { .. },
+                    ..
+                } => {}
+                SaveReport::Failed {
+                    error:
+                        WorkspaceError::Save {
+                            source: TextError::Io { error, .. },
+                            ..
+                        },
+                    ..
+                } if error.kind() == io::ErrorKind::NotFound => {}
+                other => counted.unexpected.push(format!("{other:?}")),
+            }
+        }
+    }
+    done.store(true, Ordering::Relaxed);
+    let swaps = swapper.join().expect("the swapper");
+    assert!(swaps > 0, "nothing was ever swapped");
+    counted
+}
+
+/// M4.20's first `Accept` line, under load: saves of a folder's file and
+/// of one in a folder on its way, while another thread swaps the file and
+/// the folder for links outside and back, never write, rename or remove a
+/// file outside the folder.
+#[test]
+fn links_swapped_in_while_saving_never_change_a_file_outside() {
+    let test = "links_swapped_in_while_saving_never_change_a_file_outside";
+    let Some((scratch, outside)) = swap_scratch(test, "save-swapped") else {
+        return;
+    };
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let ids = [
+        open_in(&mut buffers, &folder, &scratch.0.join("file.txt")).expect("open"),
+        open_in(&mut buffers, &folder, &scratch.0.join("dir/file.txt")).expect("open"),
+    ];
+    let counted = saves_while_swapping(
+        &mut buffers,
+        &ids,
+        &scratch.0.join("file.txt"),
+        &scratch.0.join("dir"),
+        &outside.0,
+        300,
+    );
+    assert!(counted.saved > 0, "no save wrote the file");
+    assert!(counted.unexpected.is_empty(), "{:?}", counted.unexpected);
+    for name in ["file.txt", "dir/file.txt"] {
+        assert_eq!(fs::read(outside.0.join(name)).expect("read"), b"outside\n");
+    }
+    let mut names: Vec<_> = fs::read_dir(&outside.0)
+        .expect("list")
+        .chain(fs::read_dir(outside.0.join("dir")).expect("list"))
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["dir", "file.txt", "file.txt"],
+        "nothing made outside"
+    );
+    let _ = writeln!(
+        io::stderr(),
+        "{test}: {} saved, {} asked",
+        counted.saved,
+        counted.asked
+    );
+}

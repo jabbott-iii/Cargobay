@@ -8125,3 +8125,90 @@ to its new name.
 - **Revisit when:** a user opens a file through a path whose folders the
   process may search but not open; or macOS (M11.8) or Windows (M12.2)
   cannot hold a folder open to open a name in.
+
+## ADR-0095 — M4.20 saves a folder's buffer beneath the folder's held root through `platform::file::Place`, which `workspace` drives; `text`'s save stays as it is
+
+- **Status:** Accepted
+- **Date:** 2026-12-16
+- **Context:**
+  - ADR-0093 (M4.19 loads beneath the folder's root; saves get M4.20)
+    gave M4.20 one `Decide first` question: whether `cargobay-text`'s
+    save gains a way to save through a folder held open, a fourth crate,
+    or `cargobay-workspace` writes the text with `text::encoding::encode`
+    through files that `cargobay-platform` makes, leaving `text`
+    unchanged.
+  - `text::file`'s save, `prepare` and `write_in_place_if` follow the
+    links at the buffer's path (ADR-0025, ADR-0069, ADR-0070). A link put
+    at the path, or at a folder on its way, after the buffer loaded
+    sends a checked save, an answer's save or a write in place to a file
+    outside the folder (ADR-0093).
+  - `cargobay-text` may depend only on `core` ("Dependency matrix" in
+    `docs/01-architecture.md`), so a save beneath a folder held open
+    there would need the caller to supply each step, through a new public
+    abstraction, and a rework of the atomic save's internals.
+  - On 2026-12-16 the user was asked to choose between the two, with
+    their costs: two copies of the save's order of steps, which can
+    drift, against four crates and a new abstraction in `text`.
+- **Decision** (the user chose the first of two options, the
+  recommended one, on 2026-12-16):
+  - **`text` is unchanged.** Its path save stays the save of a file of
+    no folder, and of every file where `platform` holds no folder open
+    (macOS until M11.8, Windows until M12.2).
+  - **`cargobay-sys`** declares `renameat`, `unlinkat`, and the
+    `openat` flags `O_WRONLY`, `O_CREAT` and `O_EXCL`, with `openat`'s
+    fourth argument, the mode, passed with `O_CREAT`.
+  - **`cargobay-platform`'s `file::Place`** is a file's place beneath a
+    held `file::Root` (M4.18): the folder that holds the file, opened one name
+    at a time from the root and refusing a link at any name, as
+    `open_beneath` opens its way (M4.17, M4.18), held open; and the
+    file's name in it. It looks at the name without following a link
+    and refuses anything but a regular file; opens it to write, never
+    through a link and never waiting on a pipe, checked to be the file
+    it looked at; makes a new file beside it with `O_CREAT | O_EXCL |
+    O_NOFOLLOW`, private (mode 0600) or with a new file's mode, never
+    replacing or following anything; renames a file beside it over the
+    name with `renameat`, which replaces the name itself, never a file a
+    link there names; removes a file beside it with `unlinkat`; and
+    syncs the folder. `file::set_permissions` gives an open file
+    permission bits (`fchmod`). Every other system fails with
+    `Error::Unsupported` until M11.8 and M12.2.
+  - **`cargobay-workspace`'s buffer of a folder's file** (one that
+    `Buffers::open_in` loaded, or found open) remembers its folder, and
+    saves in every `SaveMode` through a `Place` of its relative path
+    beneath the folder's held root, in `text`'s order: the temporary
+    file, named with `text::file::TEMP_PREFIX`, written with
+    `text::encoding::encode` and synced, ADR-0069's look at the file and
+    the temporary file before the rename, the target's permissions less
+    setuid and setgid, the rename and the folder's sync; and ADR-0070's
+    answers, "write in place" into the file asked about only. Errors keep
+    `WorkspaceError::Save` with `text`'s `FileStep`s, but a link or
+    anything else that is not a regular file at the file's name is
+    `WorkspaceError::NotRegularFile` (a folder there stays `Save` with
+    `TextError::NotRegularFile { directory: true }`), and a link or a
+    file on the way is `WorkspaceError::NotBrowsable`, as loads refuse
+    them (ADR-0094). A save of no folder's file writes by path, as
+    before.
+- **Consequences:**
+  - Good: no save of a folder's file writes, renames or removes a file
+    outside the folder through a link swapped in at its path or on its
+    way; the task changes three crates; ADR-0025's path save, reviewed
+    since M1.3, is untouched.
+  - Bad: the save's order of steps lives twice, in `text::file` and in
+    `workspace::buffers`, and a change to one must be made in the other
+    (the subsystem specs say so). A link at the file's own name, which
+    a save followed before, now fails the save. A folder on the file's
+    way that another program moves out of the root after the save holds
+    it is still written in, as reads still read through it (M4.17).
+  - Follow-up, in M4.20: the declarations and their tests, `Place` and
+    its tests, the save and its tests (links swapped in between a save's
+    look and its rename, and between a "write in place" answer and its
+    write), the `security-reviewer`'s probe, and the specs, READMEs and
+    diagrams. `SettingsFile::write` can save through `Place` when its
+    backlog trigger comes (ADR-0090).
+- **Alternatives considered:**
+  - A save through a folder in `text`: one copy of the order of steps,
+    but four crates, past `CLAUDE.md`'s sign of a task scoped wrong, and
+    a new public abstraction in `text` for one caller.
+- **Revisit when:** the two copies of the save drift, so that a test of
+  one passes and the same test of the other fails; or a second caller
+  needs a save beneath a folder held open.

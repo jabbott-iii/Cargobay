@@ -30,7 +30,7 @@ use cargobay_core::geom::{DeviceRect, DeviceSize, Scale};
 use crate::Error;
 use crate::clipboard::Selection;
 use crate::events::Event;
-use crate::file::{Acl, Metadata, Owner};
+use crate::file::{Acl, Metadata, NewFile, Owner};
 use crate::paths::UserDirs;
 use crate::surface::Pixels;
 use crate::window::{CursorShape, WindowConfig};
@@ -104,6 +104,53 @@ pub(crate) fn open_beneath(root: &Root, _relative: &Path) -> Result<std::fs::Fil
 /// Fails: this system has no opens of regular files yet.
 pub(crate) fn open_regular(_path: &Path) -> Result<std::fs::File, Error> {
     Err(unsupported("opens of regular files"))
+}
+
+/// A file's place beneath a folder held open, which cannot exist here.
+#[derive(Debug)]
+pub(crate) struct Place {
+    never: Infallible,
+}
+
+/// Cannot be called: no [`Root`] exists here.
+pub(crate) fn place(root: &Root, _relative: &Path) -> Result<Place, Error> {
+    match root.never {}
+}
+
+impl Place {
+    pub(crate) fn look(&self) -> Result<Option<Metadata>, Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn open_to_write(&self) -> Result<std::fs::File, Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn create_beside(
+        &self,
+        _name: &std::ffi::OsStr,
+        _new: NewFile,
+    ) -> Result<std::fs::File, Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn replace_with(&self, _name: &std::ffi::OsStr) -> Result<(), Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn remove_beside(&self, _name: &std::ffi::OsStr) -> Result<(), Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn sync_folder(&self) -> Result<(), Error> {
+        match self.never {}
+    }
+}
+
+/// Fails: this system has no file metadata, and so no permission bits,
+/// yet.
+pub(crate) fn set_permissions(_file: &std::fs::File, _permissions: u32) -> Result<(), Error> {
+    Err(unsupported("file metadata"))
 }
 
 /// A window that cannot exist.

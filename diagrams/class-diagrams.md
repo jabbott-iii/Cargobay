@@ -2839,7 +2839,17 @@ they open it to read, so neither waits on a pipe, and give a `std`
 clones share, opened one name at a time, refusing a link at any name,
 which `open_beneath` starts from rather than the root's path, so a link
 put at the root's path after it opened cannot make a read come from
-another folder (ADR-0091, ADR-0092). A `Window` holds its system's backend: X11 on Linux
+another folder (ADR-0091, ADR-0092). M4.20 adds `file::Place`, the
+folder that holds a file beneath a `Root`, opened from it one name at a
+time, refusing a link at any name, and held while a save runs: it looks
+at the file's name without following a link, opens the file to write
+only if it is the regular file looked at, makes a new file beside it
+only where nothing is at that name (`NewFile::Private`, 0600, or
+`NewFile::Usual`), renames a file beside it over the name with
+`renameat`, removes one with `unlinkat` and syncs the folder; and
+`file::set_permissions`, a file's permission bits through its open
+`File`. `workspace::buffers` saves a folder's buffer through them
+(ADR-0093, ADR-0095). A `Window` holds its system's backend: X11 on Linux
 (24.2), and on every other system one whose `open` fails with
 `Error::Unsupported`. A `Window` is neither `Send` nor `Sync`; a `Waker`
 is both. Input events are `core::input::InputEvent`, in logical units.
@@ -2910,10 +2920,26 @@ classDiagram
         +acl(path) Result~Option of Acl~
         +open_beneath(root, relative) Result~File~
         +open_regular(path) Result~File~
+        +set_permissions(file, permissions) Result
     }
     class Root["file::Root"] {
         -held: Arc of the backend's descriptor
         +open(path) Result~Root~
+    }
+    class Place["file::Place"] {
+        -held: the backend's folder descriptor and name
+        +open(root, relative) Result~Place~
+        +look() Result~Option of Metadata~
+        +open_to_write() Result~File~
+        +create_beside(name, new) Result~File~
+        +replace_with(name) Result
+        +remove_beside(name) Result
+        +sync_folder() Result
+    }
+    class NewFile["file::NewFile"] {
+        <<enumeration>>
+        Private
+        Usual
     }
     class Acl["file::Acl"] {
         <<enumeration>>
@@ -2974,6 +3000,10 @@ classDiagram
     FileMod ..> Owner : new_file_owner gives
     FileMod ..> Root : open_beneath starts from
     FileMod ..> PlatformError : fails with
+    Place ..> Root : open starts from
+    Place ..> Metadata : look reads
+    Place ..> NewFile : create_beside takes
+    Place ..> PlatformError : fails with
     Metadata *-- Owner : owner
     Metadata *-- FileId : id
     Pixels ..> PixelsError : new fails with
@@ -6841,7 +6871,13 @@ file's canonical path. A `Buffer` holds a `text::Rope` and the
 `open_in` (M4.19, ADR-0090) gives a `LoadJob` that holds a clone of a
 `Folder`, and loads the file only from inside it, from the root the
 folder holds open (`platform::file::open_beneath`), with
-`text::file::load_opened`.
+`text::file::load_opened`. The buffer it opens or finds keeps that
+`Folder`, and its `SaveJob` saves beneath the folder's root through a
+`platform::file::Place` (M4.20, ADR-0095): the same steps as below, with
+the text written by `text::encoding::encode` into a temporary file the
+`Place` makes beside the file, renamed over the file's name with
+`renameat`, never through a link (`PreparedIn`, private to the module).
+Any other buffer's save goes by its path, as follows.
 A save in `SaveMode::Check` writes through `text::file::prepare`, reads
 `platform::file::metadata` of the `PreparedSave`'s target and of its
 temporary file, and builds a `SaveQuestion` from the two. When the rename
@@ -6892,6 +6928,7 @@ classDiagram
         -version: Version
         -saving: Option of a ticket and its Checkpoint
         -asked: Option~SaveQuestion~
+        -folder: Option~Folder~
         +path() Path
         +text() Rope
         +history() History
@@ -6945,6 +6982,7 @@ classDiagram
     class LoadDone["workspace::buffers::LoadDone"] {
         -requested: PathBuf
         -result: Result of the canonical path and its Loaded
+        -folder: Option~Folder~
         +requested() Path
         +canonical() Option~Path~
     }
@@ -6956,6 +6994,7 @@ classDiagram
         -text: Rope
         -format: Format
         -mode: SaveMode
+        -folder: Option~Folder~
         +id() BufferId
         +version() Version
         +path() Path
@@ -7018,6 +7057,7 @@ classDiagram
     class Metadata["platform::file::Metadata"]
     class Owner["platform::file::Owner"]
     class FileId["platform::file::FileId"]
+    class Place["platform::file::Place"]
 
     Buffers *-- "0..*" Buffer
     Buffers ..> LoadJob : open, open_in make
@@ -7036,6 +7076,9 @@ classDiagram
     LoadJob ..> LoadDone : run returns
     LoadJob *-- "0..1" BuffersFolder : a clone, for open_in
     LoadDone *-- "0..1" Loaded
+    LoadDone *-- "0..1" BuffersFolder : open_in's, kept<br/>by the buffer
+    Buffer *-- "0..1" BuffersFolder : its saves beneath<br/>the root (M4.20)
+    SaveJob *-- "0..1" BuffersFolder : the buffer's
     SaveJob --> BufferId
     SaveJob *-- Version
     SaveJob *-- SaveMode
@@ -7048,6 +7091,7 @@ classDiagram
     SaveJob ..> PreparedSave : prepare, then<br/>commit or drop
     SaveJob ..> InPlaceFn : InPlace, the opened<br/>file checked first
     SaveJob ..> Metadata : reads the target's<br/>and the temp file's
+    SaveJob ..> Place : a folder's buffer, beneath<br/>its root (M4.20)
     SaveJob ..> SaveDone : run returns
     SaveDone *-- Outcome
     Outcome *-- SaveQuestion : Asks

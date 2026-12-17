@@ -23,7 +23,9 @@
 //! (M4.14, ADR-0078); and `openat` with its flags and errors, with which
 //! `platform` opens a file beneath a folder one name at a time without
 //! following a link, and `mkfifo`, with which its tests put a pipe where
-//! a file is to be opened (M4.17, ADR-0089).
+//! a file is to be opened (M4.17, ADR-0089); and the flags with which
+//! `openat` makes a file, `renameat` and `unlinkat`, with which `platform`
+//! saves a file beneath a folder held open (M4.20, ADR-0095).
 //!
 //! Ported in part from nadir-sys `linux/libc.rs`: the loader, its flags and
 //! its tests, with Cargobay's names and reworded comments (the header
@@ -34,7 +36,8 @@
 //! `ioctl` are left out; `poll`, `pipe2`, `write` and their tests are new,
 //! and so, in M4.10, are the users and groups and their tests, and in
 //! M4.14 the extended attributes and theirs, and in M4.17 the opens
-//! beneath a folder and theirs.
+//! beneath a folder and theirs, and in M4.20 the saves beneath a folder
+//! and theirs.
 //!
 //! Sources: `<dlfcn.h>`, and `<bits/dlfcn.h>` for the flag values;
 //! `<sys/poll.h>` (which `<poll.h>` includes), and `<bits/poll.h>` for the
@@ -60,7 +63,11 @@
 //! kernel's `<asm-generic/fcntl.h>` for the flags, `<sys/stat.h>` for
 //! `mkfifo`, and the kernel's errno headers for `ENOTDIR`, `ELOOP` and
 //! `ENXIO`; arm64's kernel gives `O_DIRECTORY` and `O_NOFOLLOW` other
-//! values, taken from its `asm/fcntl.h` (verify on aarch64).
+//! values, taken from its `asm/fcntl.h` (verify on aarch64). For the
+//! saves (M4.20), `<bits/fcntl-linux.h>` and the kernel's
+//! `<asm-generic/fcntl.h>` for `O_WRONLY`, `O_CREAT` and `O_EXCL`, which
+//! arm64's `asm/fcntl.h` does not change, `<stdio.h>` for `renameat`, and
+//! `<unistd.h>` for `unlinkat`.
 //!
 //! Only what `cargobay-platform` calls is declared, and nothing `std`
 //! already gives: an `errno` is read with
@@ -436,6 +443,24 @@ unsafe extern "C" {
 /// `asm-generic/fcntl.h`: `#define O_RDONLY 0`.
 pub const O_RDONLY: c_int = 0o0;
 
+/// An [`openat`] flag: open for writing only.
+/// `bits/fcntl-linux.h`: `#define O_WRONLY 01`; the kernel's
+/// `asm-generic/fcntl.h`: `#define O_WRONLY (1 << 0)`, the same on arm64.
+pub const O_WRONLY: c_int = 0o1;
+
+/// An [`openat`] flag: make the file if the name is not there, with the
+/// mode that [`openat`]'s fourth argument gives, less the process's umask.
+/// `bits/fcntl-linux.h`: `# define O_CREAT 0100`; the kernel's
+/// `asm-generic/fcntl.h`: `#define O_CREAT (1 << 6)`, the same on arm64.
+pub const O_CREAT: c_int = 0o100;
+
+/// An [`openat`] flag, with [`O_CREAT`]: fail with `EEXIST` if anything is
+/// at the name, a symbolic link included, even one to nothing, which is
+/// then neither followed nor replaced (open(2)).
+/// `bits/fcntl-linux.h`: `# define O_EXCL 0200`; the kernel's
+/// `asm-generic/fcntl.h`: `#define O_EXCL (1 << 7)`, the same on arm64.
+pub const O_EXCL: c_int = 0o200;
+
 /// An [`openat`] flag: a terminal opened is never made the process's
 /// controlling terminal, which an open by a session leader with none
 /// would otherwise do (open(2)).
@@ -504,13 +529,16 @@ pub const ENXIO: c_int = 6;
 
 unsafe extern "C" {
     /// Opens the name `pathname` in the folder open at `dirfd` with
-    /// `flags` ([`O_RDONLY`], [`O_PATH`], [`O_DIRECTORY`], [`O_NOFOLLOW`],
-    /// [`O_NONBLOCK`], [`O_NOCTTY`], [`O_CLOEXEC`]), and returns the new
-    /// descriptor, or -1 with `errno` set: `ENOENT` when the name is not
-    /// there, [`ENOTDIR`] and [`ELOOP`] as their documentation says,
-    /// [`ENXIO`] for a socket, `EACCES` when a folder cannot be searched,
-    /// and `EWOULDBLOCK` with [`O_NONBLOCK`] when another program holds a
-    /// lease on the file (open(2)). Read `errno` with
+    /// `flags` ([`O_RDONLY`], [`O_WRONLY`], [`O_CREAT`], [`O_EXCL`],
+    /// [`O_PATH`], [`O_DIRECTORY`], [`O_NOFOLLOW`], [`O_NONBLOCK`],
+    /// [`O_NOCTTY`], [`O_CLOEXEC`]), and returns the new descriptor, or -1
+    /// with `errno` set: `ENOENT` when the name is not there, `EEXIST` with
+    /// [`O_CREAT`] and [`O_EXCL`] when something is, [`ENOTDIR`] and
+    /// [`ELOOP`] as their documentation says, [`ENXIO`] for a socket, or a
+    /// FIFO opened to write with [`O_NONBLOCK`] that no program reads,
+    /// `EACCES` when a folder cannot be searched or the file cannot be
+    /// opened that way, and `EWOULDBLOCK` with [`O_NONBLOCK`] when another
+    /// program holds a lease on the file (open(2)). Read `errno` with
     /// `std::io::Error::last_os_error`. A relative `pathname` is looked up
     /// in `dirfd`'s folder even if that folder was renamed or a link was
     /// put at its old name since it was opened.
@@ -518,15 +546,16 @@ unsafe extern "C" {
     /// __oflag, ...)`, which `__USE_FILE_OFFSET64` renames to `openat64`;
     /// on these 64-bit targets the two are one function.
     ///
-    /// The `...` is the new file's mode, read only with `O_CREAT` or
-    /// `O_TMPFILE`, which Cargobay does not pass, so it is called with
-    /// three arguments.
+    /// The `...` is the new file's mode, a [`mode_t`], read only with
+    /// [`O_CREAT`] or `O_TMPFILE`. Without them it is called with three
+    /// arguments; with [`O_CREAT`], with four (M4.20). `O_TMPFILE` is never
+    /// passed.
     ///
     /// `std` opens a file only by its whole path: its `std::fs::Dir`,
     /// which opens names in a folder it holds, is unstable in Rust 1.100.0
     /// (the `dirfd` feature). So it is declared, for opening a file beneath
     /// a folder without following a link on the way (M4.17, ADR-0087,
-    /// ADR-0089).
+    /// ADR-0089), and making one there (M4.20, ADR-0095).
     ///
     /// The descriptor is ours. Wrap it in `OwnedFd` as soon as the call
     /// succeeds, which closes it on drop.
@@ -538,9 +567,60 @@ unsafe extern "C" {
     /// - `dirfd` is a descriptor the caller holds open during the call, so
     ///   that the name cannot be looked up in a folder that took its
     ///   number.
-    /// - `flags` holds neither `O_CREAT` nor `O_TMPFILE`, so that no mode
-    ///   is read from the arguments not given.
+    /// - `flags` holds no `O_TMPFILE`, and holds [`O_CREAT`] exactly when a
+    ///   fourth argument, the mode as a [`mode_t`], is given, so that the
+    ///   function reads no argument that was not given.
     pub fn openat(dirfd: c_int, pathname: *const c_char, flags: c_int, ...) -> c_int;
+
+    /// Renames the name `oldpath` in the folder open at `olddirfd` to the
+    /// name `newpath` in the folder open at `newdirfd`, replacing whatever
+    /// is at the new name, and returns 0, or -1 with `errno` set (rename(2)).
+    /// A symbolic link at either name is the name itself: the link is
+    /// moved, or replaced, never the file it names. Both names must be on
+    /// one file system (`EXDEV`); a folder at the new name is replaced only
+    /// by a folder (`EISDIR`), and only if it is empty. Read `errno` with
+    /// `std::io::Error::last_os_error`.
+    /// `stdio.h`: `extern int renameat (int __oldfd, const char *__old, int
+    /// __newfd, const char *__new)`.
+    ///
+    /// `std::fs::rename` renames only by whole paths, which follow any link
+    /// put at a folder on their way; `std::fs::Dir` is unstable. So it is
+    /// declared, for renaming a save's temporary file over the file in the
+    /// folder held open (M4.20, ADR-0095).
+    ///
+    /// # Safety
+    ///
+    /// - `oldpath` and `newpath` point to NUL-terminated strings that stay
+    ///   valid during the call.
+    /// - `olddirfd` and `newdirfd` are descriptors the caller holds open
+    ///   during the call.
+    pub fn renameat(
+        olddirfd: c_int,
+        oldpath: *const c_char,
+        newdirfd: c_int,
+        newpath: *const c_char,
+    ) -> c_int;
+
+    /// Removes the name `pathname` in the folder open at `dirfd`, and
+    /// returns 0, or -1 with `errno` set (unlink(2)). With `flags` 0 it
+    /// removes anything but a folder (`EISDIR`); a symbolic link is
+    /// removed itself, never the file it names. `AT_REMOVEDIR`, which
+    /// removes an empty folder instead, is not declared, as nothing passes
+    /// it. Read `errno` with `std::io::Error::last_os_error`.
+    /// `unistd.h`: `extern int unlinkat (int __fd, const char *__name, int
+    /// __flag)`.
+    ///
+    /// `std::fs::remove_file` removes only by a whole path, which follows
+    /// any link put at a folder on its way; `std::fs::Dir` is unstable. So
+    /// it is declared, for removing a save's temporary file from the folder
+    /// held open (M4.20, ADR-0095).
+    ///
+    /// # Safety
+    ///
+    /// - `pathname` points to a NUL-terminated string that stays valid
+    ///   during the call.
+    /// - `dirfd` is a descriptor the caller holds open during the call.
+    pub fn unlinkat(dirfd: c_int, pathname: *const c_char, flags: c_int) -> c_int;
 
     /// Makes a pipe with a name (a FIFO) at `pathname`, with the
     /// permission bits `mode` less the process's umask, and returns 0, or
@@ -1213,6 +1293,151 @@ mod tests {
             .expect("make a socket");
         let root = hold(&scratch.0);
         assert_eq!(open_in(&root, c"socket", READ).err(), Some(Some(ENXIO)));
+    }
+
+    /// How a save makes its temporary file (M4.20).
+    const CREATE: c_int = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC;
+
+    /// Makes `name` in the folder `dir` with [`CREATE`] and `mode`, or
+    /// gives `errno`.
+    fn create_in(dir: &OwnedFd, name: &CStr, mode: mode_t) -> Result<OwnedFd, Option<i32>> {
+        // SAFETY: `name` is a C string that lives through the call, `dir`
+        // is held open by the borrow, and `CREATE` holds `O_CREAT`, so the
+        // fourth argument, a `mode_t`, is the mode it reads.
+        let fd = unsafe { openat(dir.as_raw_fd(), name.as_ptr(), CREATE, mode) };
+        if fd < 0 {
+            return Err(io::Error::last_os_error().raw_os_error());
+        }
+        // SAFETY: `openat` succeeded, so `fd` is an open descriptor that
+        // nothing else owns or closes.
+        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    }
+
+    /// Renames `from` to `to`, both in the folder `dir`, or gives `errno`.
+    fn rename_in(dir: &OwnedFd, from: &CStr, to: &CStr) -> Result<(), Option<i32>> {
+        // SAFETY: `from` and `to` are C strings that live through the call,
+        // and `dir` is held open by the borrow.
+        let renamed =
+            unsafe { renameat(dir.as_raw_fd(), from.as_ptr(), dir.as_raw_fd(), to.as_ptr()) };
+        if renamed == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error().raw_os_error())
+        }
+    }
+
+    /// Removes `name` from the folder `dir`, or gives `errno`.
+    fn unlink_in(dir: &OwnedFd, name: &CStr) -> Result<(), Option<i32>> {
+        // SAFETY: `name` is a C string that lives through the call, and
+        // `dir` is held open by the borrow.
+        if unsafe { unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error().raw_os_error())
+        }
+    }
+
+    fn kind(errno: Option<Option<i32>>) -> Option<ErrorKind> {
+        errno
+            .flatten()
+            .map(|errno| io::Error::from_raw_os_error(errno).kind())
+    }
+
+    #[test]
+    fn o_creat_and_o_excl_make_a_file_with_its_mode_and_refuse_any_name_there() {
+        use std::os::unix::fs::{MetadataExt, symlink};
+        let scratch = Scratch::new("openat-create");
+        fs::write(scratch.0.join("taken"), b"kept").expect("write a file");
+        symlink(scratch.0.join("nowhere"), scratch.0.join("dangling")).expect("a link to nothing");
+        let root = hold(&scratch.0);
+        let made = create_in(&root, c"new", 0o600).expect("make a file");
+        assert_eq!(flags(&made) & (O_WRONLY | O_CLOEXEC), O_WRONLY | O_CLOEXEC);
+        File::from(made).write_all(b"written").expect("write it");
+        let found = fs::symlink_metadata(scratch.0.join("new")).expect("its metadata");
+        assert!(found.is_file());
+        // The umask only takes bits away, so nobody else may read it.
+        assert_eq!(found.mode() & 0o077, 0, "{:o}", found.mode());
+        assert_eq!(fs::read(scratch.0.join("new")).expect("read"), b"written");
+        // A file at the name stays as it was.
+        let taken = create_in(&root, c"taken", 0o600).err();
+        assert_eq!(kind(taken), Some(ErrorKind::AlreadyExists));
+        assert_eq!(fs::read(scratch.0.join("taken")).expect("read"), b"kept");
+        // A link to nothing is neither followed nor replaced.
+        let dangling = create_in(&root, c"dangling", 0o600).err();
+        assert_eq!(kind(dangling), Some(ErrorKind::AlreadyExists));
+        assert!(
+            !scratch.0.join("nowhere").exists(),
+            "nothing made through it"
+        );
+        let link = fs::symlink_metadata(scratch.0.join("dangling")).expect("its metadata");
+        assert!(link.file_type().is_symlink());
+    }
+
+    #[test]
+    fn renameat_replaces_a_link_at_the_new_name_never_the_file_it_names() {
+        use std::os::unix::fs::symlink;
+        let scratch = Scratch::new("renameat");
+        fs::create_dir_all(scratch.0.join("root/a")).expect("make a folder");
+        fs::create_dir(scratch.0.join("outside")).expect("make another");
+        fs::write(scratch.0.join("outside/f"), b"outside").expect("write a file");
+        fs::write(scratch.0.join("root/a/new"), b"new").expect("write the new text");
+        symlink(scratch.0.join("outside/f"), scratch.0.join("root/a/f")).expect("link outside");
+        let root = hold(&scratch.0.join("root"));
+        let a = open_in(&root, c"a", FOLDER).expect("open the folder");
+        // Another program moves the folder away and links its name outside:
+        // the rename is in the folder held.
+        fs::rename(scratch.0.join("root/a"), scratch.0.join("root/moved")).expect("move it");
+        symlink(scratch.0.join("outside"), scratch.0.join("root/a")).expect("link outside");
+        rename_in(&a, c"new", c"f").expect("rename");
+        let renamed = fs::symlink_metadata(scratch.0.join("root/moved/f")).expect("its metadata");
+        assert!(renamed.is_file(), "the link itself was replaced");
+        assert_eq!(
+            fs::read(scratch.0.join("root/moved/f")).expect("read"),
+            b"new"
+        );
+        assert_eq!(
+            fs::read(scratch.0.join("outside/f")).expect("read"),
+            b"outside"
+        );
+        assert!(!scratch.0.join("root/moved/new").exists());
+        // A name that is not there.
+        let missing = rename_in(&a, c"absent", c"f").err();
+        assert_eq!(kind(missing), Some(ErrorKind::NotFound));
+    }
+
+    #[test]
+    fn unlinkat_removes_a_name_in_the_folder_held_and_a_link_itself() {
+        use std::os::unix::fs::symlink;
+        let scratch = Scratch::new("unlinkat");
+        fs::create_dir_all(scratch.0.join("root/a/sub")).expect("make folders");
+        fs::create_dir(scratch.0.join("outside")).expect("make another");
+        fs::write(scratch.0.join("outside/f"), b"outside").expect("write a file");
+        fs::write(scratch.0.join("outside/t"), b"outside").expect("write another");
+        fs::write(scratch.0.join("root/a/t"), b"temporary").expect("write the file to remove");
+        symlink(scratch.0.join("outside/f"), scratch.0.join("root/a/f")).expect("link outside");
+        let root = hold(&scratch.0.join("root"));
+        let a = open_in(&root, c"a", FOLDER).expect("open the folder");
+        unlink_in(&a, c"f").expect("remove the link");
+        assert!(fs::symlink_metadata(scratch.0.join("root/a/f")).is_err());
+        assert_eq!(
+            fs::read(scratch.0.join("outside/f")).expect("read"),
+            b"outside"
+        );
+        // Moved and linked outside: the name is removed from the folder held.
+        fs::rename(scratch.0.join("root/a"), scratch.0.join("root/moved")).expect("move it");
+        symlink(scratch.0.join("outside"), scratch.0.join("root/a")).expect("link outside");
+        unlink_in(&a, c"t").expect("remove the file");
+        assert!(!scratch.0.join("root/moved/t").exists());
+        assert_eq!(
+            fs::read(scratch.0.join("outside/t")).expect("read"),
+            b"outside"
+        );
+        // A folder is not removed without `AT_REMOVEDIR`.
+        let folder = unlink_in(&a, c"sub").err();
+        assert_eq!(kind(folder), Some(ErrorKind::IsADirectory));
+        assert!(scratch.0.join("root/moved/sub").is_dir());
+        let missing = unlink_in(&a, c"t").err();
+        assert_eq!(kind(missing), Some(ErrorKind::NotFound));
     }
 
     #[test]

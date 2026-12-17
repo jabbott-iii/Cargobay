@@ -60,8 +60,8 @@ use std::path::{Component, Path, PathBuf};
 use core::ffi::{CStr, c_int};
 
 use cargobay_sys::linux::libc::{
-    ELOOP, ENOTDIR, ENXIO, O_CLOEXEC, O_DIRECTORY, O_NOCTTY, O_NOFOLLOW, O_NONBLOCK, O_PATH,
-    O_RDONLY, openat,
+    ELOOP, ENOTDIR, ENXIO, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_NOCTTY, O_NOFOLLOW, O_NONBLOCK,
+    O_PATH, O_RDONLY, openat,
 };
 
 use crate::Error;
@@ -72,7 +72,7 @@ const FOLDER: c_int = O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
 
 /// How the file's own name is first opened: only to read its metadata,
 /// never through a link, which opens the link itself instead.
-const LOOK: c_int = O_PATH | O_NOFOLLOW | O_CLOEXEC;
+pub(super) const LOOK: c_int = O_PATH | O_NOFOLLOW | O_CLOEXEC;
 
 /// How the file is opened to read: never through a link ([`ELOOP`]),
 /// never waiting for a pipe's writer, and never taking a terminal as the
@@ -83,7 +83,7 @@ const READ: c_int = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC;
 /// [`file::Root`](crate::file::Root).
 #[derive(Debug)]
 pub(crate) struct Root {
-    folder: OwnedFd,
+    pub(super) folder: OwnedFd,
 }
 
 /// Holds the folder at `path` open: each of its names opened as
@@ -153,7 +153,7 @@ pub(crate) fn open_regular(path: &Path) -> Result<File, Error> {
 /// The names of the folders on the way to the file and the file's own,
 /// if `relative` is a plain relative path: one or more names, none of
 /// them `.` or `..`, and no root.
-fn names(relative: &Path) -> Result<(Vec<&OsStr>, &OsStr), Error> {
+pub(super) fn names(relative: &Path) -> Result<(Vec<&OsStr>, &OsStr), Error> {
     let mut names = Vec::new();
     for component in relative.components() {
         let Component::Normal(name) = component else {
@@ -174,7 +174,7 @@ fn names(relative: &Path) -> Result<(Vec<&OsStr>, &OsStr), Error> {
 /// The last of `folders`, each opened by its name in the one before it,
 /// the first in `root`; `None` when there are none, and the file lies in
 /// `root` itself.
-fn enter(root: BorrowedFd<'_>, folders: &[&OsStr]) -> Result<Option<OwnedFd>, Error> {
+pub(super) fn enter(root: BorrowedFd<'_>, folders: &[&OsStr]) -> Result<Option<OwnedFd>, Error> {
     let mut entered: Option<OwnedFd> = None;
     let mut reached = PathBuf::new();
     for name in folders {
@@ -200,9 +200,9 @@ fn enter(root: BorrowedFd<'_>, folders: &[&OsStr]) -> Result<Option<OwnedFd>, Er
 
 /// The file [`look`] found: its metadata, and the descriptor that holds
 /// it, so that its inode number stays its own until [`read`] compares.
-struct Looked {
+pub(super) struct Looked {
     _held: File,
-    metadata: fs::Metadata,
+    pub(super) metadata: fs::Metadata,
 }
 
 /// Opens `name` in `folder` only to read its metadata, and checks that it
@@ -250,7 +250,7 @@ fn read_by_path(path: &Path, looked: &Looked) -> Result<File, Error> {
 }
 
 /// `held`'s metadata, if it is a regular file's.
-fn looked(held: File, path: &Path) -> Result<Looked, Error> {
+pub(super) fn looked(held: File, path: &Path) -> Result<Looked, Error> {
     let metadata = held.metadata().map_err(|source| Error::Io {
         call: "fstat",
         source,
@@ -265,7 +265,7 @@ fn looked(held: File, path: &Path) -> Result<Looked, Error> {
 }
 
 /// `opened`, if it is the regular file `looked` holds.
-fn same(opened: File, looked: &Looked, path: &Path) -> Result<File, Error> {
+pub(super) fn same(opened: File, looked: &Looked, path: &Path) -> Result<File, Error> {
     let metadata = opened.metadata().map_err(|source| Error::Io {
         call: "fstat",
         source,
@@ -280,7 +280,7 @@ fn same(opened: File, looked: &Looked, path: &Path) -> Result<File, Error> {
 /// The error of an open to read: a link where none is followed
 /// ([`ELOOP`]) or a socket or a device with no driver ([`ENXIO`]) put at
 /// the name since it was looked at is not a regular file.
-fn refused(source: io::Error, path: &Path) -> Error {
+pub(super) fn refused(source: io::Error, path: &Path) -> Error {
     match source.raw_os_error() {
         Some(ELOOP | ENXIO) => not_regular(path),
         _ => Error::Io {
@@ -298,7 +298,7 @@ fn not_regular(path: &Path) -> Error {
 
 /// `name` as a C string, or an error if it holds a NUL byte, which no
 /// file's name can.
-fn c_name(name: &OsStr) -> Result<CString, Error> {
+pub(super) fn c_name(name: &OsStr) -> Result<CString, Error> {
     CString::new(name.as_bytes()).map_err(|_| Error::Io {
         call: "openat",
         source: io::Error::from(io::ErrorKind::InvalidInput),
@@ -307,11 +307,20 @@ fn c_name(name: &OsStr) -> Result<CString, Error> {
 
 /// Opens `name` in `folder` with `flags`, again while a signal interrupts
 /// it.
-fn open_at(folder: BorrowedFd<'_>, name: &CStr, flags: c_int) -> io::Result<OwnedFd> {
+///
+/// `flags` that hold `O_CREAT` are refused with
+/// [`io::ErrorKind::InvalidInput`] before any call, since `openat` would
+/// read a mode this three-argument call does not pass: `place`, which
+/// makes files, passes the mode itself (M4.20's security review).
+pub(super) fn open_at(folder: BorrowedFd<'_>, name: &CStr, flags: c_int) -> io::Result<OwnedFd> {
+    if flags & O_CREAT != 0 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     loop {
         // SAFETY: `name` is a C string that lives through the call, the
-        // borrow holds `folder` open, and none of the flags this module
-        // passes is `O_CREAT` or `O_TMPFILE`, so no mode is read.
+        // borrow holds `folder` open, and `flags` holds no `O_CREAT`,
+        // checked above, and no `O_TMPFILE`, which `sys` does not declare
+        // and no caller passes, so `openat` reads no mode.
         let fd = unsafe { openat(folder.as_raw_fd(), name.as_ptr(), flags) };
         if fd >= 0 {
             // SAFETY: `openat` succeeded, so `fd` is an open descriptor
@@ -768,6 +777,22 @@ mod tests {
         let flags = c_int::from_str_radix(octal.trim(), 8).expect("octal flags");
         let held = O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
         assert_eq!(flags & held, held);
+    }
+
+    /// M4.20's security review: `open_at` passes no mode, so it refuses
+    /// `O_CREAT` before any call, and makes nothing.
+    #[test]
+    fn open_at_refuses_o_creat_and_makes_nothing() {
+        let scratch = Scratch::new("open-at-creat");
+        let root = scratch.held();
+        let name = c_name(OsStr::new("made")).expect("a name");
+        let flags = cargobay_sys::linux::libc::O_WRONLY | O_CREAT | O_CLOEXEC;
+        let refused = open_at(root.folder.as_fd(), &name, flags);
+        assert_eq!(
+            refused.map(drop).map_err(|error| error.kind()),
+            Err(io::ErrorKind::InvalidInput)
+        );
+        assert!(!scratch.at("root/made").exists(), "nothing made");
     }
 
     #[test]

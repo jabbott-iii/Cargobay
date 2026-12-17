@@ -93,6 +93,17 @@ Built, with the roadmap task that built it:
   folder; while it is held, its file system cannot be unmounted;
   elsewhere `Error::Unsupported` — M4.18 (ADR-0090, ADR-0091,
   ADR-0092).
+- `file::Place`, the folder that holds a file beneath a `file::Root`,
+  opened from it one name at a time, refusing a link at any name, and
+  held while a save runs: `look` at the file's name without following a
+  link, `open_to_write` the regular file looked at, `create_beside` a
+  new file only where nothing is at its name (`file::NewFile::Private`,
+  0600, or `Usual`), `replace_with` it over the file's name with
+  `sys`'s `renameat`, which replaces the name, a link there included,
+  never the file a link names, `remove_beside` with `unlinkat`, and
+  `sync_folder`; and `file::set_permissions`, an open file's permission
+  bits, which `workspace::buffers` saves a folder's buffer with;
+  elsewhere `Error::Unsupported` — M4.20 (ADR-0093, ADR-0095).
 
 Not yet, with the roadmap task that adds it:
 

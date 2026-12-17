@@ -3709,7 +3709,39 @@ jabbott.dev, reads as the same design (human review).
   - Note (2026-12-15): ADR-0090 records this task, added as the user
     chose that day, from M4.17's security review.
 
-- [ ] **M4.20 — platform: a file saved beneath its folder's root; workspace: a buffer saves there**
+- [x] **M4.20 — platform: a file saved beneath its folder's root; workspace: a buffer saves there**
+  - Note (2026-12-16): ADR-0095 answers the `Decide first` line with the
+    option the user chose that day, the recommended one: `text` stays as
+    it is, `platform`'s `file::Place` makes, renames and removes the
+    files beneath the held root, and `workspace` runs the save through
+    it, encoding with `text::encoding::encode`.
+  - Note (2026-12-16): done. `workspace`'s unit tests put a link at the
+    file's name and at a folder on its way between a checked save's last
+    look and its rename, and between a write in place's open and its
+    write: the rename replaces the link, never what it names, and
+    otherwise every step stays in the folder it held. Its integration
+    tests refuse a link put at the file or a folder on its way since the
+    load, in every mode. 300 rounds of two buffers saved while a thread
+    swaps the file and the folder for links outside and back saved 311
+    times and asked 106 in one run, changing nothing outside. With the
+    save beneath the root turned off, 7 of the 8 new tests failed. The
+    security review's probes, 10 s a case and 4 savers, swapping the file
+    or a folder on its way for a link by rename and by
+    `RENAME_EXCHANGE`: no change outside in 1,512 to 61,546 saves a case,
+    checked or written in place, and no temporary file left; by path, the
+    same swaps changed files outside 204 to 1,525 times a case. The review
+    found two Low issues, both fixed with tests: a link or a pipe that
+    appeared between a save's first look and its last was renamed over
+    without a question (now `WorkspaceError::NotRegularFile`, as the first
+    look refuses it; the review's probe of it, rerun, refused all 6 cases
+    beneath the root), and `open.rs`'s `open_at` relied on callers in
+    `place.rs` never passing `O_CREAT` (it now refuses it). Left as it
+    is, as M4.19's load does: the error of a refused save is worded by a
+    look along the path, which reads metadata only. The order of a save's
+    steps now lives in `text::file` and in `workspace::buffers`
+    (ADR-0095). No benchmark covers saves, and the overview sets no budget
+    for one. Off Linux a folder's file saves by its path until M11.8 and
+    M12.2.
   - Depends: M4.19
   - Decide first: whether `cargobay-text`'s save gains a way to save
     through a folder held open, which makes this task change a fourth
