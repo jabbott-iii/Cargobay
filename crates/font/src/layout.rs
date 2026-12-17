@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Laying out text: [`line`], [`truncate`] and [`wrap`] turn a string in a
+//! Laying out text: [`line`](fn@line), [`truncate`] and [`wrap`] turn a string in a
 //! [`Style`] into [`Line`]s of positioned [`Glyph`]s, and [`metrics`] gives
 //! a style's ascent and descent.
 //!
@@ -77,7 +77,7 @@
 //!   nothing, and neither kerning nor letter-spacing comes before or
 //!   after it.
 //! - Every other character, control characters too, is drawn by the glyph
-//!   it resolves to; in [`line`] and [`truncate`], that includes line
+//!   it resolves to; in [`line`](fn@line) and [`truncate`], that includes line
 //!   breaks, which only [`wrap`] treats as such.
 //!
 //! A line's [`width`](Line::width) leaves out trailing spaces and tabs,

@@ -15,7 +15,7 @@
 //! `cargo xtask golden [--bless <scene>...]`: draws the golden scenes and
 //! compares each with its reference, `tests/golden/<scene>.qoi` (ADR-0044,
 //! `docs/04-quality.md` → "Golden frames"). Without `--bless` it is also a
-//! step of `ci` ([`check`]).
+//! step of `ci` ([`check`](fn@check)).
 //!
 //! Ported from nadir xtask `golden.rs`. Adapted for Cargobay: the scenes
 //! are CPU scenes, so no renderer is named or checked; each drawing crate
