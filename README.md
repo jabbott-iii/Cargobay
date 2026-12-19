@@ -57,8 +57,11 @@ file finder's index and
 ranking, each folder's session in the user data folder, the
 workbench (the explorer,
 tabs, up to four editor groups side by side, the trust prompt and the
-save's question), and find and replace in a file, with the same toggles,
-on worker threads, are built;
+save's question), find and replace in a file, with the same toggles,
+on worker threads, and, on Linux, watching a folder's included folders
+for changes, polling past the system's limit, and finding an open file
+changed on disk, reloaded when it has no unsaved changes and asked about
+before a save when it has, are built;
 and
 `cargo cb` opens a Linux window and runs the event-driven main loop,
 which waits until something happens and draws only what changed: it shows

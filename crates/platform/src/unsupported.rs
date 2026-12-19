@@ -18,8 +18,8 @@
 //! New in Cargobay. Opening a window fails with [`Error::Unsupported`], so
 //! no window, and no waker, ever exists here: both types are empty, and
 //! their methods cannot be called. The user's and the tools' folders, the
-//! file metadata a save checks, and the opens of a file that a read uses,
-//! fail the same way.
+//! file metadata a save checks, the opens of a file that a read uses, and
+//! a folder watcher (M4.21), fail the same way.
 
 use core::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -213,7 +213,7 @@ impl Window {
     }
 }
 
-/// A waker of a window that cannot exist.
+/// A waker of a window or watcher that cannot exist.
 #[derive(Clone)]
 pub(crate) struct Waker {
     never: Infallible,
@@ -221,6 +221,38 @@ pub(crate) struct Waker {
 
 impl Waker {
     pub(crate) fn wake(&self) {
+        match self.never {}
+    }
+}
+
+/// A folder watcher, which cannot exist here.
+pub(crate) struct Watcher {
+    never: Infallible,
+}
+
+impl Watcher {
+    /// Fails: this system has no file watching yet.
+    pub(crate) fn new() -> Result<Self, Error> {
+        Err(unsupported("file watching"))
+    }
+
+    pub(crate) fn watch(&mut self, _folder: &Path) -> Result<i32, Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn unwatch(&mut self, _wd: i32) -> Result<(), Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn wait(
+        &mut self,
+        _deadline: Option<Instant>,
+        _events: &mut Vec<crate::watch::Event>,
+    ) -> Result<(), Error> {
+        match self.never {}
+    }
+
+    pub(crate) fn waker(&self) -> Waker {
         match self.never {}
     }
 }
@@ -253,6 +285,18 @@ mod tests {
                 "{found:?}"
             );
         }
+    }
+
+    #[test]
+    fn no_watcher_is_made_and_it_says_why() {
+        let found = Watcher::new().err();
+        assert!(
+            matches!(
+                found,
+                Some(Error::Unsupported { what: "file watching", os }) if os == std::env::consts::OS
+            ),
+            "{found:?}"
+        );
     }
 
     #[test]

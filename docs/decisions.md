@@ -8300,3 +8300,160 @@ to its new name.
 - **Revisit when:** users ask to open a folder from inside Cargobay, or to
   replace across files; or a search started as the user types shows in
   a profile as work that holds up a worker another job waits for.
+
+## ADR-0097 — M4.5 splits: M4.21 builds file watching headless (inotify in `platform`, the watcher and its polling fallback in `workspace`, and an open file changed on disk in `buffers`); M4.5 keeps the editor and the binary; a clean buffer reloads, a modified one asks at its save
+
+- **Status:** Accepted
+- **Date:** 2026-12-17
+- **Context:**
+  - M4.5 (`platform: file watching (Linux)`) says, in one line, "inotify
+    watcher with debounce and polling fallback", and accepts "external
+    edits reload or prompt correctly; watcher limits produce the fix-it
+    message". It has no `Decide first` line.
+  - Reading the code and the docs on 2026-12-17 to start it showed that
+    the task reaches five crates: `sys` (the inotify declarations),
+    `platform` (`watch`), `workspace` (`watch`, with the debounce and the
+    polling, and `buffers`' "external-change detection and reload/merge
+    prompts", `docs/subsystems/editor.md`), `editor` (the prompt) and the
+    binary (the watcher's thread, reloading the settings, ADR-0067, and
+    the explorer and the finder following changes, ADR-0085). `CLAUDE.md`
+    asks that a task past three crates stop, and earlier ones split
+    (ADR-0068, ADR-0085).
+  - Nothing says what happens to a buffer whose file another program
+    changes: whether it reloads, when it asks, or what a merge is.
+    A merge needs a view of two texts' differences, which is M8.3's diff
+    view.
+  - Nothing says what is watched. inotify takes one watch per folder, and
+    a user's watches are limited by `fs.inotify.max_user_watches` (135,789
+    on the machine this was asked on, kernel 7.2). A build writes
+    thousands of files under `target/`, which the ignore rules leave out
+    of the explorer's dimmed rows, search and the finder (ADR-0085).
+  - Nothing says how long changes are gathered, how often a folder that
+    is not watched is polled, or what an overflow of the kernel's queue
+    (`IN_Q_OVERFLOW`, 16,384 events here) does.
+  - On 2026-12-17 the user was asked the four questions, each with a
+    recommended option.
+- **Decision** (the user chose the recommended option of each of the
+  four on 2026-12-17):
+  - **M4.5 splits in two.** A new task, M4.21, builds the part without a
+    window, in three crates: `sys`'s inotify declarations,
+    `platform::watch` (one inotify instance, one watch per folder, its
+    events, a wait that a `Waker` ends, and the limit's error with its
+    fix), `workspace::watch` (what is watched, the gathering, the polling
+    fallback) and `workspace::buffers`' detection of a change on disk.
+    M4.5 keeps `editor` and the binary: the watcher's thread, the
+    question, reloading the settings, and the explorer and the finder
+    following changes. M4.5 depends on M4.21.
+  - **A buffer without unsaved changes reloads; one with them asks at
+    its save,** as Visual Studio Code does. When its file changes on
+    disk, a buffer whose text is the one last loaded or saved reloads at
+    once, as one step of its undo history, so undo brings back the text
+    it had. A buffer with unsaved changes keeps them and is marked
+    changed on disk; its next save asks: overwrite, reload (dropping the
+    changes, which undo brings back), or cancel. A deleted file keeps its
+    buffer, marked deleted, and a save makes the file again. A merge
+    waits for M8.3's diff view, as a backlog item.
+  - **The folders the ignore rules include are watched,** walked as
+    search walks them (ADR-0085), with the folders that hold the files
+    the caller names: open buffers' files and the settings files, of
+    which only those names are reported. Ignored folders such as
+    `target/` and `.git` are not watched, so a build neither floods the
+    watcher nor takes the user's watches; the explorer reads an ignored
+    folder again when it is opened.
+  - **Changes are gathered for 100 ms, and polled every 2 s past the
+    limit.** Changes are reported once 100 ms pass with no new one, and
+    never held more than 1 s. A folder that cannot be watched because
+    the limit is reached is polled every 2 s, comparing each entry's
+    kind, size and time of change, and the user is told once, with the
+    fix: raise `fs.inotify.max_user_watches` with `sysctl`, and keep it
+    in a file in `/etc/sysctl.d/`. An overflow reports that everything
+    may have changed, and the folder is walked again.
+  - Chosen in M4.21, within those answers, for the user's review:
+    - The "changed on disk" question is bound to the change it is about,
+      as a save's answers are (ADR-0070): `Buffers::save` refuses a
+      buffer marked changed on disk with `WorkspaceError::ChangedOnDisk`,
+      and only the answer "overwrite" to that change
+      (`SaveMode::Overwrite`) lets the save run. A change seen after the
+      question asks again; a check that finds the same text again keeps
+      the answer. While the buffer is marked, every other save is
+      refused, the answers "save as a new file" and "write in place" to
+      a save's question included, so no answer to another question
+      writes over a change it was not about. A save is refused while a
+      check of its buffer runs (`WorkspaceError::CheckInFlight`), as a
+      check is while a save runs, so a save cannot start, and ask, while
+      a check is finding a change its answer would write over (found by
+      the security review).
+    - A reload is one edit through the history (ADR-0020): it replaces
+      the span between the two texts' common start and common end, so an
+      editor's cursors outside it stay where they were, and it is then
+      marked saved.
+    - Whether a file changed is decided by its text and format, read
+      beneath the buffer's folder's root (M4.19) and compared, on a
+      worker, with the text last loaded or saved, which each buffer
+      keeps. So Cargobay's own save, which the watcher also reports, is
+      no change, and a change that leaves the text as it was is none
+      either.
+    - Paths are watched by name, without following a link at the
+      folder's own name (`IN_DONT_FOLLOW`); a link swapped in at a folder
+      above can make a watch report another folder's names. A watch only
+      says which paths to look at again: every read of a file still goes
+      beneath the folder's held root and refuses links (M4.17 to M4.20).
+      A polled folder is listed by its path, checked before and after to
+      be reached without a link, as the explorer's listing is; a link
+      swapped in and back between the two checks can still make a poll
+      report another folder's names.
+    - `workspace::watch` can be given a limit on its watches below the
+      system's, which its tests use to reach the polling fallback; by
+      default it has none of its own. From the security review, it
+      watches or polls at most 100,000 folders of the folder
+      (`WatchOptions::most_folders`, `WorkspaceError::TooManyFolders`), as
+      many as the finder indexes files, so that an untrusted folder of a
+      million folders cannot take every watch the user's programs share;
+      the listings it polls hold at most 100,000 entries in all
+      (`WatchOptions::most_polled`, `WorkspaceError::TooManyPolled`), a
+      folder past them only tried again to watch; a folder made deeper
+      than search's walk goes (256 folders) is not watched; and the
+      overflows in one batch of events walk the folder once.
+- **Consequences:**
+  - Good: two reviews, each within three crates; M4.21 is tested without
+    a window, with real inotify in temporary folders.
+  - Good: an outside change never overwrites unsaved work, and a reload
+    is undone like any edit. A build in `target/` costs no watches and no
+    events.
+  - Bad: the roadmap gains a task, and M4.5 waits for it. A change to a
+    file in an ignored folder that is not open is not reported, so an
+    open ignored folder in the explorer is up to date only when read
+    again. A change to `.git/info/exclude`, inside `.git`, which is never
+    watched, is seen only when the folder is walked again.
+  - Bad: past the limit, each folder polled costs a listing and a look at
+    each entry every 2 s, on the watcher's thread, at most 100,000
+    entries in all. Past 100,000 folders, or that many polled entries,
+    changes in the rest are not seen until the folder is given again or
+    they can be watched.
+  - Bad: `buffers::SaveMode`, which is not `#[non_exhaustive]`, gains
+    the variant `Overwrite`, which breaks a caller that matches it with
+    no wildcard arm: a break of a public API, recorded here (`AGENTS.md`
+    rule 10). Nothing in the workspace matches it so; the binary uses
+    `matches!`.
+  - Follow-up: M4.21 builds the four parts above, with their tests and
+    docs; M4.5 shows the question, reloads the settings, follows changes
+    in the explorer and the finder, and runs the watcher's thread; a
+    backlog row for merging an outside change with unsaved ones.
+- **Alternatives considered:**
+  - Three tasks (`sys` and `platform`; `workspace`; `editor` and the
+    binary): smaller reviews, one more task to track.
+  - M4.5 whole: one review of five crates, past `CLAUDE.md`'s limit.
+  - Asking at once when a modified buffer's file changes (as JetBrains'
+    IDEs do), or about every change, even of a clean buffer: more
+    interruptions; asking about every change is noisy when a build tool
+    or Git rewrites many files.
+  - Watching only what is open (buffers' folders, the explorer's open
+    folders): fewest watches, but the finder's index would not follow
+    changes. Watching every folder, ignored ones too: exact everywhere,
+    but `target/` alone can hold thousands of folders.
+  - Gathering for 50 ms and polling every 1 s, or 300 ms and 5 s: faster
+    to show, or cheaper.
+- **Revisit when:** users ask to merge an outside change with unsaved
+  ones (with M8.3's diff view); a folder in normal use needs more
+  watches than the system allows; or an ignored folder's changes must
+  show without opening it again.

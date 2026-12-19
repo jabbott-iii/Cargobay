@@ -26,7 +26,9 @@ crates/sys/src/
 │   │                     # getxattr, setxattr (for platform's tests), ENODATA/EOPNOTSUPP/E2BIG (M4.14);
 │   │                     # openat (O_RDONLY, O_PATH, O_DIRECTORY, O_NOFOLLOW, O_NOCTTY), ENOTDIR/ELOOP/ENXIO,
 │   │                     # mkfifo (for platform's tests) (M4.17; ADR-0089);
-│   │                     # later inotify_* (M4.5), kill (safe, M5.7; ADR-0074),
+│   │                     # inotify_init1 (safe), inotify_add_watch, inotify_rm_watch, inotify_event,
+│   │                     # the IN_* bits used, EMFILE/ENOSPC/EINVAL (M4.21; ADR-0097);
+│   │                     # later kill (safe, M5.7; ADR-0074),
 │   │                     # posix_openpt/grantpt/unlockpt/ptsname_r, setsid, ioctl TIOCSCTTY (M5.9),
 │   │                     # termios, ioctl TIOCGWINSZ, sigaction (M7.1)
 │   ├── evdev.rs          # the kernel's KEY_* codes that map to a Key; X reports them + 8 (ADR-0039)
@@ -107,7 +109,7 @@ crates/sys/src/
 | `terminal` | For the TUI: raw mode guard (restores on drop, panic and signals), size, resize events, stdin reader |
 | `pty` | `Pty::spawn(argv, env, cwd, size)` → master reader/writer, resize, child handle; the child starts through `std::process::Command` (ADR-0074) |
 | `process` | Low-level spawn helpers `toolchain` builds on, over `std::process::Command` (ADR-0074): pipes, process groups, kill-tree |
-| `watch` | Directory watching (inotify / FSEvents / ReadDirectoryChangesW) |
+| `watch` | `Watcher::new()`: one inotify instance, `IN_CLOEXEC` and `IN_NONBLOCK`; `watch(folder)` → `WatchId`, one watch a folder (the same folder by two paths is one watch), made with `IN_ONLYDIR`, `IN_DONT_FOLLOW` and `IN_EXCL_UNLINK`, so a link at the folder's own name is refused (`Error::NotAFolder`); `unwatch(id)`, a watch that ended already being no error; `wait(deadline, &mut Vec<Event>)`, which a deadline or a `Waker` from `waker()` ends, as a window's wait: `Event::Entry { watch, name, change, folder }` (`Change`: `Created`, `Modified` for a write, new metadata or a close after writing, `Removed`, `MovedOut`, `MovedIn`), `FolderGone` (the folder removed, renamed or unmounted), `Ended`, `Overflow` and `Woken`; `Error::WatchLimit { limit, current }` past `fs.inotify.max_user_watches` or `max_user_instances`, read from `/proc/sys/fs/inotify`, whose message gives the `sysctl` and `/etc/sysctl.d/` fix (M4.21, ADR-0097). FSEvents from M11.8, `ReadDirectoryChangesW` from M12.2; until then `Error::Unsupported` |
 | `paths` | `user_dirs()`: `UserDirs`, the config, data, cache and log folders per OS |
 | `file` | `Place::open(&root, relative)`: the folder that holds a file beneath a held `Root`, opened from it one name at a time with `O_NOFOLLOW`, held while a save runs: `look()` the file's name without following a link (`None` when nothing is there, `Error::NotRegularFile` for a link or anything but a regular file), `open_to_write()` the regular file looked at, opened with `O_WRONLY`, `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, `create_beside(name, NewFile)` a new file only where nothing is at the name (`NewFile::Private`, 0600, or `NewFile::Usual`, 0666 less the umask), `replace_with(name)` that file renamed over the name with `renameat(2)`, `remove_beside(name)` with `unlinkat(2)`, and `sync_folder()`, skipped where the folder cannot be opened to read or the file system refuses; `set_permissions(&File, bits)`: an open file's permission bits (M4.20, ADR-0095); `metadata(path)`: a file's link count, `Owner` (user and group), permission bits and identity (`FileId`: device, inode number and birth time, M4.12, ADR-0070), links followed, and `metadata_of(&File)` the same for an open file (M4.12); `new_file_owner(folder)`: the owner and group of a file this process makes there (M4.10, ADR-0068); `process_owner()`: this process's effective user and group, which `workspace::trust::check` compares the folders on a path with (M4.14, ADR-0077); `acl(path)`: the `Acl` a file has beside its permission bits (`Posix`, `Nfs4` or `Smb`), links followed, from the length of each attribute that holds one, read through `getxattr(2)`, since `std` reads no extended attribute (M4.14, ADR-0078); `Root::open(path)`: a folder held open to open files beneath, one `O_PATH`, `O_DIRECTORY`, `O_NOFOLLOW` descriptor that its clones share, each name of its path opened in the one before from `/` or the current folder, refusing a link at every name (`Error::NotAFolder`) (M4.18, ADR-0091, ADR-0092); `open_beneath(&root, relative)`: a regular file opened to read beneath a held folder, starting from its descriptor, never its path, each folder on the way opened by its name in the one before with `openat(2)` and `O_NOFOLLOW`, the file's own name checked with `O_PATH` first, which opens no pipe or device, then opened with `O_NOFOLLOW`, `O_NONBLOCK` and `O_NOCTTY` and checked to be the same file, refusing a link at every name (`Error::NotAFolder`, `Error::NotRegularFile`) and a path that is not plain and relative (`Error::NotBeneath`); `open_regular(path)`: the same two opens by the path, links followed, for the user's own files (M4.17, ADR-0087, ADR-0089) |
 | `dirs` | Standard tool locations: `android_sdk()`, `rustup_home()` |
@@ -137,6 +139,14 @@ crates/sys/src/
   (ADR-0043).
 - `paths` and `dirs` only find paths: they make no folder. Off Linux they
   fail with `Error::Unsupported` until M11.8 and M12.2.
+- A `watch::Watcher` only says which names changed: it reads no file.
+  Its watch holds a folder, not a path, so a folder renamed keeps
+  reporting under its new name until it is unwatched; a link at a folder
+  above the one watched is followed when the watch is made, as inotify
+  looks paths up, and the reads that follow go through `file`, which
+  follows none (ADR-0097). One wait reads at most 1 MiB of events (64
+  reads of 16 KiB), so a flood never holds it, and its descriptors are
+  close-on-exec.
 - `file` changes nothing but through a `Place` and `set_permissions`,
   which a save uses (M4.20, ADR-0095): a `Place` writes only the regular
   file at its name, opened without following a link, makes a file only
@@ -247,7 +257,17 @@ crates/sys/src/
   what the link names; keep the folder held when a link takes its name;
   remove a name and a link itself; sync the folder, and skip one that
   cannot be read; and hold the folder only to look names up in,
-  close-on-exec. The window tests are
+  close-on-exec. `linux::watch`'s tests (M4.21) watch a folder and see
+  an entry made, written, moved in and out and removed, and a folder
+  made and removed, each with its name and kind; the folder removed or
+  renamed is gone, and a removed one's watch ends; one folder by two
+  paths is one watch; a link, a file and a missing path are refused; a
+  deadline ends a wait with nothing, and a waker on another thread ends
+  one with `Woken`; each event mask maps to its event, events are parsed
+  one after another with their padding, and one not held whole ends the
+  parse; and the instance is close-on-exec and non-blocking. `sys`'s own
+  test watches a folder, reads the event of an entry made in it, and
+  ends the watch. The window tests are
   `#[cfg(test)]` tests inside
   `platform`'s library, since only its library target may call Xlib,
   and they run only with `CARGOBAY_IT_X11=1`, printing `SKIPPED:`

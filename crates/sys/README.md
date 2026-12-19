@@ -87,10 +87,14 @@ Built, with the roadmap task that built it:
   `XGetWindowProperty`, `XFree`, `XSetSelectionOwner`,
   `XGetSelectionOwner`, `XNextRequest`, `XConvertSelection`,
   `XSendEvent`), which makes it 50 — M2.7.
+- Watching folders (ADR-0097): `inotify_init1` (declared `safe`, as it
+  takes no pointer or descriptor, ADR-0074), `inotify_add_watch`,
+  `inotify_rm_watch`, `inotify_event` with its layout asserted, the
+  `IN_*` bits `platform` uses, and `EMFILE`, `ENOSPC` and `EINVAL` —
+  M4.21.
 
 Not yet, with the roadmap task that adds it:
 
-- file watching (inotify) — M4.5.
 - `kill` for processes, which start through `std::process` (ADR-0074:
   `unsafe` only where nothing safe does the job), and the PTY's
   declarations — M5.7, M5.9.

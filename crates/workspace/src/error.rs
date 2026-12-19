@@ -264,6 +264,15 @@ pub enum WorkspaceError {
         /// The buffer's file.
         path: PathBuf,
     },
+    /// A check of this buffer's file is running
+    /// ([`Buffers::check`](crate::buffers::Buffers::check) or
+    /// [`Buffers::reload`](crate::buffers::Buffers::reload)): a save waits
+    /// for it, so that it never writes over a change the check is finding
+    /// (ADR-0097).
+    CheckInFlight {
+        /// The buffer's file.
+        path: PathBuf,
+    },
     /// An answer to another buffer's save question was given to this
     /// buffer's save, which would write this buffer's text where the user
     /// answered for another's ([`crate::buffers::Answer`], ADR-0070).
@@ -309,6 +318,62 @@ pub enum WorkspaceError {
     Query {
         /// Why, with the offset in the pattern where it went wrong.
         source: RegexError,
+    },
+    /// No [watcher](crate::watch) could be made, or its wait failed, so
+    /// nothing is watched (M4.21): the system has no file watching yet
+    /// (`cargobay_platform::Error::Unsupported`), or allows the user no more
+    /// inotify instances (`cargobay_platform::Error::WatchLimit`, whose
+    /// message says how to raise the limit).
+    Watcher {
+        /// What `cargobay-platform` reported.
+        source: cargobay_platform::Error,
+    },
+    /// A folder could not be watched, so the [watcher](crate::watch)
+    /// polls it instead (M4.21): the system allows the user no more
+    /// inotify watches (`cargobay_platform::Error::WatchLimit`, whose
+    /// message says how to raise the limit), or the folder could not be
+    /// read.
+    Watch {
+        /// The folder.
+        path: PathBuf,
+        /// What `cargobay-platform` reported.
+        source: cargobay_platform::Error,
+    },
+    /// The [watcher](crate::watch) holds as many watches as its
+    /// [`WatchOptions::most_watches`](crate::watch::WatchOptions::most_watches)
+    /// allows, so it polls the folders past them (M4.21).
+    TooManyWatches {
+        /// The most it holds.
+        most: usize,
+    },
+    /// The [watcher](crate::watch) watches or polls as many folders of its
+    /// folder as its
+    /// [`WatchOptions::most_folders`](crate::watch::WatchOptions::most_folders)
+    /// allows, so it leaves out the others: their changes are not seen
+    /// (M4.21).
+    TooManyFolders {
+        /// The most it tracks.
+        most: usize,
+    },
+    /// The listings of the folders the [watcher](crate::watch) polls hold
+    /// as many entries as its
+    /// [`WatchOptions::most_polled`](crate::watch::WatchOptions::most_polled)
+    /// allows, so a folder past them is not polled until it can be
+    /// watched (M4.21).
+    TooManyPolled {
+        /// The most entries they hold.
+        most: usize,
+    },
+    /// The buffer's file changed on disk since it was loaded or saved, and
+    /// the buffer has changes that are not saved, so a save would replace
+    /// what another program wrote: it is refused until the answer
+    /// "overwrite" to that change
+    /// ([`Buffer::disk`](crate::buffers::Buffer::disk),
+    /// [`SaveMode::Overwrite`](crate::buffers::SaveMode::Overwrite),
+    /// M4.21, ADR-0097).
+    ChangedOnDisk {
+        /// The buffer's file.
+        path: PathBuf,
     },
 }
 
@@ -433,6 +498,11 @@ impl fmt::Display for WorkspaceError {
                 "`{}` is being saved already; a save waits for the last one",
                 path::display(path)
             ),
+            Self::CheckInFlight { path } => write!(
+                f,
+                "`{}` is being checked for changes on disk; a save waits for the check",
+                path::display(path)
+            ),
             Self::AnswerToAnotherBuffer { path, asked } => write!(
                 f,
                 "the answer is to buffer {}'s question, not to `{}`'s",
@@ -458,6 +528,33 @@ impl fmt::Display for WorkspaceError {
                 path::display(folder)
             ),
             Self::Query { source } => write!(f, "the search pattern is not valid: {source}"),
+            Self::Watcher { source } => write!(f, "cannot watch files for changes: {source}"),
+            Self::Watch { path, source } => write!(
+                f,
+                "cannot watch `{}` for changes, so it is checked now and then instead: {source}",
+                path::display(path)
+            ),
+            Self::TooManyWatches { most } => write!(
+                f,
+                "Cargobay watches at most {most} folders for changes, and checks the others now \
+                 and then"
+            ),
+            Self::TooManyFolders { most } => write!(
+                f,
+                "Cargobay watches at most {most} folders of a folder for changes, and does not \
+                 see changes in the others"
+            ),
+            Self::TooManyPolled { most } => write!(
+                f,
+                "Cargobay checks at most {most} entries of the folders it cannot watch, and does \
+                 not see changes in the others until it can watch them"
+            ),
+            Self::ChangedOnDisk { path } => write!(
+                f,
+                "`{}` changed on disk since it was opened or saved: overwrite it, or reload it, \
+                 which replaces the changes not saved",
+                path::display(path)
+            ),
         }
     }
 }
@@ -471,6 +568,7 @@ impl Error for WorkspaceError {
             Self::Save { source, .. } | Self::Load { source, .. } => Some(source),
             Self::Unwritable { reason, .. } => Some(reason.as_ref()),
             Self::Query { source } => Some(source),
+            Self::Watcher { source } | Self::Watch { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -550,5 +648,83 @@ mod tests {
         };
         assert!(error.source().is_some());
         assert!(error.to_string().contains("does not read"), "{error}");
+    }
+
+    #[test]
+    fn a_folder_not_watched_names_it_escaped_and_gives_the_limits_fix() {
+        let error = WorkspaceError::Watch {
+            path: PathBuf::from("/p/\u{202e}src"),
+            source: cargobay_platform::Error::WatchLimit {
+                limit: cargobay_platform::watch::Limit::Watches,
+                current: Some(8_192),
+            },
+        };
+        assert_eq!(
+            error.to_string(),
+            "cannot watch `/p/\\u{202e}src` for changes, so it is checked now and then instead: \
+              the system allows no more inotify watches (fs.inotify.max_user_watches is 8192): \
+              raise the limit with sudo sysctl fs.inotify.max_user_watches=524288, and keep it \
+              after a restart with the line fs.inotify.max_user_watches=524288 in a file in \
+              /etc/sysctl.d/"
+        );
+        assert!(error.source().is_some());
+        let error = WorkspaceError::Watcher {
+            source: cargobay_platform::Error::Unsupported {
+                what: "file watching",
+                os: "macos",
+            },
+        };
+        assert!(
+            error
+                .to_string()
+                .starts_with("cannot watch files for changes: Cargobay has no file watching"),
+            "{error}"
+        );
+        assert!(error.source().is_some());
+        let error = WorkspaceError::TooManyWatches { most: 3 };
+        assert_eq!(
+            error.to_string(),
+            "Cargobay watches at most 3 folders for changes, and checks the others now and then"
+        );
+        assert!(error.source().is_none());
+        let error = WorkspaceError::TooManyFolders { most: 3 };
+        assert_eq!(
+            error.to_string(),
+            "Cargobay watches at most 3 folders of a folder for changes, and does not see \
+             changes in the others"
+        );
+        assert!(error.source().is_none());
+        let error = WorkspaceError::TooManyPolled { most: 3 };
+        assert_eq!(
+            error.to_string(),
+            "Cargobay checks at most 3 entries of the folders it cannot watch, and does not see \
+             changes in the others until it can watch them"
+        );
+        assert!(error.source().is_none());
+    }
+
+    #[test]
+    fn a_file_changed_on_disk_says_what_a_save_would_do() {
+        let error = WorkspaceError::ChangedOnDisk {
+            path: PathBuf::from("src/\u{202e}lib.rs"),
+        };
+        assert_eq!(
+            error.to_string(),
+            "`src/\\u{202e}lib.rs` changed on disk since it was opened or saved: overwrite it, \
+              or reload it, which replaces the changes not saved"
+        );
+        assert!(error.source().is_none());
+    }
+
+    #[test]
+    fn a_save_during_a_check_says_it_waits() {
+        let error = WorkspaceError::CheckInFlight {
+            path: PathBuf::from("src/\u{202e}lib.rs"),
+        };
+        assert_eq!(
+            error.to_string(),
+            "`src/\\u{202e}lib.rs` is being checked for changes on disk; a save waits for the check"
+        );
+        assert!(error.source().is_none());
     }
 }

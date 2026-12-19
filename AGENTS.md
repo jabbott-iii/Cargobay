@@ -344,7 +344,27 @@ tasks.
   ranking each query on a worker, an older ranking dropped, and Enter
   opens the file chosen; `ui`'s `Palette::set_empty_text`; with
   `crates/editor/tests/search.rs`, and the project search budget met on
-  the reference machine (M4.4, ADR-0096).
+  the reference machine (M4.4, ADR-0096); and file watching without a
+  window: in `cargobay-sys` inotify's functions, its event and its bits;
+  in `cargobay-platform`, on Linux, `watch`: one inotify instance,
+  close-on-exec and non-blocking, one watch a folder, never through a
+  link at its name, its events, a wait that a deadline or a waker ends,
+  and `Error::WatchLimit`, whose message gives the `sysctl` fix; in
+  `cargobay-workspace` `watch`: a `Watcher`, run on a thread of its own,
+  watching the folders the ignore rules include, walked as search walks
+  them, and the folders of files it is named, following folders made,
+  removed and renamed and ignore files changed, gathering changes until
+  100 ms pass with none, at most 1 s, and reporting them as paths, or as
+  everything past 10,000 or after an overflow, polling every 2 s a
+  folder past the system's limit, reported once, or missing, at most
+  100,000 folders and 100,000 polled entries; and in `buffers` a file
+  changed on disk: `Buffers::check` and `Buffers::reload`, a job that
+  reads the file as a load does and compares it with the text last
+  loaded or saved, a buffer with no unsaved changes reloaded as one undo
+  step, one with them marked `Disk::Changed`, its save refused until the
+  answer "overwrite" to that change (`SaveMode::Overwrite`), a file gone
+  marked `Disk::Deleted`, and a save refused while a check runs (M4.21,
+  ADR-0097).
 - **Not built:** everything else. 11 of the 26 workspace members are empty
   crates with a doc comment. Each crate's `README.md` says what it has and
   which tasks add the rest.

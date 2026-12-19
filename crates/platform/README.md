@@ -104,10 +104,17 @@ Built, with the roadmap task that built it:
   `sync_folder`; and `file::set_permissions`, an open file's permission
   bits, which `workspace::buffers` saves a folder's buffer with;
   elsewhere `Error::Unsupported` — M4.20 (ADR-0093, ADR-0095).
+- `watch`: a `Watcher` over one inotify instance, close-on-exec and
+  non-blocking, with one watch a folder, never through a link at the
+  folder's own name; its events (an entry made, written, removed or
+  moved in or out, by name and kind, and the folder itself gone), and a
+  wait on them that a deadline or an `events::Waker` from any thread
+  ends, as a window's wait; past the user's inotify limits,
+  `Error::WatchLimit`, whose message names the setting and gives the
+  `sysctl` fix; elsewhere `Error::Unsupported` — M4.21 (ADR-0097).
 
 Not yet, with the roadmap task that adds it:
 
-- `watch` (inotify) — M4.5.
 - `process` on Linux — M5.7.
 - `pty` on Linux — M5.9.
 - `terminal`, the raw-mode guard for the TUI — M7.1.

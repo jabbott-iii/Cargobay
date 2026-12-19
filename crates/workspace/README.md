@@ -153,10 +153,29 @@ Built, with the roadmap task that built it:
   `WorkspaceError::NotBrowsable`. A buffer of no folder saves by its
   path, following links; so does every buffer off Linux, until M11.8 and
   M12.2 — M4.20 (ADR-0093, ADR-0095).
+- `watch`: a `Watcher`, run on a thread of its own, that watches the
+  folders a folder's ignore rules include, walked as search walks them,
+  and the folders of files it is given, for those names alone; it
+  follows folders made, removed and renamed and ignore files changed;
+  gathers changes until 100 ms pass with none, at most 1 s, and reports
+  them as paths, or as everything past 10,000 or after an overflow; and
+  polls every 2 s a folder past the system's limit on watches, which it
+  reports once with the fix, or a folder that is missing; at most 100,000
+  folders and 100,000 polled entries. And in
+  `buffers`, a file changed on disk: `Buffers::check` and
+  `Buffers::reload`, a job that reads the file as a load does and
+  compares it with the text last loaded or saved; a buffer with no
+  unsaved changes reloaded as one undo step; one with them marked
+  `Disk::Changed`, its save refused with `WorkspaceError::ChangedOnDisk`
+  until the answer "overwrite" to that change (`SaveMode::Overwrite`);
+  a file gone marked `Disk::Deleted`, and made again by a save — M4.21
+  (ADR-0097).
 
 Not yet, with the roadmap task that adds it:
 
-- `watch` — M4.5.
+- the watcher's thread in the binary, the question in the window,
+  reloading the settings, and the explorer and the finder following
+  changes — M4.5.
 
 Tasks and their state are in [`docs/roadmap.md`](../../docs/roadmap.md).
 

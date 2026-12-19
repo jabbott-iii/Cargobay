@@ -20,7 +20,11 @@
 //! a checked save, and stale results are dropped (M4.11, M4.12, ADR-0068,
 //! ADR-0069, ADR-0070). A folder's file loads beneath the root the folder
 //! holds open, a file outside it does not load, and links swapped in while
-//! loads run never load a file outside (M4.19, ADR-0090).
+//! loads run never load a file outside (M4.19, ADR-0090). A file changed
+//! on disk reloads a clean buffer as one undo step, marks a modified one,
+//! whose save waits for the answer to that change, and marks a deleted
+//! one, which a save makes again; a check made before a save or a later
+//! check is stale (M4.21, ADR-0097).
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -33,7 +37,8 @@ use std::time::Instant;
 use cargobay_text::{FileStep, Group, Place, Selection, TextError, Transaction};
 use cargobay_workspace::WorkspaceError;
 use cargobay_workspace::buffers::{
-    BufferId, Buffers, LARGE_FILE_BYTES, Opened, ReadOnly, SaveMode, SaveQuestion, SaveReport,
+    BufferId, Buffers, CheckReport, Disk, LARGE_FILE_BYTES, Opened, ReadOnly, SaveMode,
+    SaveQuestion, SaveReport,
 };
 use cargobay_workspace::folder::Folder;
 
@@ -1326,4 +1331,478 @@ fn links_swapped_in_while_saving_never_change_a_file_outside() {
         counted.saved,
         counted.asked
     );
+}
+
+/// Checks `id`'s file, running the check on another thread.
+fn check(buffers: &mut Buffers, id: BufferId) -> CheckReport {
+    let job = buffers.check(id).expect("a check starts");
+    let done = thread::spawn(move || job.run()).join().expect("the worker");
+    buffers.finish_check(done)
+}
+
+/// Reloads `id` from its file, running the read on another thread.
+fn reload(buffers: &mut Buffers, id: BufferId) -> CheckReport {
+    let job = buffers.reload(id).expect("a reload starts");
+    let done = thread::spawn(move || job.run()).join().expect("the worker");
+    buffers.finish_check(done)
+}
+
+/// Undoes the buffer's last step.
+fn undo(buffers: &mut Buffers, id: BufferId) {
+    let (text, history) = buffers.get_mut(id).expect("open").edit().expect("editable");
+    history.undo(text).expect("undo").expect("a step to undo");
+}
+
+fn text_of(buffers: &Buffers, id: BufferId) -> String {
+    buffers.get(id).expect("open").text().to_string()
+}
+
+#[test]
+fn a_clean_buffer_reloads_a_change_on_disk_as_one_undo_step() {
+    let scratch = Scratch::new("reload-clean");
+    let path = scratch.file("list.txt", b"one\ntwo\nthree\n");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    fs::write(&path, b"one\n2\nthree\n").expect("another program writes");
+
+    let report = check(&mut buffers, id);
+    let CheckReport::Reloaded {
+        id: reloaded,
+        version,
+        changes,
+    } = report
+    else {
+        panic!("reloaded: {report:?}");
+    };
+    assert_eq!((reloaded, version.get()), (id, 1));
+    let [change] = changes.as_slice() else {
+        panic!("one change set: {changes:?}");
+    };
+    let replaced: Vec<(usize, usize)> = change
+        .changes()
+        .map(|one| (one.old.start, one.old.end))
+        .collect();
+    assert_eq!(replaced, [(4, 7)], "only the span that changed");
+    let buffer = buffers.get(id).expect("open");
+    assert_eq!(buffer.text().to_string(), "one\n2\nthree\n");
+    assert_eq!(buffer.version(), version);
+    assert!(
+        !buffer.is_modified(),
+        "the reloaded text is the one on disk"
+    );
+    assert_eq!(buffer.disk(), &Disk::Same);
+    assert_eq!(buffer.file_len(), 12);
+
+    undo(&mut buffers, id);
+    assert_eq!(text_of(&buffers, id), "one\ntwo\nthree\n");
+    assert!(buffers.get(id).expect("open").is_modified());
+    // The file still holds what the buffer last reloaded: the undone
+    // reload is an unsaved change, not a change on disk.
+    assert!(matches!(check(&mut buffers, id), CheckReport::Same { .. }));
+    assert_eq!(buffers.get(id).expect("open").disk(), &Disk::Same);
+}
+
+#[test]
+fn a_buffers_own_save_and_an_unchanged_file_are_no_change() {
+    let scratch = Scratch::new("own-save");
+    let path = scratch.file("a.txt", b"a");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    assert!(matches!(check(&mut buffers, id), CheckReport::Same { id: same } if same == id));
+    append(&mut buffers, id, "b");
+    let mode = atomic(&mut buffers, id, &path);
+    assert!(matches!(
+        save(&mut buffers, id, mode),
+        SaveReport::Saved { .. }
+    ));
+    assert!(matches!(check(&mut buffers, id), CheckReport::Same { .. }));
+    // Written again with the same bytes: no change either.
+    fs::write(&path, b"ab").expect("write");
+    assert!(matches!(check(&mut buffers, id), CheckReport::Same { .. }));
+    assert_eq!(buffers.get(id).expect("open").version().get(), 1);
+}
+
+#[test]
+fn a_change_of_format_alone_reloads_with_no_change_to_the_text() {
+    let scratch = Scratch::new("format");
+    let path = scratch.file("a.txt", b"same");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    fs::write(&path, b"\xef\xbb\xbfsame").expect("a BOM added");
+    let report = check(&mut buffers, id);
+    let CheckReport::Reloaded { changes, .. } = report else {
+        panic!("reloaded: {report:?}");
+    };
+    assert!(changes.is_empty(), "{changes:?}");
+    let buffer = buffers.get(id).expect("open");
+    assert!(buffer.format().is_some_and(|format| format.bom));
+    assert_eq!(buffer.text().to_string(), "same");
+    assert!(!buffer.is_modified());
+}
+
+#[test]
+fn a_modified_buffers_save_waits_for_the_answer_to_the_change_on_disk() {
+    let scratch = Scratch::new("conflict");
+    let path = scratch.file("a.txt", b"base\n");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    append(&mut buffers, id, "mine\n");
+    fs::write(&path, b"base\ntheirs\n").expect("another program writes");
+
+    let report = check(&mut buffers, id);
+    assert!(matches!(report, CheckReport::Changed { id: changed } if changed == id));
+    let buffer = buffers.get(id).expect("open");
+    assert_eq!(
+        buffer.text().to_string(),
+        "base\nmine\n",
+        "the changes are kept"
+    );
+    assert!(buffer.is_modified());
+    let Disk::Changed(first) = buffer.disk().clone() else {
+        panic!("marked: {:?}", buffer.disk());
+    };
+    assert_eq!(first.buffer(), id);
+    let refused = buffers.save(id, SaveMode::Check).map(|_| ());
+    assert!(
+        matches!(&refused, Err(WorkspaceError::ChangedOnDisk { path: p }) if *p == canonical(&path)),
+        "{refused:?}"
+    );
+
+    // The same change seen again keeps its answer; another one does not.
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Changed { .. }
+    ));
+    assert_eq!(buffers.get(id).expect("open").disk(), &Disk::Changed(first));
+    fs::write(&path, b"base\ntheirs, later\n").expect("written again");
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Changed { .. }
+    ));
+    let Disk::Changed(second) = buffers.get(id).expect("open").disk().clone() else {
+        panic!("still marked");
+    };
+    assert_ne!(second, first);
+    let refused = buffers.save(id, first.overwrite()).map(|_| ());
+    assert!(
+        matches!(refused, Err(WorkspaceError::ChangedOnDisk { .. })),
+        "an answer to an earlier change: {refused:?}"
+    );
+
+    // Overwriting saves over their text, as a checked save.
+    let job = buffers.save(id, second.overwrite()).expect("overwrite");
+    assert_eq!(job.mode(), SaveMode::Check);
+    let done = thread::spawn(move || job.run()).join().expect("the worker");
+    let report = buffers.finish_save(done);
+    if checks_here(&path) {
+        assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+        assert_eq!(fs::read(&path).expect("read"), b"base\nmine\n");
+    } else {
+        asks(report);
+    }
+    assert_eq!(buffers.get(id).expect("open").disk(), &Disk::Same);
+    // Used once: with no change marked, it is no answer.
+    let job = buffers
+        .save(id, second.overwrite())
+        .expect("a checked save");
+    assert_eq!(job.mode(), SaveMode::Check);
+}
+
+#[test]
+fn an_answer_to_another_buffers_change_is_refused() {
+    let scratch = Scratch::new("conflict-other");
+    let a = scratch.file("a.txt", b"a");
+    let b = scratch.file("b.txt", b"b");
+    let mut buffers = Buffers::new();
+    let x = open(&mut buffers, &a).expect("a");
+    let y = open(&mut buffers, &b).expect("b");
+    append(&mut buffers, x, "!");
+    fs::write(&a, b"A").expect("write");
+    assert!(matches!(
+        check(&mut buffers, x),
+        CheckReport::Changed { .. }
+    ));
+    let Disk::Changed(change) = buffers.get(x).expect("open").disk().clone() else {
+        panic!("marked");
+    };
+    let refused = buffers.save(y, change.overwrite()).map(|_| ());
+    assert!(
+        matches!(refused, Err(WorkspaceError::AnswerToAnotherBuffer { asked, .. }) if asked == x),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn reloading_drops_the_unsaved_changes_as_one_undo_step() {
+    let scratch = Scratch::new("reload-modified");
+    let path = scratch.file("a.txt", b"base\n");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    append(&mut buffers, id, "mine\n");
+    fs::write(&path, b"theirs\n").expect("another program writes");
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Changed { .. }
+    ));
+
+    let report = reload(&mut buffers, id);
+    assert!(
+        matches!(report, CheckReport::Reloaded { version, .. } if version.get() == 2),
+        "{report:?}"
+    );
+    let buffer = buffers.get(id).expect("open");
+    assert_eq!(buffer.text().to_string(), "theirs\n");
+    assert!(!buffer.is_modified());
+    assert_eq!(buffer.disk(), &Disk::Same);
+    undo(&mut buffers, id);
+    assert_eq!(
+        text_of(&buffers, id),
+        "base\nmine\n",
+        "undo brings them back"
+    );
+}
+
+#[test]
+fn a_deleted_file_is_marked_and_a_save_makes_it_again() {
+    let scratch = Scratch::new("marked-deleted");
+    let path = scratch.file("a.txt", b"kept\n");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    fs::remove_file(&path).expect("delete");
+    let report = check(&mut buffers, id);
+    assert!(
+        matches!(report, CheckReport::Deleted { id: gone } if gone == id),
+        "{report:?}"
+    );
+    let buffer = buffers.get(id).expect("open");
+    assert_eq!(buffer.disk(), &Disk::Deleted);
+    assert_eq!(buffer.text().to_string(), "kept\n");
+
+    // Back with the same text: as it was.
+    fs::write(&path, b"kept\n").expect("back");
+    assert!(matches!(check(&mut buffers, id), CheckReport::Same { .. }));
+    assert_eq!(buffers.get(id).expect("open").disk(), &Disk::Same);
+
+    fs::remove_file(&path).expect("delete again");
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Deleted { .. }
+    ));
+    let report = save(&mut buffers, id, SaveMode::Check);
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert_eq!(fs::read(&path).expect("made again"), b"kept\n");
+    assert_eq!(buffers.get(id).expect("open").disk(), &Disk::Same);
+}
+
+#[test]
+fn a_check_and_a_save_of_one_buffer_never_overlap() {
+    let scratch = Scratch::new("stale-check");
+    let path = scratch.file("a.txt", b"a");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    // A newer check makes an older one stale.
+    let first = buffers.check(id).expect("a check").run();
+    let second = buffers.check(id).expect("another").run();
+    assert!(matches!(buffers.finish_check(first), CheckReport::Stale));
+    assert!(matches!(
+        buffers.finish_check(second),
+        CheckReport::Same { .. }
+    ));
+
+    // A save waits for a check.
+    append(&mut buffers, id, "!");
+    let checking = buffers.check(id).expect("a check");
+    let refused = buffers.save(id, SaveMode::Check).map(|_| ());
+    assert!(
+        matches!(refused, Err(WorkspaceError::CheckInFlight { .. })),
+        "{refused:?}"
+    );
+    assert!(matches!(
+        buffers.finish_check(checking.run()),
+        CheckReport::Same { .. }
+    ));
+
+    // A check waits for a save.
+    let mode = atomic(&mut buffers, id, &path);
+    let saving = buffers.save(id, mode).expect("a save");
+    let refused = buffers.check(id).map(|_| ());
+    assert!(
+        matches!(refused, Err(WorkspaceError::SaveInFlight { .. })),
+        "{refused:?}"
+    );
+    let refused = buffers.reload(id).map(|_| ());
+    assert!(
+        matches!(refused, Err(WorkspaceError::SaveInFlight { .. })),
+        "{refused:?}"
+    );
+    let report = buffers.finish_save(saving.run());
+    assert!(matches!(report, SaveReport::Saved { .. }), "{report:?}");
+    assert!(matches!(check(&mut buffers, id), CheckReport::Same { .. }));
+
+    // A check of a buffer closed meanwhile is dropped.
+    let checking = buffers.check(id).expect("a check");
+    buffers.close(id);
+    assert!(matches!(
+        buffers.finish_check(checking.run()),
+        CheckReport::Stale
+    ));
+    let refused = buffers.check(id).map(|_| ());
+    assert!(matches!(refused, Err(WorkspaceError::NoBuffer { id: none }) if none == id));
+}
+
+#[test]
+fn a_buffer_edited_while_its_check_ran_is_marked_or_checked_again() {
+    let scratch = Scratch::new("edited-meanwhile");
+    let path = scratch.file("a.txt", b"a");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    fs::write(&path, b"b").expect("write");
+
+    // Edited and undone: no unsaved changes, but the change was made for
+    // the text before.
+    let job = buffers.check(id).expect("a check");
+    append(&mut buffers, id, "!");
+    undo(&mut buffers, id);
+    assert!(!buffers.get(id).expect("open").is_modified());
+    let report = buffers.finish_check(job.run());
+    assert!(
+        matches!(report, CheckReport::Outdated { id: again } if again == id),
+        "{report:?}"
+    );
+    assert_eq!(text_of(&buffers, id), "a");
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Reloaded { .. }
+    ));
+    assert_eq!(text_of(&buffers, id), "b");
+
+    // Edited: unsaved changes now, so it is marked.
+    fs::write(&path, b"c").expect("write");
+    let job = buffers.check(id).expect("a check");
+    append(&mut buffers, id, "!");
+    let report = buffers.finish_check(job.run());
+    assert!(matches!(report, CheckReport::Changed { .. }), "{report:?}");
+    assert_eq!(text_of(&buffers, id), "b!");
+}
+
+#[test]
+fn a_folders_file_is_checked_beneath_its_root() {
+    let test = "a_folders_file_is_checked_beneath_its_root";
+    let scratch = Scratch::new("check-beneath");
+    let path = scratch.file("a.txt", b"inside");
+    let outside = Scratch::new("check-beneath-outside");
+    let secret = outside.file("secret.txt", b"outside");
+    if !holds_roots(test, &scratch.0) {
+        return;
+    }
+    let folder = Folder::open(&scratch.0).expect("open the folder");
+    let mut buffers = Buffers::new();
+    let id = open_in(&mut buffers, &folder, &path).expect("open");
+    fs::remove_file(&path).expect("remove");
+    if !linked(test, &secret, &path) {
+        return;
+    }
+    let report = check(&mut buffers, id);
+    assert!(
+        matches!(
+            &report,
+            CheckReport::Failed {
+                error: WorkspaceError::NotRegularFile { .. },
+                ..
+            }
+        ),
+        "{report:?}"
+    );
+    assert_eq!(
+        text_of(&buffers, id),
+        "inside",
+        "nothing from outside is read"
+    );
+    assert_eq!(buffers.get(id).expect("open").disk(), &Disk::Same);
+    fs::remove_file(&path).expect("remove the link");
+    fs::write(&path, b"inside, changed").expect("write");
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Reloaded { .. }
+    ));
+    assert_eq!(text_of(&buffers, id), "inside, changed");
+}
+
+#[test]
+fn a_checks_debug_output_never_shows_the_text() {
+    let scratch = Scratch::new("check-debug");
+    let path = scratch.file("notes.txt", b"words kept out of the output");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    fs::write(&path, b"other words kept out too").expect("write");
+    let job = buffers.check(id).expect("a check");
+    let shown_job = format!("{job:?}");
+    let done = job.run();
+    let shown_done = format!("{done:?}");
+    let report = buffers.finish_check(done);
+    for shown in [shown_job, shown_done, format!("{report:?}")] {
+        assert!(!shown.contains("words kept"), "{shown}");
+    }
+}
+
+#[test]
+fn a_save_waits_for_a_check_so_no_answer_writes_over_a_change_on_disk() {
+    let scratch = Scratch::new("save-during-check");
+    let path = scratch.file("a.txt", b"base\n");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    append(&mut buffers, id, "mine\n");
+    // A second name, so that a checked save asks on every system.
+    fs::hard_link(&path, scratch.0.join("second.txt")).expect("a second name");
+    fs::write(&path, b"base\ntheirs\n").expect("another program writes");
+
+    // A save while the check runs waits for it: started, it would ask
+    // about the second name, and its answer would write over theirs.
+    let checking = buffers.check(id).expect("a check");
+    let refused = buffers.save(id, SaveMode::Check).map(|_| ());
+    assert!(
+        matches!(&refused, Err(WorkspaceError::CheckInFlight { path: p }) if *p == canonical(&path)),
+        "{refused:?}"
+    );
+    let refused = buffers.reload(id).map(|_| ());
+    assert!(
+        matches!(refused, Ok(())),
+        "a reload replaces the check: {refused:?}"
+    );
+    let report = buffers.finish_check(checking.run());
+    assert!(matches!(report, CheckReport::Stale), "{report:?}");
+    let report = check(&mut buffers, id);
+    assert!(matches!(report, CheckReport::Changed { .. }), "{report:?}");
+
+    // Then no answer to the save's question writes over their text.
+    let refused = buffers.save(id, SaveMode::Check).map(|_| ());
+    assert!(
+        matches!(refused, Err(WorkspaceError::ChangedOnDisk { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(&path).expect("read"), b"base\ntheirs\n");
+}
+
+#[test]
+fn an_answer_to_a_save_question_is_refused_once_the_file_changes_on_disk() {
+    let scratch = Scratch::new("question-then-change");
+    let path = scratch.file("a.txt", b"base\n");
+    let mut buffers = Buffers::new();
+    let id = open(&mut buffers, &path).expect("open");
+    append(&mut buffers, id, "mine\n");
+    fs::hard_link(&path, scratch.0.join("second.txt")).expect("a second name");
+    let question = asks(save(&mut buffers, id, SaveMode::Check));
+    fs::write(&path, b"base\ntheirs\n").expect("written while the question waits");
+    assert!(matches!(
+        check(&mut buffers, id),
+        CheckReport::Changed { .. }
+    ));
+    for answer in [question.write_in_place(), question.save_as_new_file()] {
+        let refused = buffers.save(id, answer).map(|_| ());
+        assert!(
+            matches!(refused, Err(WorkspaceError::ChangedOnDisk { .. })),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(fs::read(&path).expect("read"), b"base\ntheirs\n");
 }

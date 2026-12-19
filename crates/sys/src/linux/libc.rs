@@ -25,7 +25,10 @@
 //! following a link, and `mkfifo`, with which its tests put a pipe where
 //! a file is to be opened (M4.17, ADR-0089); and the flags with which
 //! `openat` makes a file, `renameat` and `unlinkat`, with which `platform`
-//! saves a file beneath a folder held open (M4.20, ADR-0095).
+//! saves a file beneath a folder held open (M4.20, ADR-0095); and
+//! `inotify_init1`, `inotify_add_watch`, `inotify_rm_watch`, the event
+//! they read and its bits, with which `platform` watches folders (M4.21,
+//! ADR-0097).
 //!
 //! Ported in part from nadir-sys `linux/libc.rs`: the loader, its flags and
 //! its tests, with Cargobay's names and reworded comments (the header
@@ -37,7 +40,7 @@
 //! and so, in M4.10, are the users and groups and their tests, and in
 //! M4.14 the extended attributes and theirs, and in M4.17 the opens
 //! beneath a folder and theirs, and in M4.20 the saves beneath a folder
-//! and theirs.
+//! and theirs, and in M4.21 inotify and its test.
 //!
 //! Sources: `<dlfcn.h>`, and `<bits/dlfcn.h>` for the flag values;
 //! `<sys/poll.h>` (which `<poll.h>` includes), and `<bits/poll.h>` for the
@@ -67,7 +70,12 @@
 //! saves (M4.20), `<bits/fcntl-linux.h>` and the kernel's
 //! `<asm-generic/fcntl.h>` for `O_WRONLY`, `O_CREAT` and `O_EXCL`, which
 //! arm64's `asm/fcntl.h` does not change, `<stdio.h>` for `renameat`, and
-//! `<unistd.h>` for `unlinkat`.
+//! `<unistd.h>` for `unlinkat`. For watching (M4.21), `<sys/inotify.h>`
+//! for the functions, the event and its bits, `<bits/inotify.h>` for
+//! `IN_CLOEXEC` and `IN_NONBLOCK`, which are `O_CLOEXEC` and `O_NONBLOCK`,
+//! and the kernel's `<asm-generic/errno-base.h>` for `EMFILE`, `ENOSPC` and
+//! `EINVAL`; glibc's `sys/inotify.h` is generic, and so is the kernel's
+//! `linux/inotify.h`, whose values it repeats.
 //!
 //! Only what `cargobay-platform` calls is declared, and nothing `std`
 //! already gives: an `errno` is read with
@@ -82,15 +90,15 @@
 //! variadic, and the waker's write end must never block. A socket pair
 //! would do the same, but it would be a socket of Cargobay's own, against
 //! `AGENTS.md` rule 8. The declarations for
-//! processes, the PTY, the terminal, signals and file watching are added by
-//! the tasks that call them (M5.7, M5.9, M7.1, M4.5).
+//! processes, the PTY, the terminal and signals are added by the tasks
+//! that call them (M5.7, M5.9, M7.1).
 //!
 //! A library that Cargobay loads is to stay loaded until the process
 //! exits, so `dlclose` is not declared: the function pointers of a table
 //! loaded from one can never dangle.
 
-// `pollfd`, `nfds_t`, `uid_t`, `gid_t` and `mode_t` keep the names their
-// headers give them.
+// `pollfd`, `nfds_t`, `uid_t`, `gid_t`, `mode_t` and `inotify_event` keep
+// the names their headers give them.
 #![allow(non_camel_case_types)]
 
 use core::ffi::{c_char, c_int, c_short, c_uint, c_ulong, c_void};
@@ -638,6 +646,191 @@ unsafe extern "C" {
     /// `pathname` points to a NUL-terminated string that stays valid
     /// during the call.
     pub fn mkfifo(pathname: *const c_char, mode: mode_t) -> c_int;
+}
+
+// ---------------------------------------------------------------------------
+// Watching folders
+// ---------------------------------------------------------------------------
+
+/// An [`inotify_init1`] flag: close the instance's descriptor in any
+/// program this process starts with `exec`. The same bit as [`O_CLOEXEC`].
+/// `bits/inotify.h`: `IN_CLOEXEC = 02000000`.
+pub const IN_CLOEXEC: c_int = 0o2000000;
+
+/// An [`inotify_init1`] flag: a read of the instance's descriptor with no
+/// event waiting fails at once with `EAGAIN` rather than wait. The same bit
+/// as [`O_NONBLOCK`]. `bits/inotify.h`: `IN_NONBLOCK = 00004000`.
+pub const IN_NONBLOCK: c_int = 0o4000;
+
+/// An event bit: a file in the watched folder was written.
+/// `sys/inotify.h`: `#define IN_MODIFY 0x00000002`.
+pub const IN_MODIFY: u32 = 0x0000_0002;
+
+/// An event bit: an entry's metadata changed: its permissions, owner,
+/// times, extended attributes or link count (inotify(7)).
+/// `sys/inotify.h`: `#define IN_ATTRIB 0x00000004`.
+pub const IN_ATTRIB: u32 = 0x0000_0004;
+
+/// An event bit: a file opened for writing was closed.
+/// `sys/inotify.h`: `#define IN_CLOSE_WRITE 0x00000008`.
+pub const IN_CLOSE_WRITE: u32 = 0x0000_0008;
+
+/// An event bit: an entry was renamed out of the watched folder, or to
+/// another name in it. `sys/inotify.h`: `#define IN_MOVED_FROM 0x00000040`.
+pub const IN_MOVED_FROM: u32 = 0x0000_0040;
+
+/// An event bit: an entry was renamed into the watched folder, or from
+/// another name in it. `sys/inotify.h`: `#define IN_MOVED_TO 0x00000080`.
+pub const IN_MOVED_TO: u32 = 0x0000_0080;
+
+/// An event bit: an entry was made in the watched folder.
+/// `sys/inotify.h`: `#define IN_CREATE 0x00000100`.
+pub const IN_CREATE: u32 = 0x0000_0100;
+
+/// An event bit: an entry was removed from the watched folder.
+/// `sys/inotify.h`: `#define IN_DELETE 0x00000200`.
+pub const IN_DELETE: u32 = 0x0000_0200;
+
+/// An event bit: the watched folder itself was removed. An [`IN_IGNORED`]
+/// follows. `sys/inotify.h`: `#define IN_DELETE_SELF 0x00000400`.
+pub const IN_DELETE_SELF: u32 = 0x0000_0400;
+
+/// An event bit: the watched folder itself was renamed. The watch stays on
+/// the folder, now at another path. `sys/inotify.h`: `#define IN_MOVE_SELF
+/// 0x00000800`.
+pub const IN_MOVE_SELF: u32 = 0x0000_0800;
+
+/// An event bit, given whatever was asked: the file system holding the
+/// watched folder was unmounted. An [`IN_IGNORED`] follows.
+/// `sys/inotify.h`: `#define IN_UNMOUNT 0x00002000`.
+pub const IN_UNMOUNT: u32 = 0x0000_2000;
+
+/// An event bit, given whatever was asked, with a watch descriptor of -1:
+/// the instance's queue of events was full, and events were lost.
+/// `sys/inotify.h`: `#define IN_Q_OVERFLOW 0x00004000`.
+pub const IN_Q_OVERFLOW: u32 = 0x0000_4000;
+
+/// An event bit, given whatever was asked: the watch was removed, by
+/// [`inotify_rm_watch`] or because its folder was removed or unmounted.
+/// Its descriptor reports nothing more. `sys/inotify.h`: `#define
+/// IN_IGNORED 0x00008000`.
+pub const IN_IGNORED: u32 = 0x0000_8000;
+
+/// An [`inotify_add_watch`] flag: watch the path only if it is a folder,
+/// else fail with [`ENOTDIR`]. `sys/inotify.h`: `#define IN_ONLYDIR
+/// 0x01000000`.
+pub const IN_ONLYDIR: u32 = 0x0100_0000;
+
+/// An [`inotify_add_watch`] flag: a symbolic link at the path's last name
+/// is not followed. With [`IN_ONLYDIR`], a link there fails with
+/// [`ENOTDIR`]. Links in the folders before it are followed.
+/// `sys/inotify.h`: `#define IN_DONT_FOLLOW 0x02000000`.
+pub const IN_DONT_FOLLOW: u32 = 0x0200_0000;
+
+/// An [`inotify_add_watch`] flag: no events for an entry once it is
+/// removed from the folder, though a program still holds it open.
+/// `sys/inotify.h`: `#define IN_EXCL_UNLINK 0x04000000`.
+pub const IN_EXCL_UNLINK: u32 = 0x0400_0000;
+
+/// An event bit: the entry the event is about is a folder.
+/// `sys/inotify.h`: `#define IN_ISDIR 0x40000000`.
+pub const IN_ISDIR: u32 = 0x4000_0000;
+
+/// The error of [`inotify_init1`] when the user has as many inotify
+/// instances as `/proc/sys/fs/inotify/max_user_instances` allows, or the
+/// process as many descriptors open as it may.
+/// `asm-generic/errno-base.h`: `#define EMFILE 24`.
+pub const EMFILE: c_int = 24;
+
+/// The error of [`inotify_add_watch`] when the user has as many watches as
+/// `/proc/sys/fs/inotify/max_user_watches` allows, or the kernel could not
+/// allocate one (inotify_add_watch(2)).
+/// `asm-generic/errno-base.h`: `#define ENOSPC 28`.
+pub const ENOSPC: c_int = 28;
+
+/// The error of [`inotify_rm_watch`] when the watch descriptor is not one
+/// of the instance's: never made, or removed already, as the kernel
+/// removes the watch of a folder that was removed.
+/// `asm-generic/errno-base.h`: `#define EINVAL 22`.
+pub const EINVAL: c_int = 22;
+
+/// The fixed part of one event read from an inotify instance's descriptor.
+/// The entry's name follows it: `len` bytes, the name and at least one NUL
+/// after it, padded so that the next event is aligned; `len` is 0 for an
+/// event about the watched folder itself.
+/// `sys/inotify.h`: `struct inotify_event { int wd; uint32_t mask;
+/// uint32_t cookie; uint32_t len; char name __flexarr; };`
+///
+/// The name, a flexible array, is not a field. A reader takes the fields
+/// from the bytes it read at their offsets, as `cargobay-platform` does, so
+/// no event's bytes need be aligned.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct inotify_event {
+    /// The watch the event is about, as [`inotify_add_watch`] returned it;
+    /// -1 with [`IN_Q_OVERFLOW`].
+    pub wd: c_int,
+    /// What happened: the event bits, with [`IN_ISDIR`].
+    pub mask: u32,
+    /// The number that pairs an [`IN_MOVED_FROM`] with its [`IN_MOVED_TO`];
+    /// 0 otherwise.
+    pub cookie: u32,
+    /// The bytes of the name after this part, NULs included.
+    pub len: u32,
+}
+
+const _: () = assert!(size_of::<inotify_event>() == 16);
+const _: () = assert!(align_of::<inotify_event>() == 4);
+const _: () = assert!(offset_of!(inotify_event, wd) == 0);
+const _: () = assert!(offset_of!(inotify_event, mask) == 4);
+const _: () = assert!(offset_of!(inotify_event, cookie) == 8);
+const _: () = assert!(offset_of!(inotify_event, len) == 12);
+
+unsafe extern "C" {
+    /// Makes an inotify instance with `flags` ([`IN_CLOEXEC`],
+    /// [`IN_NONBLOCK`]) and returns its descriptor, or -1 with `errno` set:
+    /// [`EMFILE`] past the limits its documentation names (inotify_init(2)).
+    /// `sys/inotify.h`: `extern int inotify_init1 (int __flags)`.
+    ///
+    /// `std` watches no file. So it is declared, for `platform::watch`
+    /// (M4.21, ADR-0097). It takes no pointer and no descriptor, so it is
+    /// `safe` (ADR-0074).
+    ///
+    /// The descriptor is ours. Wrap it in `OwnedFd` as soon as the call
+    /// succeeds, which closes it, and every watch with it, on drop; read
+    /// its events through `std::fs::File`.
+    pub safe fn inotify_init1(flags: c_int) -> c_int;
+
+    /// Watches the folder at `pathname` for the events in `mask`, with the
+    /// flags [`IN_ONLYDIR`], [`IN_DONT_FOLLOW`] and [`IN_EXCL_UNLINK`], and
+    /// returns the watch's descriptor, or -1 with `errno` set: [`ENOSPC`]
+    /// past the limit on watches, [`ENOTDIR`] for something that is not a
+    /// folder with [`IN_ONLYDIR`], `ENOENT` when the path is not there and
+    /// `EACCES` when it cannot be read (inotify_add_watch(2)). A folder
+    /// the instance already watches, by any path, gives its watch's
+    /// descriptor again, with `mask` in place of the old one.
+    /// `sys/inotify.h`: `extern int inotify_add_watch (int __fd, const
+    /// char *__name, uint32_t __mask)`.
+    ///
+    /// # Safety
+    ///
+    /// - `pathname` points to a NUL-terminated string that stays valid
+    ///   during the call.
+    /// - `fd` is an inotify instance's descriptor that the caller holds
+    ///   open during the call.
+    pub fn inotify_add_watch(fd: c_int, pathname: *const c_char, mask: u32) -> c_int;
+
+    /// Removes the watch `wd` from the instance, and returns 0, or -1 with
+    /// `errno` set: [`EINVAL`] when `wd` is not one of its watches
+    /// (inotify_rm_watch(2)). An [`IN_IGNORED`] event for it follows.
+    /// `sys/inotify.h`: `extern int inotify_rm_watch (int __fd, int
+    /// __wd)`.
+    ///
+    /// # Safety
+    ///
+    /// `fd` is an inotify instance's descriptor that the caller holds open
+    /// during the call.
+    pub fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
 }
 
 // ---------------------------------------------------------------------------
@@ -1438,6 +1631,81 @@ mod tests {
         assert!(scratch.0.join("root/moved/sub").is_dir());
         let missing = unlink_in(&a, c"t").err();
         assert_eq!(kind(missing), Some(ErrorKind::NotFound));
+    }
+
+    /// Watches `path` with the instance `fd`, or gives `errno`.
+    fn add_watch(fd: &OwnedFd, path: &CStr, mask: u32) -> Result<c_int, Option<i32>> {
+        // SAFETY: `path` is a C string that lives through the call, and `fd`
+        // is an inotify instance held open by the borrow.
+        let wd = unsafe { inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), mask) };
+        if wd < 0 {
+            Err(io::Error::last_os_error().raw_os_error())
+        } else {
+            Ok(wd)
+        }
+    }
+
+    /// The `u32` at `at` in `bytes`, in the machine's order.
+    fn u32_at(bytes: &[u8], at: usize) -> u32 {
+        let mut word = [0; 4];
+        word.copy_from_slice(&bytes[at..at + 4]);
+        u32::from_ne_bytes(word)
+    }
+
+    #[test]
+    fn inotify_reports_an_entry_made_in_a_watched_folder_and_ends_its_watch() {
+        use std::os::unix::fs::symlink;
+        let scratch = Scratch::new("inotify");
+        fs::create_dir(scratch.0.join("watched")).expect("make a folder");
+        symlink(scratch.0.join("watched"), scratch.0.join("link")).expect("link to it");
+        let raw = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+        assert!(raw >= 0, "{}", io::Error::last_os_error());
+        // SAFETY: `inotify_init1` succeeded, so `raw` is an open descriptor
+        // that nothing else owns.
+        let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+        let flags = IN_ONLYDIR | IN_DONT_FOLLOW | IN_EXCL_UNLINK;
+        let wd = add_watch(&fd, &scratch.c_path("watched"), IN_CREATE | flags).expect("watch");
+        // The same folder again gives the same watch.
+        assert_eq!(
+            add_watch(&fd, &scratch.c_path("watched"), IN_CREATE | flags),
+            Ok(wd)
+        );
+        // A link at the last name is not followed, and is not a folder.
+        assert_eq!(
+            add_watch(&fd, &scratch.c_path("link"), IN_CREATE | flags),
+            Err(Some(ENOTDIR))
+        );
+
+        let mut events = File::from(fd);
+        let mut bytes = [0_u8; 4096];
+        // Nothing waits yet, and the read does not block.
+        let empty = events.read(&mut bytes).err().map(|error| error.kind());
+        assert_eq!(empty, Some(ErrorKind::WouldBlock));
+
+        fs::write(scratch.0.join("watched/new"), b"").expect("make a file");
+        let read = events.read(&mut bytes).expect("read the event");
+        let header = size_of::<inotify_event>();
+        assert!(read >= header);
+        let wd_read = u32_at(&bytes, offset_of!(inotify_event, wd));
+        assert_eq!(c_int::from_ne_bytes(wd_read.to_ne_bytes()), wd);
+        let mask = u32_at(&bytes, offset_of!(inotify_event, mask));
+        assert_eq!(mask, IN_CREATE);
+        let len = u32_at(&bytes, offset_of!(inotify_event, len));
+        let len = usize::try_from(len).expect("a small length");
+        assert_eq!(read, header + len);
+        let name = &bytes[header..header + len];
+        assert!(name.starts_with(b"new\0"), "{name:?}");
+        assert!(name[3..].iter().all(|&byte| byte == 0));
+
+        // SAFETY: the instance is held open by `events`.
+        assert_eq!(unsafe { inotify_rm_watch(events.as_raw_fd(), wd) }, 0);
+        let read = events.read(&mut bytes).expect("read the end of the watch");
+        assert_eq!(read, header);
+        assert_eq!(u32_at(&bytes, offset_of!(inotify_event, mask)), IN_IGNORED);
+        // A watch removed already is not the instance's.
+        // SAFETY: as above.
+        assert_eq!(unsafe { inotify_rm_watch(events.as_raw_fd(), wd) }, -1);
+        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(EINVAL));
     }
 
     #[test]

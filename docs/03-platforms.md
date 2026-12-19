@@ -231,9 +231,15 @@ cannot hold it for longer.
 
 ### File watching
 
-- inotify with `IN_CLOEXEC | IN_NONBLOCK`, one watch per directory, raised
-  `max_user_watches` errors reported with a fix-it message; falls back to
-  polling for the affected subtree.
+- inotify(7) with `IN_CLOEXEC | IN_NONBLOCK`, one watch per directory
+  that the ignore rules include, made with `IN_DONT_FOLLOW`, and the
+  directories of the files named besides (M4.21, ADR-0097). Past
+  `fs.inotify.max_user_watches`, the error says how to raise it (`sudo
+  sysctl fs.inotify.max_user_watches=…`, and the same line in a file in
+  `/etc/sysctl.d/`), reported once, and each directory not watched is
+  polled every 2 s; so is a directory that is missing until it is made.
+  An overflow of the queue (`IN_Q_OVERFLOW`) reports that anything may
+  have changed, and the folder is walked again.
 
 ### Paths
 

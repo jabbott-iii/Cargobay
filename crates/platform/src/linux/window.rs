@@ -582,7 +582,7 @@ fn earliest(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
 /// The milliseconds `poll` is to wait for `deadline`, from `now`: rounded
 /// up, so that a wait never ends before the deadline; -1, for ever, with no
 /// deadline; and at most `c_int::MAX`, after which the loop waits again.
-fn poll_timeout(deadline: Option<Instant>, now: Instant) -> c_int {
+pub(super) fn poll_timeout(deadline: Option<Instant>, now: Instant) -> c_int {
     let Some(deadline) = deadline else {
         return -1;
     };

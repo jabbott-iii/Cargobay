@@ -3837,8 +3837,98 @@ jabbott.dev, reads as the same design (human review).
   - Verify: `cargo test -p cargobay-workspace -p cargobay-editor`;
     `cargo xtask bench search`
 
+- [x] **M4.21 — platform: watching folders with inotify (Linux); workspace: the watcher, its polling fallback and an open file changed on disk**
+  - Note (2026-12-17): split from M4.5 by ADR-0097, as the user chose
+    that day. This task builds file watching without a window, in `sys`,
+    `platform` and `workspace`; M4.5 keeps the editor and the binary.
+  - Note (2026-12-17): done as ADR-0097 records. `SaveMode` gains
+    `Overwrite`, which breaks an exhaustive match of it (ADR-0097). The
+    security review found a save started during a check could answer
+    the hard-link question over a change the check was finding, so a
+    save is refused while a check runs (`WorkspaceError::CheckInFlight`);
+    and it bounded the watcher: 100,000 folders tracked
+    (`WatchOptions::most_folders`) and 100,000 polled entries
+    (`most_polled`), no folder past search's depth, and one walk for a
+    batch's overflows. The watch tests use real inotify watches with a
+    50 ms quiet time, and wait for `Report::Ready` after each change of
+    what is watched: 40 runs with every core busy passed. Left open,
+    for M4.5 and the owner: a check reads the whole file, as a load
+    does; a save does not compare the file's identity and time with
+    those at its load, so a change in the 100 ms before the watcher
+    reports can still be overwritten; a polled folder is listed by its
+    path, checked before and after, so a link swapped in and back
+    between the two checks can make a poll report another folder's
+    names.
+  - Depends: M2.2, M4.15, M4.19, M4.20
+  - Do: per ADR-0097, `docs/03-platforms.md` → "File watching" and
+    `docs/subsystems/editor.md` → `watch` and `buffers`:
+    - `cargobay-sys`: `inotify_init1` (safe, ADR-0074),
+      `inotify_add_watch`, `inotify_rm_watch`, `struct inotify_event`
+      with its layout, the `IN_*` bits used, and `EMFILE`, `ENOSPC` and
+      `EINVAL`.
+    - `platform::watch`: a `Watcher` over one inotify instance
+      (`IN_CLOEXEC | IN_NONBLOCK`), one watch per folder, never through a
+      link at the folder's own name; its events, read with `std`'s
+      `File`; a wait on it that a deadline or an `events::Waker` from any
+      thread ends; and `Error::WatchLimit`, whose message gives the fix.
+      `Error::Unsupported` on other systems.
+    - `workspace::watch`: a `Watcher` that its caller's thread runs, and
+      `Watching`, its handle: the folder's included folders, walked as
+      search walks them, and the folders of the files it is given, for
+      their names alone; changes gathered until 100 ms pass with none, at
+      most 1 s, then reported as absolute paths, or as everything after
+      an overflow or past 10,000 paths; a folder not watched because of
+      the limit, or missing, polled every 2 s and watched once it can be;
+      the limit reported once, with the fix.
+    - `workspace::buffers`: the text last loaded or saved kept with each
+      buffer; `Buffers::check` and `Buffers::reload`, a job that reads
+      the file as a load does and compares it; a buffer without unsaved
+      changes reloaded as one undo step, one with them marked changed on
+      disk, a missing file marked deleted; a save of a buffer changed on
+      disk refused with `WorkspaceError::ChangedOnDisk` until the answer
+      "overwrite" to that change.
+  - Accept:
+    - `platform`: a watch reports a file created, written, moved in and
+      out and removed, a folder made and removed, and the folder itself
+      gone; a link at the folder's name is refused; a waker ends a wait
+      from another thread, and so does a deadline; the limit's message
+      names the setting and the fix.
+    - `workspace::watch`: a change in an included folder, in a folder
+      made since, and to a file named outside the folder is reported once
+      the quiet time passes, as absolute paths; a change in an ignored
+      folder is not; a change to an ignore file starts or stops watching
+      the folders it includes or ignores; a folder past a test's limit is
+      polled, and its changes reported; after the run stops, nothing more
+      is reported.
+    - `workspace::buffers`: a clean buffer reloads as one undo step that
+      undo reverts; a modified one is marked changed on disk and its save
+      refused until overwritten; a deleted file is marked so, and a save
+      makes it again; the buffer's own save is no change.
+  - Verify: `cargo test -p cargobay-sys -p cargobay-platform
+    -p cargobay-workspace`; `cargo xtask ci`
+
 - [ ] **M4.5 — platform: file watching (Linux)**
-  - Depends: M2.2, M4.3
+  - Note (from M4.21): run the watcher on a thread of its own, and for
+    each `Report::Changed`, a `Buffers::check` of each open buffer it
+    affects, on the workers. A save of a buffer whose check runs is
+    refused with `WorkspaceError::CheckInFlight`: save once the check
+    ends, and start no new check of a buffer while its save waits to
+    start, or a file that keeps changing could hold the save off. A
+    check refused with `SaveInFlight` is started again once the save
+    ends, and a check whose worker failed is replaced by a new one,
+    which also ends the `CheckInFlight`. Decide whether a check reads a
+    file past a size, as a load does whole.
+  - Note (2026-12-17): ADR-0097 splits this task, as the user chose that
+    day: M4.21 builds inotify in `sys` and `platform`, the watcher and
+    its polling fallback in `workspace`, and the detection of a file
+    changed on disk in `buffers`. This task keeps `editor` and the
+    binary: the watcher's thread, the question at a save of a buffer
+    changed on disk, reloading the settings, and the explorer and the
+    finder following changes; so it now depends on M4.21. A buffer
+    without unsaved changes reloads, and one with them asks at its save;
+    the folders the ignore rules include are watched; changes are
+    gathered for 100 ms and polled every 2 s past the limit (ADR-0097).
+  - Depends: M2.2, M4.3, M4.21
   - Do: inotify watcher with debounce and polling fallback.
   - Accept: external edits reload or prompt correctly; watcher limits
     produce the fix-it message.
@@ -4721,5 +4811,6 @@ the release checklist is complete.
 | `codec`: the YAML subset, CSV and INI (`docs/subsystems/text-and-formats.md`) | A viewer, a validator or a language pack needs to parse them, not only highlight them |
 | A command that opens a folder from a typed path, and switching folders while one is open | Users ask to open a folder from inside Cargobay (ADR-0070) |
 | Replacing across files in the Search view: M4.4's view only searches, and changing many files' text means find and replace in each (ADR-0096) | Users ask to replace across files |
+| Merging a change made on disk with a buffer's unsaved changes: M4.21 marks such a buffer changed on disk, and its save asks to overwrite or reload (ADR-0097) | Users ask to merge, once M8.3's diff view can show the two texts |
 | Test coverage measured with Rust's own `llvm-tools` component, a floor that only rises, and mutation testing written here, as `.claude/rules/testing.md` asks; none runs today (ADR-0071) | The user decides how `xtask` or CI may run a program other than `cargo` (ADR-0017), or a review finds a change that no test catches |
 | A check that fails when a benchmark goes over its budget, as `.claude/rules/testing.md` asks, where `cargo xtask bench` only marks a slower median (ADR-0035, ADR-0071) | A budget regression reaches `main` unnoticed, or a runner of the owner's own can measure on the reference machine |

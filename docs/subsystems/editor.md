@@ -12,9 +12,9 @@ knows which frontend is drawing. `workspace` is the project model under it.
 | `trust` | Trust state per folder (ADR-0014), stored in user data |
 | `settings` | Defaults → user `settings.toml` → workspace `.cargobay/settings.toml`; unknown keys preserved; invalid values fall back with a warning |
 | `files` | File tree model, fuzzy file finder index (M4.15) |
-| `watch` | Debounced file events from `platform`, with a polling fallback |
+| `watch` | The folders the ignore rules include and the folders of named files, watched through `platform::watch`, changes gathered and reported as paths, with a polling fallback (M4.21, ADR-0097) |
 | `search` | Project search on workers with `cargobay-regex`; streaming results |
-| `buffers` | Open buffers keyed by canonical path, loaded and saved on workers; external-change detection and reload/merge prompts (M4.5) |
+| `buffers` | Open buffers keyed by canonical path, loaded and saved on workers; a file changed on disk found by a check job, a clean buffer reloaded and a modified one's save refused until the answer to the change (M4.21, ADR-0097); the question in the window is M4.5's, a merge is in the backlog |
 | `session` | Open editors, layout, cursors; restored on start |
 
 What is built (M4.7, ADR-0067): `folder`, `trust` and `settings`. Their
@@ -110,8 +110,8 @@ a trusted one the check now warns about keeping its grant until the
 user answers. It declares the editor's settings, `editor.soft_wrap` and
 `editor.tab_size` (1 to 16, default 4), and gives the keymap a trusted
 folder's `[keymap]` layer, logging only that file's warnings and
-problems when the folder is trusted. M4.5 reloads settings when the file
-changes.
+problems when the folder is trusted. M4.5 reloads settings when
+`watch` reports the file changed (M4.21 watches both settings files).
 
 Also built (M4.11, ADR-0068, ADR-0069): `buffers`, the file tree model of
 `files`, and `session`. Their rustdoc is authoritative; in short:
@@ -328,6 +328,78 @@ is authoritative; in short:
   index of 100,000 paths. Searching ignoring case without a literal
   prefix met the budget only once `cargobay-regex` learned to skip to a
   byte that can start a match (ADR-0086).
+
+Also built (M4.21, ADR-0097): `watch`, and the change on disk in
+`buffers`, headless; the watcher's thread in the binary, the question in
+the window, reloading the settings, and the explorer and the finder
+following changes are M4.5's. Their rustdoc is authoritative; in short:
+
+- **The watcher watches what the user works on, not what a build
+  writes.** `Watching::set_folder` gives `watch::Watcher` a folder, which
+  it walks as search walks it (into every folder the ignore rules
+  include, never through a link, within search's reach) and watches
+  folder by folder through `platform::watch`, each before it is listed,
+  so nothing made between the two is missed. Ignored folders, such as
+  `target/` and `.git`, are not watched. `Watching::set_files` names
+  files besides, such as an open buffer's file in an ignored folder or
+  outside, and the two settings files: their folders are watched, and
+  only those names reported.
+- **What is watched follows the folder.** A folder made or moved in is
+  walked and watched if the ignore rules include it, and every file
+  found in it is reported, since it may have been written before its
+  watch began; a folder removed or moved out is no longer watched, since
+  a watch holds a folder, not its path; and a change to a `.gitignore`
+  or `.cargobayignore` walks its folder again once the events at hand
+  are handled, watching what it now includes and no longer what it
+  ignores. A change inside `.git`, `.git/info/exclude` included, is not
+  seen.
+- **Changes are gathered, then reported as paths.** `Watcher::run`, the
+  body of a thread of its own, gathers paths until 100 ms pass with none
+  new, or 1 s since the first, and reports `Report::Changed` with them,
+  sorted; past 10,000 paths, or when the system's queue overflowed (after
+  which the folder is walked again), it reports everything instead. A
+  folder reported stands for everything in it (`Changes::affects`). It
+  reports `Report::Ready` once it watches what it was last given, and
+  nothing after `Watching::stop`.
+- **Past a limit, folders are polled.** A folder the system will not
+  watch, past `fs.inotify.max_user_watches`, or past
+  `WatchOptions::most_watches`, is polled every 2 s: listed again and
+  compared by each entry's kind, length and modification time, and
+  watched once it can be. The limit is reported once (`Report::Limited`),
+  with the fix in its message (`sysctl`, and a file in `/etc/sysctl.d/`).
+  A missing folder, such as a settings file's before it is made, is
+  polled too. A watcher with nothing to poll waits without using the
+  processor.
+- **What it holds is bounded.** It watches or polls at most 100,000
+  folders of the folder (`WatchOptions::most_folders`), as many as the
+  finder indexes files, and leaves out the rest, reported once
+  (`WorkspaceError::TooManyFolders`); the folders of named files are
+  never left out. The listings it polls hold at most 100,000 entries in
+  all (`WatchOptions::most_polled`): a folder past them is not listed,
+  only tried again to watch, and reported changed once it is watched
+  (`WorkspaceError::TooManyPolled`). A folder made deeper than search's
+  walk goes (256 folders) is reported but not watched, and the overflows
+  in one batch of events walk the folder once.
+- **A change on disk is found by reading the file.** `Buffers::check`
+  gives a `CheckJob` that reads the file as its load did, beneath the
+  folder's held root for a folder's file, never through a link, and
+  compares its text and format with the ones each buffer keeps from its
+  last load, save or reload; so Cargobay's own save is no change.
+  `Buffers::finish_check` then reloads a buffer with no unsaved changes
+  as one undo step, replacing only the span between the two texts'
+  common start and end, so editors' cursors outside it stay where they
+  were, and every editor follows the change sets it reports; the
+  reloaded revision is marked saved. A buffer with unsaved changes keeps
+  them, marked `Disk::Changed`, and its next save is refused
+  (`WorkspaceError::ChangedOnDisk`) until the answer "overwrite" to that
+  change (`DiskChange::overwrite`, `SaveMode::Overwrite`), or a reload
+  (`Buffers::reload`), which undo can take back. A change to another
+  text since asks again. A file gone is `Disk::Deleted`, and a save makes
+  it again. A check and a save of one buffer never overlap: a save
+  while a check runs is refused (`WorkspaceError::CheckInFlight`), as a
+  check while a save runs is (`SaveInFlight`), so no answer to a save's
+  question writes over a change a check was finding. A check made before
+  another is stale.
 
 ## `cargobay-editor`
 
@@ -1036,6 +1108,49 @@ tree, and the `cargobay` binary shows it in `gui`'s window. The rustdoc of
   six runs, so it prints `SKIPPED:` where `platform` has no opens yet
   (macOS until M11.8, Windows until M12.2). `cargobay-platform`'s own tests swap each name between each
   step of an open (`docs/subsystems/sys-and-platform.md` → Tests).
+- Watching and changes on disk, headless (M4.21, ADR-0097):
+  `crates/workspace/tests/watch.rs` runs a watcher on real folders, with
+  the system's watches and short times, waiting each time for the path
+  it changed last: a change in an included folder reported, alone; a
+  folder made with a file written at once, both reported, and the file
+  reported again when written later; nothing from an ignored folder or
+  `.git`; an ignore file's change watching the folder it no longer
+  ignores, and no longer the one it ignores again; a named file reported
+  alone, outside the folder and in an ignored one; past a test's limit
+  of one watch, the limit reported once and a polled folder's changes,
+  a folder made in it included; a removed folder reported, and one made
+  again at its path watched; a renamed folder watched at its new path; a
+  named file's missing folder polled until it is made, then watched; no
+  folder given, no longer watched; and nothing after a stop. On a system
+  that cannot watch yet, each checks that the watcher says so. Unit tests
+  in `watch.rs` check the gathering with made-up times (quiet, at most,
+  past 10,000 paths, and options past what an `Instant` holds), which
+  paths a report affects, how two listings differ, two overflows walking
+  the folder again once, and the folder itself gone, polled, and walked
+  again when it comes back; and, from the security review, the folders
+  past `most_folders` left out with the limit reported once and a named
+  file's folder still watched, a folder past `most_polled` not listed
+  until it can be watched and then reported changed, a folder made one
+  deeper than the walk goes not watched, and a problem reported again
+  once its folder was forgotten. `buffers.rs` checks a clean buffer reloaded as one
+  undo step that undo takes back, replacing only the span that changed;
+  a buffer's own save and a file written with the same bytes as no
+  change; a format changed alone; a modified buffer marked and its save
+  refused until the answer to that change, the answer kept for the same
+  change and not for another, refused for another buffer, and used once;
+  a reload dropping unsaved changes that undo brings back; a deleted file
+  marked, cleared when it comes back, and made again by a save; a check
+  made before another dropped, a save refused while a check runs and a
+  check while a save runs, a check of a buffer closed meanwhile dropped,
+  and, from the security review, a save started during a check of a file
+  with a second name, whose answer would have written over the other
+  program's text, refused, and a save's question answered after a change
+  on disk refused; a buffer edited while its check ran marked, or checked again; a
+  folder's file checked beneath its root, a link swapped in refused; and
+  `Debug` that never shows the text. Unit tests check the reload's span
+  in 12 cases, on whole and chunked ropes, and a property test of 2,000
+  pairs of texts that the change always makes the new text, on char
+  boundaries.
 - The root held open (M4.18, ADR-0091): `search.rs`'s
   `a_root_swapped_for_a_link_after_it_opened_is_still_the_one_read`
   moves the whole root aside after `Folder::open` and puts a link to a

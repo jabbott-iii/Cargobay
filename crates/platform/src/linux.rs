@@ -42,10 +42,12 @@
 //! - [`place`]: a file's place beneath a folder held open, where a save
 //!   makes, writes, renames and removes files without following a link,
 //!   for [`file`](crate::file) (M4.20).
+//! - [`watch`]: watching folders with inotify, for
+//!   [`watch`](crate::watch) (M4.21).
 //!
 //! Everything that needs no X server (the display's rules, the key map,
 //! the modifiers, the translation of events, the resource lookup, the
-//! file metadata and the opens) is tested on its own, always. The tests that open windows run only with
+//! file metadata, the opens and the watches) is tested on its own, always. The tests that open windows run only with
 //! `CARGOBAY_IT_X11=1` (ADR-0039), under `xvfb-run`.
 
 mod claim;
@@ -59,6 +61,7 @@ mod open;
 mod place;
 mod selection;
 mod waker;
+mod watch;
 mod window;
 mod xdg;
 mod xresources;
@@ -69,5 +72,6 @@ pub(crate) use self::file::{
 pub(crate) use self::open::{Root, hold_root, open_beneath, open_regular};
 pub(crate) use self::place::{Place, place};
 pub(crate) use self::waker::Waker;
+pub(crate) use self::watch::Watcher;
 pub(crate) use self::window::Window;
 pub(crate) use self::xdg::{android_sdk, rustup_home, user_dirs};

@@ -101,19 +101,23 @@ impl fmt::Debug for Event {
 }
 
 /// Ends a window's [`wait_events`](Window::wait_events) from any thread,
-/// with [`Event::Woken`].
+/// with [`Event::Woken`]; or a folder watcher's
+/// [`wait`](crate::watch::Watcher::wait), with
+/// [`watch::Event::Woken`](crate::watch::Event::Woken) (M4.21).
 ///
-/// It is cheap to clone, and stays valid after its window is dropped,
-/// when waking does nothing anyone sees. A wake that comes while the
-/// window is not waiting is kept for the next wait, which then returns at
-/// once.
+/// It is cheap to clone, and stays valid after its window or watcher is
+/// dropped, when waking does nothing anyone sees. A wake that comes while
+/// the window or watcher is not waiting is kept for the next wait, which
+/// then returns at once.
 #[derive(Clone)]
 pub struct Waker {
-    backend: backend::Waker,
+    /// The backend's waker, which [`Window::waker`] and
+    /// [`Watcher::waker`](crate::watch::Watcher::waker) give.
+    pub(crate) backend: backend::Waker,
 }
 
 impl Waker {
-    /// Wakes the window's wait, or the next one.
+    /// Wakes the wait of its window or watcher, or the next one.
     ///
     /// It never blocks. On Linux it is one `write(2)` of a byte to a
     /// non-blocking pipe, and so is async-signal-safe: a signal handler may

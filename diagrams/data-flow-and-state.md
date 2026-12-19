@@ -137,8 +137,14 @@ ADR-0091). A buffer of the folder's file loads the same way, from the
 held root, and `text` decodes the file opened (M4.19, ADR-0090), and
 saves beneath that root through a `platform::file::Place`, never
 through a link, `text` only encoding its bytes (M4.20, ADR-0095).
-Watching is M4.5's, and
-recovery M4.9's.
+The folder is watched for changes, and a buffer's file checked against
+the text it last loaded or saved (M4.21, ADR-0097): `workspace::watch`
+watches the folders the ignore rules include through
+`platform::watch`'s inotify watches, and reports changed paths; a
+`CheckJob` reads a file as a load does, and `Buffers::finish_check`
+reloads a buffer with no unsaved changes or marks one with them. The
+binary's watcher thread, which sends the paths to the check jobs, and
+the question in the window are M4.5's, and recovery M4.9's.
 
 ```mermaid
 flowchart TB
@@ -155,8 +161,8 @@ flowchart TB
     folder(["workspace::folder<br/>the ignore files (M4.7)"])
     search(["workspace::search<br/>ProjectSearch, SearchJob:<br/>the included files and<br/>open buffers' text, at<br/>most 10,000 matches<br/>(M4.15)"])
     finder(["workspace::files<br/>Finder, FileIndex: every<br/>included file, at most<br/>100,000, ranked a query<br/>at a time (M4.15)"])
-    watcher(["platform file watching<br/>inotify<br/>planned M4.5"])
-    watch(["workspace::watch<br/>debounced file events,<br/>polling fallback<br/>planned M4.5"])
+    watcher(["platform::watch<br/>Watcher: one inotify<br/>instance, one watch<br/>a folder (M4.21)"])
+    watch(["workspace::watch<br/>Watcher: the included<br/>folders, changes gathered<br/>for 100 ms, polled past<br/>the limit (M4.21)"])
     session(["workspace::session<br/>Session: the editors,<br/>splits, selections and<br/>scroll, read within<br/>limits (M4.11)"])
     sessionStore[("sessions/ in the user<br/>data folder, one TOML<br/>file a folder, named by<br/>the SHA-256 of its<br/>path (M4.11)")]
     recovery[("recovery/<br/>unsaved buffers<br/>after a crash<br/>planned M4.9")]
@@ -194,10 +200,13 @@ flowchart TB
     search -->|"FileResults as they come,<br/>an older search's or buffer<br/>version's dropped (M4.4)"| wb
     wb -->|"Request::Index and<br/>Request::Rank: the finder's<br/>read and its query,<br/>on workers (M4.4)"| finder
     finder -->|"the latest query's<br/>Ranking (M4.4)"| wb
-    buffers -.->|"reload or merge prompts<br/>after an outside change,<br/>planned M4.5"| user
-    fsEvents -.->|"changed paths,<br/>planned M4.5"| watcher
-    watcher -.->|"file events,<br/>planned M4.5"| watch
-    watch -.->|"a file changed on disk,<br/>planned M4.5"| buffers
+    buffers -.->|"Disk::Changed: the<br/>question, overwrite,<br/>reload or cancel,<br/>planned M4.5"| user
+    fsEvents -->|"inotify events:<br/>names and kinds,<br/>an overflow (M4.21)"| watcher
+    watcher -->|"Event: Entry, FolderGone,<br/>Ended, Overflow (M4.21)"| watch
+    folder -->|"Ignore: the folders<br/>to watch (M4.21)"| watch
+    disk -->|"a polled folder's<br/>entries, every 2 s<br/>(M4.21)"| watch
+    watch -.->|"Report::Changed: paths,<br/>a CheckJob for each<br/>buffer they affect,<br/>planned M4.5"| buffers
+    buffers -.->|"CheckJob: the text and<br/>format last loaded or<br/>saved, on the binary's<br/>workers, planned M4.5"| worker
     wb -->|"Workbench::session: each<br/>editor's path, selection<br/>and scroll, when the<br/>window closes (M4.3)"| session
     session -->|"Session::save on a<br/>worker (M4.3): to_text,<br/>then text::file::save<br/>(M4.11)"| sessionStore
     sessionStore -->|"Session::load on a<br/>worker as the folder<br/>opens (M4.3): parse,<br/>another folder's<br/>refused (M4.11)"| session
@@ -212,9 +221,9 @@ flowchart TB
     classDef store fill:#1168bd,stroke:#0b4884,color:#ffffff
     class user person
     class fsEvents,disk external
-    class text,wb,cmds,buffers,worker,meta,files,folder,session,search,finder built
+    class text,wb,cmds,buffers,worker,meta,files,folder,session,search,finder,watcher,watch built
     class sessionStore store
-    class watcher,watch,recovery planned
+    class recovery planned
 ```
 
 - A save renames a new file over the old one, which splits a hard link
@@ -233,8 +242,15 @@ flowchart TB
   buffer, its version, so `ProjectSearch::accepts` drops one of an older
   search or an edited buffer; and a ranking its query, so
   `Finder::finish_rank` drops one an older query made (M4.15).
-- The reload or merge prompts after an outside change come with file
-  watching (M4.5), whose acceptance checks them.
+- A file changed on disk is found by reading it, never by its time
+  alone, so Cargobay's own save is no change (M4.21, ADR-0097). A check
+  and a save of one buffer never overlap, each refused while the other
+  runs (`WorkspaceError::CheckInFlight`, `SaveInFlight`). A check carries
+  its ticket, so one made before another is `CheckReport::Stale`, and
+  the buffer's version, so a reload is never
+  applied to text edited since: a buffer edited meanwhile is marked, or
+  `CheckReport::Outdated` and checked again. The question in the window
+  comes with M4.5; merging is in the backlog.
 - Only the main thread touches buffers; other threads get immutable rope
   snapshots (`docs/01-architecture.md` → "Threading model"), as a
   `SaveJob` does.
@@ -652,8 +668,9 @@ stateDiagram-v2
 A `workspace::buffers::Buffer` holds the states of 8.1 and adds its own
 (M4.11, ADR-0068, ADR-0069): a large file read-only until made editable,
 and a save that stops to ask before its rename would change the file's
-identity. Watching (M4.5) and recovery (M4.9) are to add the dashed
-states.
+identity; and a file changed or deleted on disk, found by a check
+(M4.21, ADR-0097), which the window asks about from M4.5. Recovery
+(M4.9) is to add the dashed state.
 
 ```mermaid
 stateDiagram-v2
@@ -665,7 +682,9 @@ stateDiagram-v2
     state "Saving<br/>a SaveJob in Check mode" as saving
     state "Asked<br/>SaveReport Asks,<br/>with a SaveQuestion" as asked
     state "Saving as answered<br/>InPlace or NewFile" as answered
-    state "Changed on disk<br/>planned M4.5" as changed
+    state "Checking<br/>a CheckJob on a worker" as checking
+    state "Changed on disk<br/>Disk Changed, with<br/>its DiskChange" as changed
+    state "Deleted on disk<br/>Disk Deleted" as deleted
     state "In recovery<br/>planned M4.9" as recovered
 
     [*] --> loading: Buffers open, then<br/>finish_load
@@ -684,10 +703,14 @@ stateDiagram-v2
     answered --> saving: another file than the one<br/>asked about, another question,<br/>or a used answer, so as in<br/>Check mode (M4.12)
     answered --> clean: saved, mark_saved
     answered --> dirty: failed, after a write<br/>in place with<br/>clear_saved
-    clean --> changed: the file changed<br/>on disk, planned M4.5
-    dirty --> changed: the file changed<br/>on disk, planned M4.5
-    changed --> clean: reload, planned M4.5
-    changed --> dirty: merge, clear_saved as<br/>no revision is on disk,<br/>planned M4.5
+    clean --> checking: Buffers check (M4.21)
+    dirty --> checking: Buffers check (M4.21)
+    checking --> clean: the same text and format,<br/>or another reloaded as<br/>one undo step and marked<br/>saved, with no unsaved<br/>changes (M4.21)
+    checking --> changed: another text, with<br/>unsaved changes, which<br/>are kept (M4.21)
+    checking --> deleted: the file is gone (M4.21)
+    changed --> clean: Buffers reload, one<br/>undo step (M4.21)
+    changed --> saving: the answer overwrite to<br/>this change, saved as in<br/>Check mode; any other<br/>save is refused (M4.21)
+    deleted --> saving: a save makes the<br/>file again (M4.21)
     dirty --> recovered: the app panics,<br/>planned M4.9
     recovered --> dirty: restored on the next<br/>start, planned M4.9
 
@@ -697,8 +720,8 @@ stateDiagram-v2
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class loading, clean, dirty, large, notText, saving, asked, answered built
-    class changed, recovered planned
+    class loading, clean, dirty, large, notText, saving, asked, answered, checking, changed, deleted built
+    class recovered planned
 ```
 
 - Saves of one buffer are serialized: a second `Buffers::save` while one

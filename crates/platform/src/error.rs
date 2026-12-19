@@ -31,9 +31,10 @@ use std::path::PathBuf;
 #[non_exhaustive]
 pub enum Error {
     /// This system does not have this yet: a window, the folders of
-    /// [`paths`](crate::paths) and [`dirs`](crate::dirs), or the metadata
-    /// and opens of [`file`](crate::file). Linux has them; macOS gets them
-    /// in M11.7 and M11.8, and Windows in M12.1 and M12.2.
+    /// [`paths`](crate::paths) and [`dirs`](crate::dirs), the metadata
+    /// and opens of [`file`](crate::file), or a
+    /// [`watch::Watcher`](crate::watch::Watcher). Linux has them; macOS
+    /// gets them in M11.7 and M11.8, and Windows in M12.1 and M12.2.
     Unsupported {
         /// What is missing, such as "window".
         what: &'static str,
@@ -137,6 +138,18 @@ pub enum Error {
         /// The path given.
         path: PathBuf,
     },
+    /// Linux: the system allows the user no more inotify watches, or
+    /// instances, so a folder is not watched
+    /// ([`watch::Watcher::watch`](crate::watch::Watcher::watch)), or no
+    /// watcher is made ([`watch::Watcher::new`](crate::watch::Watcher::new))
+    /// (M4.21). The message says how to raise the limit.
+    WatchLimit {
+        /// Which limit.
+        limit: crate::watch::Limit,
+        /// The limit's value when it was met, from `/proc/sys/fs/inotify`,
+        /// if it could be read.
+        current: Option<u64>,
+    },
     /// A system call failed.
     Io {
         /// The call that failed, such as `poll`.
@@ -215,6 +228,26 @@ impl fmt::Display for Error {
                 "{:?} is not a plain relative path, so it may not lie beneath the folder",
                 path
             ),
+            Self::WatchLimit { limit, current } => {
+                let setting = limit.setting();
+                let what = match limit {
+                    crate::watch::Limit::Watches => "watches",
+                    crate::watch::Limit::Instances => "instances",
+                };
+                write!(f, "the system allows no more inotify {what}")?;
+                if let Some(current) = current {
+                    write!(f, " ({setting} is {current})")?;
+                }
+                if *limit == crate::watch::Limit::Instances {
+                    f.write_str(", or this process has as many files open as it may")?;
+                }
+                let raised = limit.suggested(*current);
+                write!(
+                    f,
+                    ": raise the limit with sudo sysctl {setting}={raised}, and keep it after a \
+                     restart with the line {setting}={raised} in a file in /etc/sysctl.d/"
+                )
+            }
             Self::Io { call, source } => write!(f, "{call}: {source}"),
         }
     }
@@ -237,7 +270,8 @@ impl std::error::Error for Error {
             | Self::CallFailed { .. }
             | Self::NotAFolder { .. }
             | Self::NotRegularFile { .. }
-            | Self::NotBeneath { .. } => None,
+            | Self::NotBeneath { .. }
+            | Self::WatchLimit { .. } => None,
         }
     }
 }
@@ -354,6 +388,33 @@ mod tests {
                 },
                 "\"../outside\" is not a plain relative path, so it may not lie beneath the \
                  folder",
+            ),
+            (
+                Error::WatchLimit {
+                    limit: crate::watch::Limit::Watches,
+                    current: Some(8_192),
+                },
+                "the system allows no more inotify watches (fs.inotify.max_user_watches is \
+                 8192): raise the limit with sudo sysctl fs.inotify.max_user_watches=524288, \
+                 and keep it after a restart with the line \
+                 fs.inotify.max_user_watches=524288 in a file in /etc/sysctl.d/",
+            ),
+            (
+                Error::WatchLimit {
+                    limit: crate::watch::Limit::Watches,
+                    current: None,
+                },
+                "the system allows no more inotify watches: raise the limit with sudo sysctl \
+                 fs.inotify.max_user_watches=524288,",
+            ),
+            (
+                Error::WatchLimit {
+                    limit: crate::watch::Limit::Instances,
+                    current: Some(1_024),
+                },
+                "the system allows no more inotify instances (fs.inotify.max_user_instances is \
+                 1024), or this process has as many files open as it may: raise the limit with \
+                 sudo sysctl fs.inotify.max_user_instances=2048,",
             ),
         ];
         for (error, expected) in cases {

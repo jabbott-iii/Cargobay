@@ -187,6 +187,43 @@
 //! refuses them (ADR-0094). A buffer of no folder, and every buffer where
 //! `platform` holds no folder open (every system but Linux, until M11.8
 //! and M12.2), saves by its path, following its links.
+//!
+//! # Changed on disk
+//!
+//! Another program may change an open buffer's file: a formatter, `git
+//! checkout`, another editor. The watcher ([`crate::watch`]) says which
+//! paths to look at again; [`Buffers::check`] gives a [`CheckJob`] that a
+//! worker runs, reading the file as a load reads it, beneath the folder's
+//! root for a folder's file, and comparing its text and format with what
+//! the buffer last loaded or saved, which each buffer keeps. So
+//! Cargobay's own save, which the watcher reports too, is no change.
+//! [`Buffers::finish_check`] then does what ADR-0097 decided (M4.21):
+//!
+//! - **A buffer with no unsaved changes reloads,** as one edit through
+//!   its history (ADR-0020), which undo takes back: the span between the
+//!   two texts' common start and common end is replaced, so its editors'
+//!   cursors outside that span stay where they were, and every editor
+//!   follows the change sets of [`CheckReport::Reloaded`]. The reloaded
+//!   revision is the one on disk, so the buffer is not modified.
+//! - **A buffer with unsaved changes keeps them,** marked changed on disk
+//!   ([`Disk::Changed`]). Its next save, in any [`SaveMode`], is refused
+//!   with [`WorkspaceError::ChangedOnDisk`] until the user answers the
+//!   question its owner then asks: "overwrite" ([`DiskChange::overwrite`],
+//!   [`SaveMode::Overwrite`]), which saves as [`SaveMode::Check`] does;
+//!   "reload" ([`Buffers::reload`]), which replaces the buffer's text with
+//!   the file's as one undo step, so undo brings the changes back; or
+//!   neither, which cancels. An answer is for the change it answers: a
+//!   change to a text other than the one the question was about asks
+//!   again, as a save's answers are bound to their question (ADR-0070).
+//! - **A buffer whose file is gone keeps its text,** marked deleted
+//!   ([`Disk::Deleted`]), and a save makes the file again.
+//!
+//! A check and a save of one buffer never overlap: a check is refused
+//! while a save runs ([`WorkspaceError::SaveInFlight`]), and a save while
+//! a check runs ([`WorkspaceError::CheckInFlight`]), so no save writes
+//! over a change a check is finding, and no check reads a file a save is
+//! writing. A check for a buffer closed or checked again since is stale
+//! ([`CheckReport::Stale`]): the latest look decides.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -195,13 +232,16 @@ use std::fs::File;
 use std::io::{self, BufWriter, ErrorKind, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use cargobay_core::path;
 use cargobay_platform::file::{self as platform_file, FileId, Metadata, NewFile, Place};
 use cargobay_text::encoding::encode;
 use cargobay_text::file::{self as text_file, InPlace, LineEndings, Loaded, TEMP_PREFIX};
-use cargobay_text::{Checkpoint, FileStep, Format, History, LineBreak, Rope, TextError};
+use cargobay_text::{
+    ChangeSet, Checkpoint, FileStep, Format, Group, History, LineBreak, Rope, Selection, TextError,
+    Transaction,
+};
 
 use crate::WorkspaceError;
 use crate::folder::Folder;
@@ -288,6 +328,50 @@ pub enum SaveMode {
     /// asked about; if the path reaches another file, or none, the save
     /// runs as [`SaveMode::Check`] instead.
     InPlace(Answer),
+    /// The answer "overwrite" to a change on disk ([`DiskChange::overwrite`]):
+    /// a buffer marked [`Disk::Changed`] saves, as [`SaveMode::Check`]
+    /// does, over what another program wrote (M4.21, ADR-0097). An answer
+    /// to an earlier change runs as no answer: the save is refused again
+    /// while the buffer is marked, and runs as [`SaveMode::Check`] when it
+    /// no longer is.
+    Overwrite(Answer),
+}
+
+/// What a buffer knows of its file on disk, from the last check
+/// ([`Buffers::finish_check`], the [module
+/// documentation](self#changed-on-disk), M4.21, ADR-0097).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Disk {
+    /// The file holds what the buffer last loaded or saved, as far as the
+    /// last check knows.
+    Same,
+    /// The file changed since, and the buffer has unsaved changes: its
+    /// next save is refused ([`WorkspaceError::ChangedOnDisk`]) until the
+    /// answer [`DiskChange::overwrite`], or a [reload](Buffers::reload).
+    Changed(DiskChange),
+    /// The file is gone from the buffer's path. A save makes it again.
+    Deleted,
+}
+
+/// A change on disk to the file of a buffer with unsaved changes, which
+/// its owner asks the user about: overwrite, reload, or cancel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiskChange {
+    answer: Answer,
+}
+
+impl DiskChange {
+    /// The answer "overwrite": the save that saves the buffer over this
+    /// change ([`Buffers::save`]). It answers this change alone.
+    pub fn overwrite(&self) -> SaveMode {
+        SaveMode::Overwrite(self.answer)
+    }
+
+    /// The buffer whose file changed.
+    pub fn buffer(&self) -> BufferId {
+        self.answer.buffer
+    }
 }
 
 /// What an answer answers: the buffer and the save whose
@@ -372,6 +456,17 @@ pub struct Buffer {
     /// (M4.20): the folder of [`Buffers::open_in`], or `None` for
     /// [`Buffers::open`].
     folder: Option<Folder>,
+    /// The text last loaded, saved or reloaded: what a check compares the
+    /// file with (M4.21). It shares the history's text, so it costs only
+    /// the parts edited since.
+    on_disk: Rope,
+    /// What the last check found.
+    disk: Disk,
+    /// The file's text that [`Disk::Changed`] is about, so that a check
+    /// that finds it again keeps the change's answer.
+    seen: Option<Rope>,
+    /// The ticket of the check the buffer waits for.
+    checking: Option<u64>,
 }
 
 /// The save a buffer waits for.
@@ -450,6 +545,12 @@ impl Buffer {
         self.asked.as_ref()
     }
 
+    /// What the last check found of the file on disk ([`Buffers::check`]):
+    /// [`Disk::Same`] until a check finds otherwise.
+    pub fn disk(&self) -> &Disk {
+        &self.disk
+    }
+
     /// The text and its history, to edit through the history (ADR-0020).
     /// The version goes up by one, whether or not the caller then changes
     /// the text, so a result made before is no longer current.
@@ -500,6 +601,7 @@ impl fmt::Debug for Buffer {
             .field("version", &self.version)
             .field("modified", &self.is_modified())
             .field("saving", &self.is_saving())
+            .field("disk", &self.disk)
             .finish()
     }
 }
@@ -616,6 +718,7 @@ impl Buffers {
         let trailing_break = loaded.trailing_break();
         let file_len = loaded.file_len();
         let text = loaded.into_text();
+        let on_disk = text.clone();
         // Its root revision, the text just loaded, is marked saved.
         let history = History::new(&text);
         let id = BufferId(self.next_id);
@@ -637,6 +740,10 @@ impl Buffers {
                 saving: None,
                 asked: None,
                 folder: done.folder,
+                on_disk,
+                disk: Disk::Same,
+                seen: None,
+                checking: None,
             },
         );
         Ok(Opened {
@@ -704,9 +811,17 @@ impl Buffers {
     ///
     /// [`WorkspaceError::NoBuffer`] when `id` is not open;
     /// [`WorkspaceError::AnswerToAnotherBuffer`] when `mode` answers
-    /// another buffer's question; [`WorkspaceError::ReadOnlyBuffer`] when
+    /// another buffer's question or change; [`WorkspaceError::ReadOnlyBuffer`] when
     /// the buffer is read-only; [`WorkspaceError::SaveInFlight`] when a save
-    /// of it is running. None of them takes the buffer's question.
+    /// of it is running; [`WorkspaceError::CheckInFlight`] when a check or
+    /// reload of it is running, after which the owner saves again (a check
+    /// whose [`CheckDone`] never comes back, from a worker that failed, is
+    /// replaced by a new check, which ends it);
+    /// [`WorkspaceError::ChangedOnDisk`] when its file
+    /// changed on disk ([`Disk::Changed`]) and `mode` is not the answer
+    /// "overwrite" to that change (the [module
+    /// documentation](self#changed-on-disk)). None of them takes the
+    /// buffer's question.
     pub fn save(&mut self, id: BufferId, mode: SaveMode) -> Result<SaveJob, WorkspaceError> {
         let buffer = self
             .buffers
@@ -714,7 +829,9 @@ impl Buffers {
             .ok_or(WorkspaceError::NoBuffer { id })?;
         let answer = match mode {
             SaveMode::Check => None,
-            SaveMode::NewFile(answer) | SaveMode::InPlace(answer) => Some(answer),
+            SaveMode::NewFile(answer) | SaveMode::InPlace(answer) | SaveMode::Overwrite(answer) => {
+                Some(answer)
+            }
         };
         if let Some(answer) = answer
             && answer.buffer != id
@@ -740,6 +857,28 @@ impl Buffers {
             return Err(WorkspaceError::SaveInFlight {
                 path: buffer.path.clone(),
             });
+        }
+        // The check may be finding a change that this save would write over:
+        // its result decides whether this save needs an answer first.
+        if buffer.checking.is_some() {
+            return Err(WorkspaceError::CheckInFlight {
+                path: buffer.path.clone(),
+            });
+        }
+        if let Disk::Changed(change) = &buffer.disk {
+            match mode {
+                // The user chose to save over the change: it is answered,
+                // whatever comes of the save.
+                SaveMode::Overwrite(answer) if answer == change.answer => {
+                    buffer.disk = Disk::Same;
+                    buffer.seen = None;
+                }
+                _ => {
+                    return Err(WorkspaceError::ChangedOnDisk {
+                        path: buffer.path.clone(),
+                    });
+                }
+            }
         }
         // The question, taken whatever this save is, so that no answer to it
         // is used twice; it answers only an answer to it.
@@ -793,6 +932,10 @@ impl Buffers {
         };
         match done.outcome {
             Outcome::Saved => {
+                // The file holds the saved text, whatever was there before.
+                buffer.on_disk = saving.checkpoint.text().clone();
+                buffer.disk = Disk::Same;
+                buffer.seen = None;
                 if let Err(source) = buffer.history.mark_saved(&saving.checkpoint) {
                     // Not reached: the checkpoint came from this history.
                     buffer.history.clear_saved();
@@ -824,6 +967,508 @@ impl Buffers {
             }
         }
     }
+}
+
+impl Buffers {
+    /// A job that reads the file of the buffer `id` again and compares it
+    /// with what the buffer last loaded or saved, for a worker to run, when
+    /// the watcher reports its path ([`crate::watch`]); then
+    /// [`Buffers::finish_check`] does what it found (the [module
+    /// documentation](self#changed-on-disk), M4.21). A check made after it
+    /// makes it stale, and a save waits until it is finished
+    /// ([`WorkspaceError::CheckInFlight`]).
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::NoBuffer`] when `id` is not open;
+    /// [`WorkspaceError::SaveInFlight`] when a save of it is running, which
+    /// decides what the file holds: check again after it, if the watcher
+    /// reported the file meanwhile.
+    pub fn check(&mut self, id: BufferId) -> Result<CheckJob, WorkspaceError> {
+        self.check_job(id, Reload::IfUnmodified)
+    }
+
+    /// The answer "reload" to a change on disk: a job that reads the file
+    /// of the buffer `id` again, after which [`Buffers::finish_check`]
+    /// replaces the buffer's text with the file's, as one undo step, even
+    /// when the buffer has unsaved changes, which undo brings back.
+    ///
+    /// # Errors
+    ///
+    /// As [`Buffers::check`].
+    pub fn reload(&mut self, id: BufferId) -> Result<CheckJob, WorkspaceError> {
+        self.check_job(id, Reload::Always)
+    }
+
+    fn check_job(&mut self, id: BufferId, reload: Reload) -> Result<CheckJob, WorkspaceError> {
+        let buffer = self
+            .buffers
+            .get_mut(&id)
+            .ok_or(WorkspaceError::NoBuffer { id })?;
+        if buffer.saving.is_some() {
+            return Err(WorkspaceError::SaveInFlight {
+                path: buffer.path.clone(),
+            });
+        }
+        // Unique, not ordered: no other memory depends on it.
+        let ticket = NEXT_TICKET.fetch_add(1, Ordering::Relaxed);
+        buffer.checking = Some(ticket);
+        Ok(CheckJob {
+            id,
+            ticket,
+            version: buffer.version,
+            reload,
+            path: buffer.path.clone(),
+            folder: buffer.folder.clone(),
+            text: buffer.text.clone(),
+            on_disk: buffer.on_disk.clone(),
+            format: buffer.format,
+            seen: buffer.seen.clone(),
+        })
+    }
+
+    /// Takes what a check found, and does what the [module
+    /// documentation](self#changed-on-disk) says: reloads a buffer with no
+    /// unsaved changes, or one a [reload](Buffers::reload) was asked for,
+    /// as one undo step, its reloaded revision marked saved; marks a buffer
+    /// with unsaved changes [`Disk::Changed`]; marks one whose file is gone
+    /// [`Disk::Deleted`]; and clears the mark when the file holds what the
+    /// buffer last loaded or saved again.
+    ///
+    /// The result of a check of a buffer closed or checked again since is
+    /// [`CheckReport::Stale`]. A reload of a buffer edited
+    /// while the check ran, which has no unsaved changes now, is
+    /// [`CheckReport::Outdated`]: check it again.
+    pub fn finish_check(&mut self, done: CheckDone) -> CheckReport {
+        let Some(buffer) = self.buffers.get_mut(&done.id) else {
+            return CheckReport::Stale;
+        };
+        // No save started while this check ran (`Buffers::save`), and none
+        // was running when it started (`check_job`).
+        if buffer.checking != Some(done.ticket) {
+            return CheckReport::Stale;
+        }
+        buffer.checking = None;
+        let id = done.id;
+        let reread = match done.outcome {
+            Checked::Same => {
+                buffer.disk = Disk::Same;
+                buffer.seen = None;
+                return CheckReport::Same { id };
+            }
+            Checked::Missing => {
+                buffer.disk = Disk::Deleted;
+                buffer.seen = None;
+                return CheckReport::Deleted { id };
+            }
+            Checked::Failed(error) => return CheckReport::Failed { id, error },
+            Checked::Changed(reread) => reread,
+        };
+        let modified = buffer.history.is_modified();
+        if done.reload == Reload::IfUnmodified && modified {
+            let answer = match &buffer.disk {
+                Disk::Changed(change) if reread.seen_before => change.answer,
+                _ => Answer {
+                    buffer: id,
+                    // Unique, not ordered: no other memory depends on it.
+                    ticket: NEXT_TICKET.fetch_add(1, Ordering::Relaxed),
+                },
+            };
+            buffer.disk = Disk::Changed(DiskChange { answer });
+            buffer.seen = Some(reread.text);
+            return CheckReport::Changed { id };
+        }
+        if buffer.version != done.version {
+            return CheckReport::Outdated { id };
+        }
+        let Reread {
+            text,
+            format,
+            line_endings,
+            trailing_break,
+            file_len,
+            not_text,
+            large,
+            change,
+            seen_before: _,
+        } = *reread;
+        // The history's cursor goes to the change, before it and after;
+        // each editor keeps its own, following `changes`.
+        let caret = Selection::caret(change.start);
+        let transaction = Transaction::new(change.changes, caret.clone());
+        let step = match buffer.history.commit(
+            &mut buffer.text,
+            transaction,
+            &caret,
+            Instant::now(),
+            Group::New,
+        ) {
+            Ok(step) => step,
+            // Not reached: the change was made for this text, which the
+            // version shows has not changed since.
+            Err(source) => {
+                return CheckReport::Failed {
+                    id,
+                    error: WorkspaceError::Load {
+                        path: buffer.path.clone(),
+                        source,
+                    },
+                };
+            }
+        };
+        let checkpoint = buffer.history.checkpoint();
+        if buffer.history.mark_saved(&checkpoint).is_err() {
+            // Not reached: the checkpoint came from this history.
+            buffer.history.clear_saved();
+        }
+        buffer.on_disk = text;
+        buffer.format = format;
+        buffer.line_endings = line_endings;
+        buffer.trailing_break = trailing_break;
+        buffer.file_len = file_len;
+        buffer.read_only = if not_text {
+            Some(ReadOnly::NotText)
+        } else if large && buffer.read_only.is_some() {
+            Some(ReadOnly::Large)
+        } else {
+            None
+        };
+        buffer.disk = Disk::Same;
+        buffer.seen = None;
+        buffer.version = Version(buffer.version.0.saturating_add(1));
+        CheckReport::Reloaded {
+            id,
+            version: buffer.version,
+            changes: step.changes,
+        }
+    }
+}
+
+/// Whether a check reloads a buffer that has unsaved changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reload {
+    /// Only one without: [`Buffers::check`].
+    IfUnmodified,
+    /// Always: [`Buffers::reload`].
+    Always,
+}
+
+/// A check of an open buffer's file for a worker to run
+/// ([`Buffers::check`], [`Buffers::reload`]).
+///
+/// `Debug` shows the buffer and its path, never the text.
+pub struct CheckJob {
+    id: BufferId,
+    ticket: u64,
+    version: Version,
+    reload: Reload,
+    path: PathBuf,
+    folder: Option<Folder>,
+    /// The buffer's text when the check was made.
+    text: Rope,
+    on_disk: Rope,
+    format: Option<Format>,
+    seen: Option<Rope>,
+}
+
+impl CheckJob {
+    /// The buffer checked.
+    pub fn id(&self) -> BufferId {
+        self.id
+    }
+
+    /// The file checked: the buffer's canonical path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Reads the file as its buffer's load did, by its canonical path:
+    /// beneath the folder's root for a folder's file, from its parent
+    /// folder held open otherwise, refusing a symbolic link at any name
+    /// and anything but a regular file ([`LoadJob::run`]). Then compares
+    /// its text and format with the buffer's last loaded or saved ones,
+    /// and when they differ, finds the smallest span of the buffer's text
+    /// to replace. It blocks on the file system, and takes time linear in
+    /// the file's size, so run it on a worker, never on the main thread.
+    pub fn run(self) -> CheckDone {
+        let loaded = match &self.folder {
+            Some(folder) => load_beneath(folder, &self.path),
+            None => load_regular(&self.path),
+        };
+        let outcome = match loaded {
+            Ok(loaded) => self.compare(loaded),
+            Err(error) if is_missing(&error) => Checked::Missing,
+            Err(error) => Checked::Failed(error),
+        };
+        CheckDone {
+            id: self.id,
+            ticket: self.ticket,
+            version: self.version,
+            reload: self.reload,
+            outcome,
+        }
+    }
+
+    /// What the file `loaded` is to the buffer.
+    fn compare(&self, loaded: Loaded) -> Checked {
+        let format = loaded.format();
+        if format == self.format && *loaded.text() == self.on_disk {
+            return Checked::Same;
+        }
+        let seen_before = self.seen.as_ref().is_some_and(|seen| seen == loaded.text());
+        let change = match Replace::between(&self.text, loaded.text()) {
+            Ok(change) => change,
+            // Not reached: the span lies on char boundaries of both texts.
+            Err(source) => {
+                return Checked::Failed(WorkspaceError::Load {
+                    path: self.path.clone(),
+                    source,
+                });
+            }
+        };
+        let not_text = loaded.read_only();
+        let large = loaded.is_large();
+        let line_endings = loaded.line_endings();
+        let trailing_break = loaded.trailing_break();
+        let file_len = loaded.file_len();
+        Checked::Changed(Box::new(Reread {
+            text: loaded.into_text(),
+            format,
+            line_endings,
+            trailing_break,
+            file_len,
+            not_text,
+            large,
+            change,
+            seen_before,
+        }))
+    }
+}
+
+impl fmt::Debug for CheckJob {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CheckJob")
+            .field("id", &self.id)
+            .field("version", &self.version)
+            .field("reload", &self.reload)
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Whether a load's error says the file is not there: its open found no
+/// file, or no folder on the way.
+fn is_missing(error: &WorkspaceError) -> bool {
+    matches!(
+        error,
+        WorkspaceError::Load {
+            source: TextError::Io { error, .. },
+            ..
+        } if error.kind() == ErrorKind::NotFound
+    )
+}
+
+/// What a [`CheckJob`] found, for [`Buffers::finish_check`].
+///
+/// `Debug` shows sizes, never the text.
+#[derive(Debug)]
+pub struct CheckDone {
+    id: BufferId,
+    ticket: u64,
+    version: Version,
+    reload: Reload,
+    outcome: Checked,
+}
+
+impl CheckDone {
+    /// The buffer checked.
+    pub fn id(&self) -> BufferId {
+        self.id
+    }
+}
+
+#[derive(Debug)]
+enum Checked {
+    /// The file holds what the buffer last loaded or saved.
+    Same,
+    /// The file is not there.
+    Missing,
+    /// The file could not be read.
+    Failed(WorkspaceError),
+    /// The file holds another text or format.
+    Changed(Box<Reread>),
+}
+
+/// A file read again that changed.
+#[derive(Debug)]
+struct Reread {
+    text: Rope,
+    format: Option<Format>,
+    line_endings: LineEndings,
+    trailing_break: Option<LineBreak>,
+    file_len: u64,
+    not_text: bool,
+    large: bool,
+    /// The change from the buffer's text when the check was made to the
+    /// file's.
+    change: Replace,
+    /// Whether this text is the one the buffer's [`Disk::Changed`] is
+    /// about.
+    seen_before: bool,
+}
+
+/// The change that makes one text another, as one replacement of the span
+/// between their common start and common end.
+#[derive(Debug)]
+struct Replace {
+    /// Where the span starts, in both texts.
+    start: usize,
+    changes: ChangeSet,
+}
+
+impl Replace {
+    /// The change from `old` to `new`: their common start and common end
+    /// are kept, each cut back to a char boundary, and what lies between
+    /// replaced.
+    fn between(old: &Rope, new: &Rope) -> Result<Self, TextError> {
+        let start = common_start(old, new);
+        // Equal bytes before `start` have equal boundaries in both texts.
+        let start = old
+            .floor_char_boundary(start)
+            .min(new.floor_char_boundary(start));
+        let most = old.len().min(new.len()) - start;
+        let mut end = common_end(old, new, most);
+        // Equal bytes after the span: a boundary in one is one in the other.
+        while end > 0 && !old.is_char_boundary(old.len() - end) {
+            end -= 1;
+        }
+        let (old_end, new_end) = (old.len() - end, new.len() - end);
+        let changes = ChangeSet::new(old, [(start..old_end, new.slice(start..new_end)?)])?;
+        Ok(Self { start, changes })
+    }
+}
+
+/// How many bytes `a` and `b` start with in common.
+fn common_start(a: &Rope, b: &Rope) -> usize {
+    let (mut a_chunks, mut b_chunks) = (a.chunks(), b.chunks());
+    let (mut x, mut y): (&[u8], &[u8]) = (&[], &[]);
+    let mut same = 0;
+    loop {
+        if x.is_empty() {
+            match a_chunks.next() {
+                Some(chunk) => x = chunk.as_bytes(),
+                None => return same,
+            }
+        }
+        if y.is_empty() {
+            match b_chunks.next() {
+                Some(chunk) => y = chunk.as_bytes(),
+                None => return same,
+            }
+        }
+        let n = x.len().min(y.len());
+        let (head_x, rest_x) = x.split_at(n);
+        let (head_y, rest_y) = y.split_at(n);
+        let equal = head_x
+            .iter()
+            .zip(head_y)
+            .take_while(|(p, q)| p == q)
+            .count();
+        same += equal;
+        if equal < n {
+            return same;
+        }
+        (x, y) = (rest_x, rest_y);
+    }
+}
+
+/// How many bytes, at most `most`, `a` and `b` end with in common.
+fn common_end(a: &Rope, b: &Rope, most: usize) -> usize {
+    let (mut a_chunks, mut b_chunks) = (a.chunks(), b.chunks());
+    let (mut x, mut y): (&[u8], &[u8]) = (&[], &[]);
+    let mut same = 0;
+    while same < most {
+        if x.is_empty() {
+            match a_chunks.next_back() {
+                Some(chunk) => x = chunk.as_bytes(),
+                None => return same,
+            }
+        }
+        if y.is_empty() {
+            match b_chunks.next_back() {
+                Some(chunk) => y = chunk.as_bytes(),
+                None => return same,
+            }
+        }
+        let n = x.len().min(y.len()).min(most - same);
+        let (rest_x, tail_x) = x.split_at(x.len() - n);
+        let (rest_y, tail_y) = y.split_at(y.len() - n);
+        let equal = tail_x
+            .iter()
+            .rev()
+            .zip(tail_y.iter().rev())
+            .take_while(|(p, q)| p == q)
+            .count();
+        same += equal;
+        if equal < n {
+            return same;
+        }
+        (x, y) = (rest_x, rest_y);
+    }
+    same
+}
+
+/// What [`Buffers::finish_check`] did.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum CheckReport {
+    /// The file holds what the buffer last loaded or saved; a mark the
+    /// buffer had is cleared.
+    Same {
+        /// The buffer.
+        id: BufferId,
+    },
+    /// The buffer holds the file's text now, one undo step on, its
+    /// version raised: every editor of it follows `changes`
+    /// ([`cargobay_text::Step::changes`]).
+    Reloaded {
+        /// The buffer.
+        id: BufferId,
+        /// Its version now.
+        version: Version,
+        /// The change sets of the reload, from the text before to the
+        /// text after: none when only the format changed.
+        changes: Vec<ChangeSet>,
+    },
+    /// The buffer has unsaved changes and keeps them, marked
+    /// [`Disk::Changed`]: its owner asks the user to overwrite, reload or
+    /// cancel, now or at the next save.
+    Changed {
+        /// The buffer.
+        id: BufferId,
+    },
+    /// The file is gone, and the buffer is marked [`Disk::Deleted`].
+    Deleted {
+        /// The buffer.
+        id: BufferId,
+    },
+    /// The buffer was edited while the check ran, and has no unsaved
+    /// changes now: nothing changed, so check it again.
+    Outdated {
+        /// The buffer.
+        id: BufferId,
+    },
+    /// The file could not be read: the load's error. The buffer is as it
+    /// was.
+    Failed {
+        /// The buffer.
+        id: BufferId,
+        /// Why.
+        error: WorkspaceError,
+    },
+    /// The buffer was closed, or checked again since: the result is
+    /// dropped.
+    Stale,
 }
 
 /// Whether a failed save may have left the file holding neither text
@@ -2642,6 +3287,92 @@ mod tests {
                 expected,
                 "{name}: no temporary file"
             );
+        }
+    }
+
+    /// `text` as a rope of many small leaves, so that comparisons cross
+    /// chunks.
+    fn chunked(text: &str) -> Rope {
+        let mut rope = Rope::new();
+        let mut at = 0;
+        while at < text.len() {
+            let mut end = (at + 3).min(text.len());
+            while !text.is_char_boundary(end) {
+                end += 1;
+            }
+            rope.append(Rope::from(&text[at..end]));
+            at = end;
+        }
+        rope
+    }
+
+    /// The span `between` replaces in `old`, and its new text, checking
+    /// that the change makes `new` in one replacement at most.
+    fn replaced(old: &Rope, new: &Rope) -> (usize, usize, String) {
+        let change = Replace::between(old, new).expect("a change");
+        let mut after = old.clone();
+        change.changes.apply(&mut after).expect("apply");
+        assert_eq!(after, *new, "the change makes the new text");
+        let replacements: Vec<_> = change.changes.changes().collect();
+        match replacements.as_slice() {
+            [] => (change.start, change.start, String::new()),
+            [one] => {
+                assert_eq!(one.old.start, change.start);
+                let text = one
+                    .text
+                    .map(|text| text.chunks().collect())
+                    .unwrap_or_default();
+                (one.old.start, one.old.end, text)
+            }
+            more => panic!("one replacement at most: {more:?}"),
+        }
+    }
+
+    #[test]
+    fn a_reload_replaces_only_the_span_between_the_common_start_and_end() {
+        for (old, new, span) in [
+            ("same", "same", (4, 4, "")),
+            ("", "", (0, 0, "")),
+            ("", "new", (0, 0, "new")),
+            ("old", "", (0, 3, "")),
+            ("fn main() {}", "fn main() { run(); }", (11, 11, " run(); ")),
+            ("abc", "xbc", (0, 1, "x")),
+            ("abc", "abx", (2, 3, "x")),
+            ("aaaa", "aa", (2, 4, "")),
+            ("a\u{e9}b", "a\u{e8}b", (1, 3, "\u{e8}")),
+            ("\u{1f600}x", "\u{1f601}x", (0, 4, "\u{1f601}")),
+            ("x\u{e9}", "y\u{e9}", (0, 1, "y")),
+            ("line\r\n", "line\n", (4, 5, "")),
+        ] {
+            for (o, n) in [
+                (Rope::from(old), Rope::from(new)),
+                (chunked(old), chunked(new)),
+            ] {
+                let (start, end, text) = replaced(&o, &n);
+                assert_eq!((start, end, text.as_str()), span, "{old:?} to {new:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn any_two_texts_differ_by_their_reload() {
+        let mut rng = cargobay_core::rng::Pcg32::new(0x4d42_3231, 7);
+        let alphabet = ["a", "b", "\n", "\r\n", "\u{e9}", "\u{1f600}", "\u{301}"];
+        let text = |rng: &mut cargobay_core::rng::Pcg32| {
+            let len = rng.range(0..40_u32);
+            (0..len)
+                .map(|_| *rng.choose(&alphabet).expect("letters"))
+                .collect::<String>()
+        };
+        for _ in 0..2_000 {
+            let (old, new) = (text(&mut rng), text(&mut rng));
+            let (o, n) = (chunked(&old), chunked(&new));
+            let change = Replace::between(&o, &n).expect("a change");
+            let mut after = o.clone();
+            change.changes.apply(&mut after).expect("apply");
+            assert_eq!(after, n, "{old:?} to {new:?}");
+            assert!(old.is_char_boundary(change.start) && new.is_char_boundary(change.start));
+            assert_eq!(old[..change.start], new[..change.start], "kept start");
         }
     }
 }

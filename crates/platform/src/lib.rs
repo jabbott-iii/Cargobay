@@ -24,10 +24,12 @@
 //! [`clipboard`] (M2.7), on Linux, through X11; and on Linux, the user's
 //! folders in [`paths`] and the tools' in [`dirs`] (M2.7), and in
 //! [`file`](mod@file) a file's link count, owner, group and permission
-//! bits and the owner a new file gets, which a save checks (M4.10). On
-//! any other system [`Window::open`](window::Window::open), the folders
-//! and the file metadata fail with [`Error::Unsupported`], until macOS
-//! (M11) and Windows (M12).
+//! bits and the owner a new file gets, which a save checks (M4.10), and
+//! the opens and saves beneath a held folder (M4.17 to M4.20); and on
+//! Linux, folders [watched](watch::Watcher) with inotify (M4.21). On
+//! any other system [`Window::open`](window::Window::open), the folders,
+//! the file metadata and opens, and [`watch::Watcher::new`] fail with
+//! [`Error::Unsupported`], until macOS (M11) and Windows (M12).
 //!
 //! No `target_os` shows in the API: every type, method and error variant
 //! exists on every system, and each says where it behaves differently.
@@ -53,6 +55,7 @@ pub mod events;
 pub mod file;
 pub mod paths;
 pub mod surface;
+pub mod watch;
 pub mod window;
 
 // The backend of this system: X11 on Linux, and on every other system one

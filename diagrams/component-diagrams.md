@@ -180,11 +180,11 @@ flowchart LR
     i_codec(("json: parse, write<br/>toml: parse, Document<br/>qoi: decode, encode"))
     i_regex(("Regex: find,<br/>find_iter, captures,<br/>over chunks (M4.8)"))
     i_os_file(("file: metadata<br/>(M4.10)"))
-    i_os_watch(("watch<br/>planned M4.5"))
+    i_os_watch(("watch: Watcher,<br/>wait, Event<br/>(M4.21)"))
     i_os_proc(("process, PTY<br/>planned M5.7, M5.9"))
 
     c_fmt["Formats and text<br/>cargobay-codec: json,<br/>toml, qoi<br/>cargobay-text: rope to<br/>atomic save<br/>cargobay-regex: Pike<br/>VM, Unicode classes<br/>(M4.8)"]
-    c_os["OS layer<br/>cargobay-sys: dynlib, libc,<br/>x11, evdev, M2.1, M2.2<br/>cargobay-platform: the<br/>X11 window, events and<br/>present, M2.2, file<br/>metadata, M4.10"]
+    c_os["OS layer<br/>cargobay-sys: dynlib, libc,<br/>x11, evdev, M2.1, M2.2<br/>cargobay-platform: the<br/>X11 window, events and<br/>present, M2.2, file<br/>metadata, M4.10,<br/>inotify watches, M4.21"]
     e_os["OS libraries<br/>libc and libX11,<br/>AppKit and Win32 later"]
     e_cargo["cargo"]
 
@@ -194,7 +194,7 @@ flowchart LR
     c_editor -->|"editor: keymaps (M4.6);<br/>workspace: settings,<br/>trust.toml (M4.7),<br/>session files (M4.11)"| i_codec
     c_editor -->|"workspace: project<br/>search (M4.15);<br/>editor: find and<br/>replace (M4.16)"| i_regex
     c_editor -->|"workspace: links,<br/>owner, group before<br/>a save (M4.11)"| i_os_file
-    c_editor -.->|"workspace:<br/>planned M4.5"| i_os_watch
+    c_editor -->|"workspace: the<br/>included folders<br/>watched (M4.21)"| i_os_watch
     c_agents -.->|"agent:<br/>planned M9.3"| i_text
     c_agents -.->|"agent:<br/>planned M9.3"| i_codec
     c_lang -.->|"syntax, lang:<br/>planned M6.2, M6.7"| i_text
@@ -213,16 +213,16 @@ flowchart LR
     i_codec --- c_fmt
     i_regex --- c_fmt
     i_os_file --- c_os
-    i_os_watch -.- c_os
+    i_os_watch --- c_os
     i_os_proc -.- c_os
     c_os -->|"sys declares,<br/>platform calls"| e_os
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class c_xtask,c_front,c_render,c_editor,c_fmt,c_os,i_text,i_codec,i_regex,i_os_win,i_os_file built
+    class c_xtask,c_front,c_render,c_editor,c_fmt,c_os,i_text,i_codec,i_regex,i_os_win,i_os_file,i_os_watch built
     class c_agents,c_lang,c_tools planned
-    class i_os_term,i_os_watch,i_os_proc planned
+    class i_os_term,i_os_proc planned
     class e_os,e_cargo external
 ```
 
@@ -478,9 +478,9 @@ flowchart TB
     i_clip(("clipboard: set_selection,<br/>request_selection,<br/>Selection (M2.7)"))
     i_terminal(("terminal:<br/>raw mode guard<br/>planned M7.1"))
 
-    c_platform["cargobay-platform<br/>the crate root, M0.1<br/>window, events, surface<br/>on X11, M2.2<br/>clipboard, M2.7<br/>file metadata, M4.10<br/>more planned M4.5 on"]
+    c_platform["cargobay-platform<br/>the crate root, M0.1<br/>window, events, surface<br/>on X11, M2.2<br/>clipboard, M2.7<br/>file metadata, M4.10<br/>watch, M4.21<br/>more planned M5.7 on"]
     i_decl(("dynlib, libc, x11,<br/>evdev declarations<br/>M2.1, M2.2, M2.7"))
-    c_sys["cargobay-sys<br/>the crate root, M0.1<br/>dynlib, linux::libc,<br/>linux::x11, M2.1<br/>linux::evdev, write(2),<br/>typed text, M2.2<br/>selections, M2.7<br/>geteuid, getegid, M4.10<br/>renameat, unlinkat, M4.20<br/>more planned M4.5 on"]
+    c_sys["cargobay-sys<br/>the crate root, M0.1<br/>dynlib, linux::libc,<br/>linux::x11, M2.1<br/>linux::evdev, write(2),<br/>typed text, M2.2<br/>selections, M2.7<br/>geteuid, getegid, M4.10<br/>renameat, unlinkat, M4.20<br/>inotify, M4.21<br/>more planned M5.7 on"]
     e_os["OS libraries<br/>libc and libX11 on Linux<br/>AppKit, Win32 later"]
 
     c_gui -->|"M2.6"| i_window
@@ -523,39 +523,39 @@ flowchart TB
 ```mermaid
 flowchart TB
     c_app["cargobay, the app<br/>the main loop, M3.8<br/>the settings, M3.4<br/>folders, trust and<br/>sessions, M4.3"]
-    c_workspace["cargobay-workspace<br/>buffers, M4.11<br/>watch planned M4.5"]
+    c_workspace["cargobay-workspace<br/>buffers, M4.11<br/>watch, M4.21"]
     c_toolchain["cargobay-toolchain<br/>planned M5.1, M5.2"]
     c_term["cargobay-term<br/>planned M5.4"]
 
     i_paths(("paths: user_dirs,<br/>dirs: android_sdk,<br/>rustup_home (M2.7)"))
     i_file(("file: metadata,<br/>new_file_owner (M4.10),<br/>open_beneath, open_regular<br/>(M4.17), Root (M4.18),<br/>Place, set_permissions<br/>(M4.20)"))
-    i_watch(("watch<br/>planned M4.5"))
+    i_watch(("watch: Watcher,<br/>watch, unwatch, wait,<br/>Event, Waker (M4.21)"))
     i_process(("process<br/>planned M5.7"))
     i_pty(("Pty::spawn<br/>planned M5.9"))
 
-    c_platform["cargobay-platform<br/>window, events, surface<br/>built M2.2, clipboard<br/>M2.7 (3.1)<br/>paths and dirs built M2.7<br/>file built M4.10<br/>the rest planned<br/>M4.5 to M5.9"]
+    c_platform["cargobay-platform<br/>window, events, surface<br/>built M2.2, clipboard<br/>M2.7 (3.1)<br/>paths and dirs built M2.7<br/>file built M4.10<br/>watch built M4.21<br/>the rest planned<br/>M5.7 to M5.9"]
 
     c_app -->|"settings.toml's<br/>folder (M3.4)"| i_paths
     c_app -->|"the user data folder<br/>of trust.toml and<br/>sessions/ (M4.3)"| i_paths
     c_workspace -->|"metadata of a save's<br/>target and temp file,<br/>before the rename (M4.11)"| i_file
     c_workspace -->|"a buffer's load:<br/>open_beneath from the<br/>folder's Root, or its<br/>parent's (M4.19)"| i_file
     c_workspace -->|"a folder's buffer's save:<br/>a Place beneath the<br/>folder's Root, made,<br/>renamed and removed<br/>there (M4.20)"| i_file
-    c_workspace -.->|"debounced events,<br/>planned M4.5"| i_watch
+    c_workspace -->|"one watch a folder<br/>included, events<br/>gathered on its<br/>thread (M4.21)"| i_watch
     c_toolchain -.->|"standard locations,<br/>planned M5.1"| i_paths
     c_toolchain -.->|"Spawn,<br/>planned M5.2"| i_process
     c_term -.->|"terminal panel,<br/>planned M5.4"| i_pty
 
     i_paths --- c_platform
     i_file --- c_platform
-    i_watch -.- c_platform
+    i_watch --- c_platform
     i_process -.- c_platform
     i_pty -.- c_platform
 
     classDef built fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef planned fill:#ffffff,stroke:#888888,stroke-dasharray: 5 5,color:#555555
-    class c_app,c_platform,c_workspace,i_paths,i_file built
+    class c_app,c_platform,c_workspace,i_paths,i_file,i_watch built
     class c_toolchain,c_term planned
-    class i_watch,i_process,i_pty planned
+    class i_process,i_pty planned
 ```
 
 - `buffers` reads the `metadata` of the file a save would replace and of

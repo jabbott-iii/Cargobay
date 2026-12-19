@@ -570,19 +570,51 @@ pub(crate) fn walk(
     limits: &IgnoreLimits,
     reach: Reach,
     stop: &AtomicBool,
+    visit: impl FnMut(Step<'_>) -> ControlFlow<()>,
+) -> Walked {
+    walk_from(
+        folder,
+        Path::new(""),
+        Ignore::new(),
+        limits,
+        reach,
+        stop,
+        visit,
+    )
+}
+
+/// [`walk`] from the folder `start`, relative to the root, rather than the
+/// root itself, given `ignore`, which holds the ignore files of the
+/// folders above `start` ([`Folder::ignore_for`] of `start`): the
+/// watcher walks a folder made since it walked the root this way (M4.21).
+/// `start` is visited and read whether or not the ignore rules include
+/// it, so its caller asks first. Depths count from the root, and a
+/// `start` deeper than `reach` is neither visited nor read.
+pub(crate) fn walk_from(
+    folder: &Folder,
+    start: &Path,
+    mut ignore: Ignore,
+    limits: &IgnoreLimits,
+    reach: Reach,
+    stop: &AtomicBool,
     mut visit: impl FnMut(Step<'_>) -> ControlFlow<()>,
 ) -> Walked {
     let mut walked = Walked::default();
-    let mut ignore = Ignore::new();
     let mut stack = Vec::new();
-    if visit(Step::Folder(Path::new(""))).is_break() {
+    let below = start.components().count();
+    // As deep as a folder it finds may be, at most.
+    if below > reach.depth {
+        walked.truncated = true;
+        return walked;
+    }
+    if visit(Step::Folder(start)).is_break() {
         walked.stopped = true;
         return walked;
     }
     let most = reach.entries.min(reach.held);
     if let Some(frame) = enter(
         folder,
-        PathBuf::new(),
+        start.to_path_buf(),
         &mut ignore,
         limits,
         most,
@@ -599,7 +631,7 @@ pub(crate) fn walk(
         }
         // The entries of the top folder are this many folders below the
         // root.
-        let depth = stack.len();
+        let depth = below + stack.len();
         let Some(frame) = stack.last_mut() else {
             break;
         };
