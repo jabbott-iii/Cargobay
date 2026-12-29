@@ -562,7 +562,7 @@ const AREAS: &[(&str, &str)] = &[
     ),
     (
         "Plugins",
-        "Plugins written in Lunaferra, the owner's own language derived from Lua, which reach \
+        "Plugins written in Lunite, the owner's own language derived from Lua, which reach \
          only what the plugin API gives them.",
     ),
     (

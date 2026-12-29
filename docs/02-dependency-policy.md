@@ -22,14 +22,14 @@ that adds one still lists it in this document, pins it (a Git dependency
 to a full commit hash), and adds its source to `xtask/deps-allowlist.txt`,
 and the user approves that change.
 
-The first planned is Lunaferra (<https://github.com/jabbott-iii/Lunaferra>,
+The first planned is Lunite (<https://github.com/jabbott-iii/Lunite>,
 MIT), the owner's own scripting language and interpreter, which runs
 plugins (ADR-0073). Its crates are to come from crates.io at exact
 versions (`=x.y.z`), in `cargobay-script`'s manifest alone, each listed
 in `xtask/deps-allowlist.txt` with ADR-0073 (M15.1). Cargobay links its
-interpreter only: `lunaferra`'s `jit` feature, which brings in the one
-Lunaferra crate with `unsafe` code, stays off. No Lunaferra crate is on
-crates.io yet (checked on 2026-12-02).
+interpreter only: `lunite`'s `jit` feature, which brings in the one
+Lunite crate with `unsafe` code, stays off. Its crates are on crates.io
+at 0.1.0, which only reserves their names (checked on 2026-12-29).
 
 The second planned is `nadir-codec` (<https://github.com/jabbott-iii/Nadir>,
 Apache-2.0), whose inflate and PNG decoder `cargobay-codec` is to wrap in
@@ -225,7 +225,7 @@ trigger** fires. It is not approved.
 | 29 | Fuzzing (stable, CI) | Build | Mutation fuzz smoke in `xtask` | — | — |
 | 30 | Coverage-guided fuzzing (optional, nightly) | **Proposed** | `cargo fuzz` with `libfuzzer-sys` in an excluded `fuzz/` workspace, dev-only | — | User decision in M14 (criterion 3) |
 | 31 | CLI parsing, logging, errors, time | Build | `cargobay-core::{cli, log, error, civil}` | `clap`, `tracing`, `thiserror`, `chrono` | Not expected |
-| 32 | Scripting language and interpreter (plugins) | First party (M15.1) | Lunaferra, the owner's own language derived from Lua 5.5 and its interpreter in safe Rust, from crates.io at exact versions behind `cargobay-script`, without its JIT, with no way to reach the OS but the plugin API (ADR-0061, ADR-0073) | `mlua` (binds the C interpreter) | Not expected |
+| 32 | Scripting language and interpreter (plugins) | First party (M15.1) | Lunite, the owner's own language derived from Lua 5.5 and its interpreter in safe Rust, from crates.io at exact versions behind `cargobay-script`, without its JIT, with no way to reach the OS but the plugin API (ADR-0061, ADR-0073) | `mlua` (binds the C interpreter) | Not expected |
 
 ## Enforcement
 

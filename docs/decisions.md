@@ -4172,7 +4172,7 @@ to its new name.
 ## ADR-0061 — Plugins are Lua 5.5 scripts run by `tidepool-lua`, an interpreter of our own in safe Rust; a plugin reaches only the plugin API, runs on a plugin thread, and stays off until the user enables it
 
 - **Status:** Accepted; ADR-0073 replaces its interpreter, `tidepool-lua`,
-  and its Lua 5.5 with Lunaferra's crates and language, behind
+  and its Lua 5.5 with Lunite's crates and language, behind
   `tidepool-script`; its sandbox rules, plugin API, plugin thread and
   host stay
 - **Date:** 2026-11-23
@@ -5768,7 +5768,12 @@ to its new name.
   Lunaferra (<https://github.com/jabbott-iii/Lunaferra>), and its
   crates and command with it (`lunaferra`, `lunaferra-jit`,
   `lunaferra lsp`); that day only its GitHub repository had the new
-  name. This record keeps the names it was written with; the other
+  name. On 2026-12-29 the user said that Lunaferra is now Lunite
+  (<https://github.com/jabbott-iii/Lunite>), its name since 2026-12-21,
+  with its crates and command (`lunite`, `lunite-jit`, `lunite lsp`).
+  Its files end in `.lit`, so a plugin's script is `init.lit`, as the
+  decision below allows. This record keeps the names it was written
+  with, and ADR-0074 and ADR-0075 the name Lunaferra; the other
   documents use the new ones.
 - **Date:** 2026-11-24
 - **Context:**
